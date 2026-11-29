@@ -2,8 +2,15 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { addAccount } from "./accounts.js";
-import { fetchAllUsageLimits, resetUsageBackoff } from "./usage.js";
+import { accountKeychainService, addAccount } from "./accounts.js";
+import {
+  EXPIRY_MARGIN_MS,
+  fetchAllUsageLimits,
+  needsRefresh,
+  resetUsageBackoff,
+  setSecurityRunner,
+  type SecurityRunner,
+} from "./usage.js";
 
 /**
  * Every Claude sign-in is read, each with its own token: the work one
@@ -42,6 +49,8 @@ beforeEach(() => {
   process.env["RURI_ACCOUNT_HOMES"] = path.join(root, "homes");
   process.env["RURI_CONFIG_DIR"] = path.join(root, "config");
   resetUsageBackoff();
+  // no keychain item for any account unless a test makes one
+  setSecurityRunner(async () => ({ ok: false, stdout: "" }));
   asked = [];
   // each account's own numbers: 10% used for work, 70% for personal, 100
   // for any other
@@ -54,6 +63,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   globalThis.fetch = realFetch;
+  setSecurityRunner(null);
   for (const name of VARS) {
     if (saved[name] === undefined) delete process.env[name];
     else process.env[name] = saved[name];
@@ -101,4 +111,220 @@ test("each Codex account's windows come from its own rollouts", async () => {
   const limits = await fetchAllUsageLimits();
   expect(limits["codex"]?.fiveHour).toBe(20);
   expect(limits["codex:side"]?.weekly).toBe(90);
+});
+
+/* ── an expired sign-in ───────────────────────────────────────────── */
+
+const TOKEN_URL = "https://platform.claude.com/v1/oauth/token";
+
+/** A sign-in whose access token is past its eight hours, with the fields
+ *  Claude Code keeps beside it. */
+function expiredSignIn(refreshToken = "refresh-1"): Record<string, unknown> {
+  return {
+    claudeAiOauth: {
+      accessToken: "stale-token",
+      refreshToken,
+      expiresAt: Date.now() - 26 * 60 * 60 * 1000,
+      scopes: ["user:inference", "user:profile"],
+      subscriptionType: "max",
+    },
+    mcpOAuth: { kept: true },
+  };
+}
+
+function writeSignIn(home: string, data: unknown): string {
+  fs.mkdirSync(home, { recursive: true });
+  const file = path.join(home, ".credentials.json");
+  fs.writeFileSync(file, JSON.stringify(data));
+  return file;
+}
+
+/** The token endpoint's answers, in order, and what it was sent. */
+let refreshes: Array<Record<string, unknown>>;
+function tokenEndpoint(answer: () => Response | Promise<Response>): void {
+  refreshes = [];
+  const usage = globalThis.fetch;
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    if (String(url) !== TOKEN_URL) return usage(url, init);
+    refreshes.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+    return answer();
+  }) as typeof fetch;
+}
+const fresh = () =>
+  new Response(
+    JSON.stringify({ access_token: "work-token", refresh_token: "refresh-2", expires_in: 28_800 }),
+  );
+
+test("a token is spent at its expiry, or within a minute of it — and one with no stamp is not", () => {
+  const now = 1_000_000_000;
+  expect(needsRefresh({ expiresAt: now - 1 }, now)).toBe(true);
+  expect(needsRefresh({ expiresAt: now + EXPIRY_MARGIN_MS - 1 }, now)).toBe(true);
+  expect(needsRefresh({ expiresAt: now + 10 * EXPIRY_MARGIN_MS }, now)).toBe(false);
+  expect(needsRefresh({ accessToken: "t" }, now)).toBe(false);
+});
+
+test("an expired sign-in is refreshed, read with the new token, and written back whole", async () => {
+  const file = writeSignIn(path.join(root, "work"), expiredSignIn());
+  tokenEndpoint(fresh);
+  const limits = await fetchAllUsageLimits();
+  expect(refreshes).toEqual([
+    {
+      grant_type: "refresh_token",
+      refresh_token: "refresh-1",
+      client_id: "9d1c250a-e61b-44d9-88ed-5944d1962f5e",
+      scope: "user:inference user:profile",
+    },
+  ]);
+  // never the dead token
+  expect(asked).toEqual(["work-token"]);
+  expect(limits["claude"]?.weekly).toBe(10);
+  const saved = JSON.parse(fs.readFileSync(file, "utf8")) as ReturnType<typeof expiredSignIn>;
+  const oauth = saved["claudeAiOauth"] as Record<string, unknown>;
+  expect(oauth["accessToken"]).toBe("work-token");
+  expect(oauth["refreshToken"]).toBe("refresh-2");
+  expect(oauth["expiresAt"] as number).toBeGreaterThan(Date.now() + 7 * 60 * 60 * 1000);
+  expect(oauth["subscriptionType"]).toBe("max");
+  expect(oauth["scopes"]).toEqual(["user:inference", "user:profile"]);
+  expect(saved["mcpOAuth"]).toEqual({ kept: true });
+  expect((fs.statSync(file).mode & 0o777).toString(8)).toBe("600");
+  // the CLI's lock is let go
+  expect(fs.existsSync(path.join(root, "work", ".oauth_refresh.lock"))).toBe(false);
+});
+
+test.skipIf(process.platform !== "darwin")(
+  "a keychain sign-in goes back to its own item, under the account attribute it had",
+  async () => {
+    fs.mkdirSync(path.join(root, "work"), { recursive: true });
+    const service = accountKeychainService("claude");
+    let item = JSON.stringify(expiredSignIn());
+    const calls: Array<{ args: string[]; input?: string }> = [];
+    const keychain: SecurityRunner = async (args, input) => {
+      calls.push({ args, input });
+      if (args[0] === "find-generic-password" && args.includes("-w"))
+        return { ok: true, stdout: `${item}\n` };
+      if (args[0] === "find-generic-password") {
+        return {
+          ok: true,
+          stdout: `keychain: "login.keychain-db"\n    "acct"<blob>="justin"\n    "svce"<blob>="${service}"\n`,
+        };
+      }
+      if (args[0] === "-i") {
+        const hex = /-X "([0-9a-f]+)"/.exec(input ?? "")?.[1] ?? "";
+        item = Buffer.from(hex, "hex").toString("utf8");
+        return { ok: true, stdout: "" };
+      }
+      return { ok: false, stdout: "" };
+    };
+    setSecurityRunner(keychain);
+    tokenEndpoint(fresh);
+    const limits = await fetchAllUsageLimits();
+    expect(limits["claude"]?.weekly).toBe(10);
+    const write = calls.find((c) => c.args[0] === "-i");
+    // the tokens go on stdin, not in the argument list
+    expect(write?.args).toEqual(["-i"]);
+    expect(write?.input).toStartWith(`add-generic-password -U -a "justin" -s "${service}" -X "`);
+    const saved = JSON.parse(item) as Record<string, Record<string, unknown>>;
+    expect(saved["claudeAiOauth"]?.["accessToken"]).toBe("work-token");
+    expect(saved["claudeAiOauth"]?.["refreshToken"]).toBe("refresh-2");
+    expect(saved["claudeAiOauth"]?.["subscriptionType"]).toBe("max");
+    expect(saved["mcpOAuth"]).toEqual({ kept: true });
+  },
+);
+
+test("two reads at once spend the refresh token once", async () => {
+  writeSignIn(path.join(root, "work"), expiredSignIn());
+  let open!: () => void;
+  const gate = new Promise<void>((resolve) => (open = resolve));
+  tokenEndpoint(async () => {
+    await gate;
+    return fresh();
+  });
+  const both = Promise.all([fetchAllUsageLimits(), fetchAllUsageLimits()]);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  open();
+  await both;
+  expect(refreshes).toHaveLength(1);
+});
+
+test("while the CLI holds its refresh lock, ruri leaves the token to it", async () => {
+  writeSignIn(path.join(root, "work"), expiredSignIn());
+  fs.mkdirSync(path.join(root, "work", ".oauth_refresh.lock"));
+  tokenEndpoint(fresh);
+  expect(await fetchAllUsageLimits()).toEqual({});
+  expect(refreshes).toHaveLength(0);
+  expect(asked).toEqual([]);
+});
+
+test("a lock left behind by a dead holder is taken over", async () => {
+  writeSignIn(path.join(root, "work"), expiredSignIn());
+  const lock = path.join(root, "work", ".oauth_refresh.lock");
+  fs.mkdirSync(lock);
+  const old = new Date(Date.now() - 5 * 60_000);
+  fs.utimesSync(lock, old, old);
+  tokenEndpoint(fresh);
+  expect((await fetchAllUsageLimits())["claude"]?.weekly).toBe(10);
+  expect(refreshes).toHaveLength(1);
+});
+
+test.skipIf(process.platform !== "darwin")(
+  "a sign-in the CLI refreshed meanwhile is read as it is, not refreshed again",
+  async () => {
+    fs.mkdirSync(path.join(root, "work"), { recursive: true });
+    // the CLI's refresh lands between ruri's first read and its second,
+    // under the lock
+    const refreshed = expiredSignIn("refresh-cli");
+    Object.assign(refreshed["claudeAiOauth"] as object, {
+      accessToken: "work-token",
+      expiresAt: Date.now() + 8 * 60 * 60 * 1000,
+    });
+    let reads = 0;
+    setSecurityRunner(async (args) => {
+      if (args[0] !== "find-generic-password" || !args.includes("-w")) return { ok: false, stdout: "" };
+      reads++;
+      return { ok: true, stdout: JSON.stringify(reads === 1 ? expiredSignIn() : refreshed) };
+    });
+    tokenEndpoint(fresh);
+    expect((await fetchAllUsageLimits())["claude"]?.weekly).toBe(10);
+    expect(reads).toBe(2);
+    expect(refreshes).toHaveLength(0);
+  },
+);
+
+test("a refused refresh is said once, then the account is quiet — no dead-token 429 loop", async () => {
+  writeSignIn(path.join(root, "work"), expiredSignIn());
+  tokenEndpoint(() => new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 }));
+  const lines: string[] = [];
+  const write = process.stderr.write.bind(process.stderr);
+  process.stderr.write = ((chunk: string) => (
+    lines.push(String(chunk)),
+    true
+  )) as typeof process.stderr.write;
+  try {
+    expect(await fetchAllUsageLimits()).toEqual({});
+    expect(await fetchAllUsageLimits()).toEqual({});
+  } finally {
+    process.stderr.write = write;
+  }
+  expect(refreshes).toHaveLength(1);
+  expect(asked).toEqual([]);
+  expect(lines.filter((l) => l.includes("token endpoint answered 400"))).toHaveLength(1);
+  // a new sign-in (the CLI's /login) brings the account back
+  writeSignIn(path.join(root, "work"), expiredSignIn("refresh-new"));
+  tokenEndpoint(fresh);
+  expect((await fetchAllUsageLimits())["claude"]?.weekly).toBe(10);
+});
+
+test("a token endpoint that is down backs the account off rather than retrying every poll", async () => {
+  writeSignIn(path.join(root, "work"), expiredSignIn());
+  tokenEndpoint(() => new Response("", { status: 503 }));
+  const write = process.stderr.write.bind(process.stderr);
+  process.stderr.write = (() => true) as typeof process.stderr.write;
+  try {
+    expect(await fetchAllUsageLimits()).toEqual({});
+    expect(await fetchAllUsageLimits()).toEqual({});
+  } finally {
+    process.stderr.write = write;
+  }
+  expect(refreshes).toHaveLength(1);
+  expect(asked).toEqual([]);
 });

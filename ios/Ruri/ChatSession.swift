@@ -499,6 +499,15 @@ final class ChatSession {
     /// An attachment's bytes: in hand, or from the Mac.
     func file(_ attachment: ChatAttachment) async throws -> Data {
         if let held = files.object(forKey: attachment.id as NSString) { return held as Data }
+        // a picture on the web a reply drew comes from the web, not the Mac
+        if let web = URL(string: attachment.url), web.scheme == "https" || web.scheme == "http" {
+            let (data, response) = try await URLSession.shared.data(from: web)
+            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                throw URLError(.badServerResponse)
+            }
+            files.setObject(data as NSData, forKey: attachment.id as NSString)
+            return data
+        }
         let (client, address, port) = try await model.line(to: machine)
         let data = try await client.attachment(attachment.url, at: address, port: port)
         files.setObject(data as NSData, forKey: attachment.id as NSString)

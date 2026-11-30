@@ -364,7 +364,7 @@ private struct RowView: View, Equatable {
             switch item.kind {
             case .user:
                 Bubble(text: item.text, from: item.from, attachments: item.attachments ?? [], session: session)
-            case .assistant: Reply(item: item)
+            case .assistant: Reply(item: item, session: session)
             case .steps: Steps(item: item)
             case .note: Note(text: item.text)
             }
@@ -450,16 +450,27 @@ private struct Bubble: View {
 /// still being written, and a way to copy it once it is.
 private struct Reply: View {
     var item: ChatItem
+    /// What fetches the pictures it showed.
+    var session: ChatSession?
     @Environment(\.palette) private var palette
     @State private var copied = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            MarkdownText(source: item.text, font: .ruri(.body))
-                .textSelection(.enabled)
+            if !item.text.isEmpty {
+                MarkdownText(source: item.text, font: .ruri(.body))
+                    .textSelection(.enabled)
+            }
+            // the pictures it drew, and those its tools opened (GIFs moving):
+            // the Mac takes them out of its words and hands them over
+            if let session, let pictures = item.attachments, !pictures.isEmpty {
+                ForEach(pictures) { picture in
+                    SentAttachment(attachment: picture, session: session)
+                }
+            }
             if item.pending == true {
                 DragonHead(size: 22)
-            } else {
+            } else if !item.text.isEmpty {
                 Button {
                     UIPasteboard.general.string = item.text
                     copied = true

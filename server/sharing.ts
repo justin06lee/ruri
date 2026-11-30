@@ -692,8 +692,13 @@ export class Sharing {
       res.end(`This device is not paired with ${computerName()}.`);
       return;
     }
-    // a phone is shown what its chats' prompts came with (server/uploads.ts)
-    const upload = seat.scope === "phone" && pathname.startsWith("/uploads/") && req.method === "GET";
+    // a phone is shown what its chats' prompts came with (server/uploads.ts),
+    // and the pictures their replies and tools showed (server/readable.ts,
+    // which serves only those)
+    const upload =
+      seat.scope === "phone" &&
+      req.method === "GET" &&
+      (pathname.startsWith("/uploads/") || pathname === "/readfile");
     if (seat.scope && !upload && !SCOPE_PATHS[seat.scope].has(pathname)) {
       res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
       res.end(

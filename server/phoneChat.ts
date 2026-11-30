@@ -97,6 +97,7 @@ import { projectHandlers } from "./handlers/projects.js";
 import { promptHandlers } from "./handlers/prompts.js";
 import { settingHandlers } from "./handlers/settings.js";
 import { warn } from "./log.js";
+import { IMAGE_MIME, mimeOf } from "./mime.js";
 import type { QueueEntry } from "./queue.js";
 import { scriptLog } from "./scripts.js";
 import { readBody } from "./sharing.js";
@@ -327,6 +328,72 @@ function phoneAttachments(attachments: Attachment[] | undefined): { attachments?
   return stored.length ? { attachments: stored } : {};
 }
 
+/** The chats whose pictures this process has let the phone ask for. */
+const registered = new Set<string>();
+
+/** A picture drawn in a reply's markdown: ![alt](where). */
+const MD_PICTURE = /!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+["'][^"']*["'])?\s*\)/g;
+
+/** Where the phone fetches a picture from: the web for one on the web,
+ *  else the Mac's /readfile — which serves only what a reply or a tool
+ *  showed (server/readable.ts), as the window's page asks for it. */
+function pictureUrl(where: string): string | undefined {
+  if (/^https?:\/\//i.test(where)) return where;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(where)) return undefined;
+  return where.startsWith("/readfile?") ? where : `/readfile?p=${encodeURIComponent(where)}`;
+}
+
+/** A picture as the phone takes an attachment: named for its file. */
+function picture(id: string, n: number, url: string, alt = ""): PhoneAttachment {
+  const file = (() => {
+    try {
+      const p = new URL(url, "http://mac").searchParams.get("p");
+      return (p ?? new URL(url).pathname).split("/").pop() || "picture";
+    } catch {
+      return "picture";
+    }
+  })();
+  const media = mimeOf(file, IMAGE_MIME);
+  return {
+    id,
+    kind: "image",
+    mediaType: media === "application/octet-stream" ? "image/png" : media,
+    name: alt.trim() || file,
+    n,
+    url,
+  };
+}
+
+/**
+ * A reply as the phone shows it: its words, with every picture it drew by
+ * markdown taken out of them and handed over as attachments beside it —
+ * the phone's reader draws none — after `shown`, the pictures tools opened
+ * since the last thing said (what the window draws inline among the steps).
+ */
+export function replyPictures(
+  id: string,
+  text: string,
+  shown: PhoneAttachment[] = [],
+): { text: string; attachments?: PhoneAttachment[] } {
+  const drawn: PhoneAttachment[] = [];
+  // only what is drawn: a picture written inside code is code
+  const words = text
+    .split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/)
+    .map((part, i) =>
+      i % 2 === 1
+        ? part
+        : part.replace(MD_PICTURE, (whole, alt: string, where: string) => {
+            const url = pictureUrl(where);
+            if (!url) return whole;
+            drawn.push(picture(`${id}:pic${drawn.length + 1}`, shown.length + drawn.length + 1, url, alt));
+            return "";
+          }),
+    )
+    .join("");
+  const all = [...shown, ...drawn];
+  return { text: drawn.length ? words.replace(/\n{3,}/g, "\n\n").trim() : text, ...(all.length ? { attachments: all } : {}) };
+}
+
 /** A chat's transcript as the phone shows it, the newest ITEMS_MAX of it:
  *  what a frame carries. The rest is paged for (phoneEarlier). */
 export function phoneItems(events: TranscriptEvent[], draft?: { id: string; text: string }): PhoneChatItem[] {
@@ -338,19 +405,34 @@ export function phoneItems(events: TranscriptEvent[], draft?: { id: string; text
 function everyItem(events: TranscriptEvent[], draft?: { id: string; text: string }): PhoneChatItem[] {
   const items: PhoneChatItem[] = [];
   let steps: PhoneChatItem | undefined;
+  /** Pictures tools opened since the last thing said: the next reply's. */
+  let shown: PhoneAttachment[] = [];
   const fold = () => {
     if (steps) steps.text = `${steps.steps!.length} ${steps.steps!.length === 1 ? "step" : "steps"}`;
     steps = undefined;
+  };
+  /** Pictures a tool opened with nothing said after them: a reply of
+   *  their own, so they still show. */
+  const unsaid = (at: number) => {
+    if (!shown.length) return;
+    fold();
+    items.push({ id: `${shown[0]!.id}:shown`, kind: "assistant", text: "", attachments: shown, at: iso(at) });
+    shown = [];
   };
   for (const event of events) {
     if (event.kind === "tool") {
       if (!steps)
         items.push((steps = { id: event.id, kind: "steps", text: "", steps: [], at: iso(event.ts) }));
       steps.steps!.push(oneLine(event.summary ? `${event.name}: ${event.summary}` : event.name));
+      if (event.image) {
+        const url = pictureUrl(event.image.url);
+        if (url) shown.push(picture(`${event.id}:image`, shown.length + 1, url, event.image.name));
+      }
       continue;
     }
     if (event.kind === "user") {
       if (ruris(event.text) || (!event.text.trim() && !event.attachments?.length)) continue;
+      unsaid(event.ts);
       fold();
       items.push({
         id: event.id,
@@ -364,7 +446,9 @@ function everyItem(events: TranscriptEvent[], draft?: { id: string; text: string
     } else if (event.kind === "assistant") {
       if (!event.text.trim()) continue;
       fold();
-      items.push({ id: event.id, kind: "assistant", text: cut(event.text), at: iso(event.ts) });
+      const said = replyPictures(event.id, event.text, shown);
+      shown = [];
+      items.push({ id: event.id, kind: "assistant", ...said, text: cut(said.text), at: iso(event.ts) });
     } else if (event.kind === "result" && !event.ok) {
       fold();
       const text = event.stopped ? "Stopped" : `Stopped on an error: ${oneLine(event.error || "an error")}`;
@@ -374,6 +458,7 @@ function everyItem(events: TranscriptEvent[], draft?: { id: string; text: string
       items.push({ id: event.id, kind: "note", text: "Cleared: a fresh start from here", at: iso(event.ts) });
     }
   }
+  unsaid(events.at(-1)?.ts ?? Date.now());
   fold();
   if (draft?.text.trim()) {
     items.push({
@@ -404,7 +489,10 @@ function historyItems(ctx: ServerContext, chatId: string): PhoneChatItem[] {
   for (const [chat, kept] of histories) if (now - kept.at > HISTORY_KEPT_MS) histories.delete(chat);
   const kept = histories.get(chatId);
   if (kept) return kept.items;
-  const items = everyItem(ctx.archive.history(chatId));
+  const past = ctx.archive.history(chatId);
+  // the pictures in it may be asked for (server/readable.ts)
+  ctx.readable?.allowReadImages(chatId, past);
+  const items = everyItem(past);
   histories.set(chatId, { at: now, items });
   return items;
 }
@@ -532,6 +620,12 @@ export function phoneFrame(ctx: ServerContext, chatId: string): PhoneChatFrame |
   const boxed = phoneAttachments(ctx.drafts.get(chatId)?.attachments);
   const running = phoneRunning(ctx, chatId);
   const events = ctx.archive.events(chatId);
+  // its pictures may be asked for (server/readable.ts): new ones are as
+  // they come (chats.ts), these once — what was there before a relaunch
+  if (!registered.has(chatId)) {
+    registered.add(chatId);
+    ctx.readable?.allowReadImages(chatId, events);
+  }
   const items = everyItem(events, draft);
   // (a stand-in archive, in a test, may know nothing of a history)
   const past = (ctx.archive as Partial<Pick<ServerContext["archive"], "hasHistory">>).hasHistory?.(chatId);

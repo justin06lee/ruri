@@ -34,6 +34,13 @@ beforeAll(async () => {
     listeningPort: 0,
     sharing,
     store: { list: () => [], findSession: () => undefined },
+    // nothing a reply showed: every picture asked for is not there
+    readable: {
+      serveReadFile: (_req: unknown, res: { writeHead: (n: number) => void; end: () => void }) => {
+        res.writeHead(404);
+        res.end();
+      },
+    },
   } as unknown as ServerContext;
   const serve = createRequestHandler(ctx);
   sharing.start({
@@ -360,6 +367,9 @@ describe("a phone's QR code", () => {
     expect((await ask("/uploads/a.png", paired.key)).status).not.toBe(403);
     expect((await ask("/uploads/a.png", paired.key, "POST")).status).toBe(403);
     expect((await ask("/uploads/a.png", undefined)).status).toBe(401);
+    // and the pictures its chats' replies showed (readable.ts serves only those)
+    expect((await ask("/readfile?p=out%2Fa.gif", paired.key)).status).not.toBe(403);
+    expect((await ask("/readfile?p=out%2Fa.gif", paired.key, "POST")).status).toBe(403);
     sharing.forget(paired.deviceId);
   });
 

@@ -1,6 +1,8 @@
 import Foundation
+import ImageIO
 import Testing
 import UIKit
+import UniformTypeIdentifiers
 
 @testable import Ruri
 
@@ -803,5 +805,36 @@ struct NestedFolderTests {
         #expect(Self.deep.moving("F", into: "G") == Self.deep)
         let back = moved.moving("G", into: "F", before: "b")
         #expect(back.folder("F")?.projects == ["G", "b"])
+    }
+}
+
+/// A GIF a session shows moves on the phone.
+struct PictureTests {
+    /// A GIF of `frames` frames, a tenth of a second each.
+    static func gif(frames: Int) -> Data {
+        let data = NSMutableData()
+        let destination = CGImageDestinationCreateWithData(data, UTType.gif.identifier as CFString, frames, nil)!
+        for at in 0..<frames {
+            let renderer = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4))
+            let frame = renderer.image { context in
+                (at % 2 == 0 ? UIColor.red : UIColor.blue).setFill()
+                context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+            }
+            let delay = [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.1]] as CFDictionary
+            CGImageDestinationAddImage(destination, frame.cgImage!, delay)
+        }
+        CGImageDestinationFinalize(destination)
+        return data as Data
+    }
+
+    @Test func aGIFOfSeveralFramesMoves() throws {
+        let image = try #require(Picture.image(Self.gif(frames: 3)))
+        #expect(image.images?.count == 3)
+        #expect(abs(image.duration - 0.3) < 0.05)
+    }
+
+    @Test func oneFrameIsAStillPicture() throws {
+        let image = try #require(Picture.image(Self.gif(frames: 1)))
+        #expect(image.images == nil)
     }
 }

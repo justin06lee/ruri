@@ -117,7 +117,7 @@ private struct LeaveCard: View {
             }
             HStack(spacing: 10) {
                 Button(message ? "Don't Send" : "Deny") { session.allow(ask, false) }
-                    .buttonStyle(QuietButton())
+                    .buttonStyle(QuietButton(onGlass: true))
                     .accessibilityIdentifier("ask.deny")
                 Button(message ? "Send It" : "Allow") { session.allow(ask, true) }
                     .buttonStyle(PrimaryButton())
@@ -193,7 +193,7 @@ private struct QuestionCard: View {
             HStack(spacing: 10) {
                 if at > 0 {
                     Button("Back") { at -= 1 }
-                        .buttonStyle(QuietButton())
+                        .buttonStyle(QuietButton(onGlass: true))
                 }
                 Button(at < questions.count - 1 ? "Next" : "Send") {
                     if at < questions.count - 1 {

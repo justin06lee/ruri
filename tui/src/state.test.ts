@@ -39,6 +39,38 @@ describe("the terminal's state", () => {
     ]);
   });
 
+  test("a folder inside a folder stands a step further in, and folded keeps all of it out", () => {
+    const nested = (collapsed: boolean) =>
+      reduce(ready(), {
+        type: "sidebar",
+        sidebar: {
+          order: ["p-beta", "f-1"],
+          folders: [
+            { id: "f-1", name: "work", projects: ["f-2", "p-gamma"] },
+            { id: "f-2", name: "clients", ...(collapsed ? { collapsed: true } : {}), projects: ["p-alpha"] },
+          ],
+        },
+      });
+    const open = sidebarRows(nested(false));
+    expect(open.map((r) => (r.kind === "home" ? "Home" : `${r.depth}:${r.name}`))).toEqual([
+      "Home",
+      "0:beta 한국어",
+      "0:work",
+      "1:clients",
+      "2:alpha",
+      "1:gamma",
+    ]);
+    expect(open[2]).toMatchObject({ kind: "folder", count: 2 });
+    const shut = sidebarRows(nested(true));
+    expect(shut.map((r) => (r.kind === "home" ? "Home" : r.name))).toEqual([
+      "Home",
+      "beta 한국어",
+      "work",
+      "clients",
+      "gamma",
+    ]);
+  });
+
   test("a project the layout has not heard of joins the end", () => {
     const s = reduce(ready(), { type: "sidebar", sidebar: { order: ["p-beta"], folders: [] } });
     expect(sidebarRows(s).map((r) => (r.kind === "home" ? "Home" : r.name))).toEqual([

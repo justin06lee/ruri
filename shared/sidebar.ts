@@ -8,19 +8,22 @@
  * function, run on both sides — and a change is known to have landed when
  * running it again on the server's copy changes nothing (sameLayout).
  *
- * Folders hold projects and nothing else: no folder sits inside another.
- * A project is in the top level or in one folder, never both; one the
- * layout has never heard of joins the end of the top level (tidyLayout),
- * so a layout can never lose a project.
+ * Folders hold projects and other folders, to any depth. Everything — a
+ * project or a folder — stands in exactly one place: the top level, or one
+ * folder; no folder is inside itself. A project the layout has never heard
+ * of joins the end of the top level (tidyLayout), so a layout can never
+ * lose a project. A layout from before folders nested is one whose folders
+ * hold only projects, and it reads the same as it always did.
  */
 
 export interface ProjectFolder {
   id: string;
   /** What the user called it. */
   name: string;
-  /** Folded shut: its projects are out of sight until it is opened. */
+  /** Folded shut: what is in it is out of sight until it is opened. */
   collapsed?: boolean;
-  /** Its projects' ids, in the order they stand in it. */
+  /** What is in it, in the order it stands there: projects' ids, and the
+   *  ids of the folders inside it. */
   projects: string[];
 }
 
@@ -28,7 +31,7 @@ export interface SidebarLayout {
   /** The top level, in order: folders' ids, and the ids of the projects
    *  that are in no folder. */
   order: string[];
-  /** The folders, in the order they stand in `order`. */
+  /** Every folder, at any depth, in the order they stand top to bottom. */
   folders: ProjectFolder[];
 }
 
@@ -55,12 +58,24 @@ function folder(id: string, name: string, collapsed: boolean, projects: string[]
   return { id, name, ...(collapsed ? { collapsed: true } : {}), projects };
 }
 
-/** The folders in the order they stand in the top level. */
-function inOrder(order: string[], folders: ProjectFolder[]): SidebarLayout {
-  const at = new Map(order.map((id, i) => [id, i]));
+/** The folders in the order they stand, top to bottom: a folder, then
+ *  what is inside it, then what follows it. */
+function arranged(order: string[], folders: ProjectFolder[]): SidebarLayout {
+  const byId = new Map(folders.map((f) => [f.id, f]));
+  const at = new Map<string, number>();
+  const walk = (ids: readonly string[]) => {
+    for (const id of ids) {
+      const f = byId.get(id);
+      if (!f || at.has(id)) continue;
+      at.set(id, at.size);
+      walk(f.projects);
+    }
+  };
+  walk(order);
+  const last = Number.MAX_SAFE_INTEGER;
   return {
     order,
-    folders: [...folders].sort((a, b) => (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0)),
+    folders: [...folders].sort((a, b) => (at.get(a.id) ?? last) - (at.get(b.id) ?? last)),
   };
 }
 
@@ -71,39 +86,67 @@ function insert(list: string[], id: string, beforeId: string | undefined): strin
 
 /**
  * A layout that holds for these projects: ids it names that are no longer
- * projects go, nothing stands in two places, and a project it doesn't
- * name joins the end of the top level. Whatever is read from disk or sent
- * by a window goes through here before it is believed.
+ * projects go, nothing stands in two places, a ring of folders each inside
+ * the next is cut open, and a project it doesn't name joins the end of the
+ * top level. Whatever is read from disk or sent by a window goes through
+ * here before it is believed.
  */
 export function tidyLayout(layout: SidebarLayout | undefined, projectIds: readonly string[]): SidebarLayout {
   const known = new Set(projectIds);
-  const placed = new Set<string>();
+  const given: ProjectFolder[] = [];
   const folderIds = new Set<string>();
-  const folders: ProjectFolder[] = [];
   for (const f of Array.isArray(layout?.folders) ? layout.folders : []) {
     if (!f || typeof f.id !== "string" || !f.id || folderIds.has(f.id) || known.has(f.id)) continue;
     folderIds.add(f.id);
-    const members: string[] = [];
+    given.push(f);
+  }
+  // the first folder to name something has it
+  const holder = new Map<string, string>();
+  const members = new Map<string, string[]>();
+  for (const f of given) {
+    const list: string[] = [];
     for (const id of Array.isArray(f.projects) ? f.projects : []) {
-      if (!known.has(id) || placed.has(id)) continue;
-      placed.add(id);
-      members.push(id);
+      if (typeof id !== "string" || id === f.id || holder.has(id)) continue;
+      if (!known.has(id) && !folderIds.has(id)) continue;
+      holder.set(id, f.id);
+      list.push(id);
     }
-    folders.push(folder(f.id, cleanName(f.name), f.collapsed === true, members));
+    members.set(f.id, list);
+  }
+  // no folder inside itself: a ring is cut where it comes back round
+  for (const f of given) {
+    const seen = new Set([f.id]);
+    for (let up = holder.get(f.id); up !== undefined; up = holder.get(up)) {
+      if (up === f.id || seen.has(up)) {
+        if (up === f.id) {
+          const parent = holder.get(f.id)!;
+          members.set(
+            parent,
+            members.get(parent)!.filter((id) => id !== f.id),
+          );
+          holder.delete(f.id);
+        }
+        break;
+      }
+      seen.add(up);
+    }
   }
   const order: string[] = [];
-  const seen = new Set<string>();
+  const stood = new Set<string>();
   const stand = (id: string) => {
-    if (seen.has(id)) return;
-    seen.add(id);
+    if (stood.has(id) || holder.has(id)) return;
+    stood.add(id);
     order.push(id);
   };
   for (const id of Array.isArray(layout?.order) ? layout.order : []) {
-    if (folderIds.has(id) || (known.has(id) && !placed.has(id))) stand(id);
+    if (folderIds.has(id) || known.has(id)) stand(id);
   }
-  for (const f of folders) stand(f.id);
-  for (const id of projectIds) if (!placed.has(id)) stand(id);
-  return inOrder(order, folders);
+  for (const f of given) stand(f.id);
+  for (const id of projectIds) stand(id);
+  return arranged(
+    order,
+    given.map((f) => folder(f.id, cleanName(f.name), f.collapsed === true, members.get(f.id)!)),
+  );
 }
 
 /** Whether two layouts say the same thing. */
@@ -111,32 +154,77 @@ export function sameLayout(a: SidebarLayout, b: SidebarLayout): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-/** Every project's id, in the order the sidebar stands them: a folder's
- *  projects where the folder is. */
-export function flatOrder(layout: SidebarLayout): string[] {
-  const members = new Map(layout.folders.map((f) => [f.id, f.projects]));
-  return layout.order.flatMap((id) => members.get(id) ?? [id]);
+/** Everything in a list, a folder's insides where the folder stands:
+ *  projects only, or folders too. */
+function unfold(layout: SidebarLayout, ids: readonly string[], withFolders: boolean): string[] {
+  const byId = new Map(layout.folders.map((f) => [f.id, f.projects]));
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const walk = (list: readonly string[]) => {
+    for (const id of list) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const inside = byId.get(id);
+      if (!inside) {
+        out.push(id);
+        continue;
+      }
+      if (withFolders) out.push(id);
+      walk(inside);
+    }
+  };
+  walk(ids);
+  return out;
 }
 
-/** The folder a project is in, if it is in one. */
-export function folderOf(layout: SidebarLayout, projectId: string): ProjectFolder | undefined {
-  return layout.folders.find((f) => f.projects.includes(projectId));
+/** Every project's id, in the order the sidebar stands them: a folder's
+ *  projects where the folder is, at any depth. */
+export function flatOrder(layout: SidebarLayout): string[] {
+  return unfold(layout, layout.order, false);
+}
+
+/** The folder something — a project or a folder — is directly in, if it
+ *  is in one. */
+export function folderOf(layout: SidebarLayout, id: string): ProjectFolder | undefined {
+  return layout.folders.find((f) => f.projects.includes(id));
+}
+
+/** The folders something is in, outermost first: empty at the top level. */
+export function pathTo(layout: SidebarLayout, id: string): ProjectFolder[] {
+  const path: ProjectFolder[] = [];
+  const seen = new Set<string>([id]);
+  for (let up = folderOf(layout, id); up && !seen.has(up.id); up = folderOf(layout, up.id)) {
+    seen.add(up.id);
+    path.unshift(up);
+  }
+  return path;
+}
+
+/** Every project in a folder, at any depth, in the order they stand. */
+export function projectsIn(layout: SidebarLayout, folderId: string): string[] {
+  const f = layout.folders.find((x) => x.id === folderId);
+  return f ? unfold(layout, f.projects, false) : [];
+}
+
+/** Whether `id` is the folder `folderId` or anywhere inside it. */
+export function isWithin(layout: SidebarLayout, folderId: string, id: string): boolean {
+  return id === folderId || pathTo(layout, id).some((f) => f.id === folderId);
 }
 
 /**
- * Carry a project or a folder somewhere else.
- *
- * A project goes into `folderId` (or the top level, without one), before
- * `beforeId` there or at the end. A folder only ever moves along the top
- * level. Something that isn't in the layout, a folder that is gone, or a
+ * Carry a project or a folder somewhere else: into `folderId` (or the top
+ * level, without one), before `beforeId` there or at the end. A folder
+ * goes with everything in it, and never into itself or anything inside
+ * it. Something that isn't in the layout, a folder that is gone, or a
  * place before itself changes nothing.
  */
 export function moveInLayout(layout: SidebarLayout, id: string, to: SidebarPlace = {}): SidebarLayout {
   const isFolder = layout.folders.some((f) => f.id === id);
   if (!isFolder && !layout.order.includes(id) && !folderOf(layout, id)) return layout;
   if (to.beforeId === id) return layout;
-  const into = isFolder || to.folderId === undefined ? undefined : to.folderId;
+  const into = to.folderId;
   if (into !== undefined && !layout.folders.some((f) => f.id === into)) return layout;
+  if (into !== undefined && isFolder && isWithin(layout, id, into)) return layout;
   const order = layout.order.filter((x) => x !== id);
   const folders = layout.folders.map((f) =>
     f.projects.includes(id)
@@ -148,8 +236,8 @@ export function moveInLayout(layout: SidebarLayout, id: string, to: SidebarPlace
         )
       : f,
   );
-  if (into === undefined) return inOrder(insert(order, id, to.beforeId), folders);
-  return inOrder(
+  if (into === undefined) return arranged(insert(order, id, to.beforeId), folders);
+  return arranged(
     order,
     folders.map((f) =>
       f.id === into ? folder(f.id, f.name, f.collapsed === true, insert(f.projects, id, to.beforeId)) : f,
@@ -158,44 +246,44 @@ export function moveInLayout(layout: SidebarLayout, id: string, to: SidebarPlace
 }
 
 /**
- * A new folder. Around `projectId` it takes that project's place — or, for
- * a project already in a folder, stands right after that folder — with the
- * project in it; otherwise it is empty, at the top of the list. A folder
- * of that id already there changes nothing, so making one twice is making
- * it once.
+ * A new folder. Around `aroundId` — a project or a folder — it takes that
+ * one's place, wherever it stands, with it inside. Otherwise it is empty,
+ * at the top of the folder `insideId` (or of the whole list, without one).
+ * A folder of that id already there changes nothing, so making one twice
+ * is making it once.
  */
 export function addFolder(
   layout: SidebarLayout,
   made: { id: string; name: string },
-  projectId?: string,
+  aroundId?: string,
+  insideId?: string,
 ): SidebarLayout {
   if (!made.id || layout.order.includes(made.id) || layout.folders.some((f) => f.id === made.id)) {
     return layout;
   }
   if (folderOf(layout, made.id)) return layout;
-  const top = projectId === undefined ? -1 : layout.order.indexOf(projectId);
-  const holder = projectId === undefined ? undefined : folderOf(layout, projectId);
-  if (projectId === undefined || (top === -1 && !holder)) {
-    return inOrder(
-      [made.id, ...layout.order],
-      [folder(made.id, cleanName(made.name), false, []), ...layout.folders],
-    );
+  const fresh = (projects: string[]) => folder(made.id, cleanName(made.name), false, projects);
+  const around =
+    aroundId !== undefined && (layout.order.includes(aroundId) || folderOf(layout, aroundId))
+      ? aroundId
+      : undefined;
+  if (around === undefined) {
+    const inside = layout.folders.find((f) => f.id === insideId);
+    if (!inside) return arranged([made.id, ...layout.order], [fresh([]), ...layout.folders]);
+    return arranged(layout.order, [
+      ...layout.folders.map((f) =>
+        f === inside ? folder(f.id, f.name, f.collapsed === true, [made.id, ...f.projects]) : f,
+      ),
+      fresh([]),
+    ]);
   }
-  const at = top !== -1 ? top : layout.order.indexOf(holder!.id) + 1;
-  const order = [...layout.order.slice(0, at), made.id, ...layout.order.slice(at)].filter(
-    (id) => id !== projectId,
-  );
-  const folders = layout.folders.map((f) =>
-    f === holder
-      ? folder(
-          f.id,
-          f.name,
-          f.collapsed === true,
-          f.projects.filter((id) => id !== projectId),
-        )
-      : f,
-  );
-  return inOrder(order, [...folders, folder(made.id, cleanName(made.name), false, [projectId])]);
+  const swap = (list: string[]) => list.map((id) => (id === around ? made.id : id));
+  return arranged(swap(layout.order), [
+    ...layout.folders.map((f) =>
+      f.projects.includes(around) ? folder(f.id, f.name, f.collapsed === true, swap(f.projects)) : f,
+    ),
+    fresh([around]),
+  ]);
 }
 
 /** Rename a folder, or fold it shut or open. */
@@ -220,14 +308,18 @@ export function setFolder(
   };
 }
 
-/** Take a folder away. Its projects stay, where the folder stood. */
+/** Take a folder away. What was in it stays, where the folder stood — in
+ *  the folder it was in, or the top level. */
 export function removeFolder(layout: SidebarLayout, folderId: string): SidebarLayout {
   const gone = layout.folders.find((f) => f.id === folderId);
   if (!gone) return layout;
-  return {
-    order: layout.order.flatMap((id) => (id === folderId ? gone.projects : [id])),
-    folders: layout.folders.filter((f) => f !== gone),
-  };
+  const spill = (list: string[]) => list.flatMap((id) => (id === folderId ? gone.projects : [id]));
+  return arranged(
+    spill(layout.order),
+    layout.folders
+      .filter((f) => f !== gone)
+      .map((f) => (f.projects.includes(folderId) ? folder(f.id, f.name, f.collapsed === true, spill(f.projects)) : f)),
+  );
 }
 
 /**

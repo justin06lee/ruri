@@ -264,48 +264,79 @@ export function reduce(s: State, msg: ServerMessage): State {
 
 /* ── what the screen asks of it ─────────────────────────────────────── */
 
-/** One line of the sidebar, top to bottom. */
+/** One line of the sidebar, top to bottom. `depth` is how many folders
+ *  it stands inside. */
 export type Row =
   | { kind: "home"; id: string }
-  | { kind: "folder"; id: string; name: string; collapsed: boolean; count: number }
-  | { kind: "project"; id: string; chatId: string; name: string; starred: boolean; inFolder: boolean };
+  | { kind: "folder"; id: string; name: string; collapsed: boolean; count: number; depth: number }
+  | {
+      kind: "project";
+      id: string;
+      chatId: string;
+      name: string;
+      starred: boolean;
+      inFolder: boolean;
+      depth: number;
+    };
 
 /** The sidebar as the desktop draws it: Home, then the user's own order,
- *  folders with their projects under them (none when folded shut), hidden
- *  projects left out. A project is its lead. */
+ *  folders — in folders too — with what is in them under them (none when
+ *  folded shut), hidden projects left out. A project is its lead. */
 export function sidebarRows(s: Pick<State, "projects" | "sidebar">): Row[] {
   const byId = new Map(s.projects.map((p) => [p.id, p]));
   const folders = new Map(s.sidebar.folders.map((f) => [f.id, f]));
   const rows: Row[] = [{ kind: "home", id: HOME_ID }];
   const placed = new Set<string>();
-  const project = (id: string, inFolder: boolean) => {
+  const project = (id: string, depth: number) => {
     const p = byId.get(id);
     const lead = p && leadOf(p);
     placed.add(id);
     if (!p || !lead || p.hidden) return;
-    rows.push({ kind: "project", id, chatId: lead.id, name: p.name, starred: p.starred === true, inFolder });
-  };
-  for (const id of s.sidebar.order) {
-    const folder = folders.get(id);
-    if (!folder) {
-      project(id, false);
-      continue;
-    }
-    const inside = folder.projects.filter((pid) => byId.get(pid) && !byId.get(pid)!.hidden);
     rows.push({
-      kind: "folder",
-      id: folder.id,
-      name: folder.name,
-      collapsed: folder.collapsed === true,
-      count: inside.length,
+      kind: "project",
+      id,
+      chatId: lead.id,
+      name: p.name,
+      starred: p.starred === true,
+      inFolder: depth > 0,
+      depth,
     });
-    for (const pid of folder.projects) {
-      if (folder.collapsed) placed.add(pid);
-      else project(pid, true);
+  };
+  /** Every project in a folder at any depth, the folders it has crossed
+   *  kept so a ring in a bad layout can't go round for ever. */
+  const inside = (ids: readonly string[], seen: Set<string>): string[] =>
+    ids.flatMap((id) => {
+      const f = folders.get(id);
+      if (!f) return [id];
+      if (seen.has(id)) return [];
+      seen.add(id);
+      return inside(f.projects, seen);
+    });
+  const walk = (ids: readonly string[], depth: number, seen: Set<string>) => {
+    for (const id of ids) {
+      const folder = folders.get(id);
+      if (!folder) {
+        project(id, depth);
+        continue;
+      }
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const all = inside(folder.projects, new Set([id]));
+      rows.push({
+        kind: "folder",
+        id: folder.id,
+        name: folder.name,
+        collapsed: folder.collapsed === true,
+        count: all.filter((pid) => byId.get(pid) && !byId.get(pid)!.hidden).length,
+        depth,
+      });
+      if (folder.collapsed) for (const pid of all) placed.add(pid);
+      else walk(folder.projects, depth + 1, seen);
     }
-  }
+  };
+  walk(s.sidebar.order, 0, new Set());
   // one the layout has not heard of yet joins the end, as on the server
-  for (const p of s.projects) if (!placed.has(p.id)) project(p.id, false);
+  for (const p of s.projects) if (!placed.has(p.id)) project(p.id, 0);
   return rows;
 }
 

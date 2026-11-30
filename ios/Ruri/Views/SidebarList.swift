@@ -2,7 +2,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// The projects as the Mac's sidebar arranges them: in its order, in its
-/// folders — which fold and open — and starred where it stars them.
+/// folders — folders in folders too, each a step further in — which fold
+/// and open, and starred where it stars them.
 ///
 /// Each row has a handle on its right: held, it lifts the row, which then
 /// goes before whichever row it is dropped on (into that row's folder),
@@ -14,38 +15,48 @@ struct SidebarList: View {
     @Environment(RuriModel.self) private var model
 
     enum Entry: Identifiable {
-        case folder(SidebarLayout.Folder, [StatusProject])
-        /// A project, and the folder it is in.
-        case project(StatusProject, String?)
+        /// A folder, every project in it at any depth, the folder it is
+        /// in, and how many folders deep it stands.
+        case folder(SidebarLayout.Folder, [StatusProject], String?, Int)
+        /// A project, the folder it is in, and how many folders deep.
+        case project(StatusProject, String?, Int)
 
         var id: String {
             switch self {
-            case .folder(let folder, _): "folder:\(folder.id)"
-            case .project(let project, _): "project:\(project.macId ?? project.name)"
+            case .folder(let folder, _, _, _): "folder:\(folder.id)"
+            case .project(let project, _, _): "project:\(project.macId ?? project.name)"
             }
         }
     }
 
-    /// The rows, top to bottom: a folded folder's projects are out of sight.
+    /// The rows, top to bottom: a folded folder's insides are out of sight.
     /// A project the layout doesn't place goes at the end.
     static func entries(_ report: StatusReport, _ layout: SidebarLayout) -> [Entry] {
         var byId: [String: StatusProject] = [:]
         for project in report.projects { if let id = project.macId { byId[id] = project } }
         var placed = Set<String>()
+        var crossed = Set<String>()
         var entries: [Entry] = []
-        for id in layout.order {
-            if let folder = layout.folder(id) {
-                let inside = folder.projects.compactMap { byId[$0] }
-                entries.append(.folder(folder, inside))
-                if folder.collapsed != true { entries += inside.map { .project($0, folder.id) } }
-                placed.formUnion(folder.projects)
-            } else if let project = byId[id] {
-                entries.append(.project(project, nil))
-                placed.insert(id)
+        func walk(_ ids: [String], in parent: String?, depth: Int) {
+            for id in ids {
+                if let folder = layout.folder(id) {
+                    guard crossed.insert(id).inserted else { continue }
+                    let all = layout.projects(in: id)
+                    entries.append(.folder(folder, all.compactMap { byId[$0] }, parent, depth))
+                    if folder.collapsed == true {
+                        placed.formUnion(all)
+                    } else {
+                        walk(folder.projects, in: folder.id, depth: depth + 1)
+                    }
+                } else if let project = byId[id] {
+                    entries.append(.project(project, parent, depth))
+                    placed.insert(id)
+                }
             }
         }
+        walk(layout.order, in: nil, depth: 0)
         for project in report.projects where !(project.macId.map(placed.contains) ?? false) {
-            entries.append(.project(project, nil))
+            entries.append(.project(project, nil, 0))
         }
         return entries
     }
@@ -56,14 +67,14 @@ struct SidebarList: View {
                 RowSection(title: "Projects") {
                     ForEach(Self.entries(report, layout)) { entry in
                         switch entry {
-                        case .folder(let folder, let inside):
-                            FolderRow(folder: folder, inside: inside) {
+                        case .folder(let folder, let inside, _, let depth):
+                            FolderRow(folder: folder, inside: inside, depth: depth) {
                                 model.fold(folder.id, folder.collapsed != true)
                             }
                             .droppable(fill: true) { dropped($0, onFolder: folder.id, layout) }
                             .overlay(alignment: .trailing) { handle(folder.id, folder.name, layout) }
-                        case .project(let project, let folder):
-                            row(project, indented: folder != nil)
+                        case .project(let project, let folder, let depth):
+                            row(project, depth: depth)
                                 .droppable { dropped($0, before: project.macId, in: folder, layout) }
                                 .overlay(alignment: .trailing) {
                                     if let id = project.macId { handle(id, project.name, layout) }
@@ -79,14 +90,14 @@ struct SidebarList: View {
         } else {
             // a Mac from before the phone was told its sidebar
             RowSection(title: "Projects") {
-                ForEach(report.projects) { project in row(project, indented: false) }
+                ForEach(report.projects) { project in row(project, depth: 0) }
             }
         }
     }
 
-    private func row(_ project: StatusProject, indented: Bool) -> some View {
+    private func row(_ project: StatusProject, depth: Int) -> some View {
         NavigationLink(value: Destination.project(project)) {
-            ProjectRow(project: project, indented: indented)
+            ProjectRow(project: project, depth: depth)
                 // room for the handle over the row's right edge
                 .padding(.trailing, report.sidebar == nil ? 0 : 30)
         }
@@ -102,28 +113,20 @@ struct SidebarList: View {
 
     // MARK: where a drop puts things
 
-    /// Dropped on a project's row: before it, in its folder. A folder
-    /// carried there goes before that folder instead — folders never nest.
+    /// Dropped on a project's row: before it, in its folder — a project or
+    /// a folder alike (a folder never into itself; the layout refuses).
     private func dropped(_ id: String, before target: String?, in folder: String?, _ layout: SidebarLayout) {
         guard let target else { return }
-        if layout.folder(id) != nil {
-            model.move(id, into: nil, before: folder ?? target)
-        } else {
-            model.move(id, into: folder, before: target)
-        }
+        model.move(id, into: folder, before: target)
     }
 
-    /// Dropped on a folder's name: a project goes in, at its end; a folder
-    /// goes before it.
+    /// Dropped on a folder's name: it goes in, at the end — a folder too,
+    /// unless that folder is inside the one carried.
     private func dropped(_ id: String, onFolder folder: String, _ layout: SidebarLayout) {
-        if layout.folder(id) != nil {
-            model.move(id, into: nil, before: folder)
-        } else {
-            model.move(id, into: folder, before: nil)
-        }
+        model.move(id, into: folder, before: nil)
     }
 
-    /// One place up or down among its neighbours. A project at the top or
+    /// One place up or down among its neighbours. Something at the top or
     /// the bottom of its folder steps out of it, just above or below.
     private func shift(_ id: String, up: Bool, _ layout: SidebarLayout) {
         let folder = layout.folder(holding: id)?.id
@@ -134,12 +137,16 @@ struct SidebarList: View {
             if at > 0 {
                 model.move(id, into: folder, before: list[at - 1])
             } else if let folder {
-                model.move(id, into: nil, before: folder)
+                model.move(id, into: layout.folder(holding: folder)?.id, before: folder)
             }
         } else if at + 1 < list.count {
             model.move(id, into: folder, before: after(list, at + 1))
-        } else if let folder, let place = layout.order.firstIndex(of: folder) {
-            model.move(id, into: nil, before: after(layout.order, place))
+        } else if let folder {
+            let outer = layout.folder(holding: folder)?.id
+            let line = outer.flatMap { layout.folder($0)?.projects } ?? layout.order
+            if let place = line.firstIndex(of: folder) {
+                model.move(id, into: outer, before: after(line, place))
+            }
         }
     }
 }
@@ -148,7 +155,10 @@ struct SidebarList: View {
 /// many projects are in it, and whether any is at work or waiting on you.
 private struct FolderRow: View {
     var folder: SidebarLayout.Folder
+    /// Every project in it, at any depth.
     var inside: [StatusProject]
+    /// How many folders it is in.
+    var depth = 0
     var toggle: () -> Void
     @Environment(\.palette) private var palette
 
@@ -179,7 +189,7 @@ private struct FolderRow: View {
                     .foregroundStyle(palette.inkFaint)
                     .monospacedDigit()
             }
-            .padding(.leading, 10)
+            .padding(.leading, 10 + 18 * CGFloat(depth))
             .padding(.trailing, 44)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)

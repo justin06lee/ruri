@@ -210,18 +210,43 @@ struct SidebarLayout: Codable, Hashable, Sendable {
 
     func folder(_ id: String) -> Folder? { folders.first { $0.id == id } }
 
-    /// The folder a project is in, if any.
-    func folder(holding project: String) -> Folder? { folders.first { $0.projects.contains(project) } }
+    /// The folder a project or a folder is directly in, if any.
+    func folder(holding id: String) -> Folder? { folders.first { $0.projects.contains(id) } }
 
-    /// Something put somewhere, as the Mac does it (moveInLayout): a project
-    /// into `folder` (else the top level), before `before` there (else at
-    /// the end); a folder only ever along the top level. Anything that
-    /// doesn't make sense changes nothing.
+    /// Whether `id` is the folder `outer` or anywhere inside it.
+    func isWithin(_ outer: String, _ id: String) -> Bool {
+        var seen: Set<String> = []
+        var at: String? = id
+        while let here = at, !seen.contains(here) {
+            if here == outer { return true }
+            seen.insert(here)
+            at = folder(holding: here)?.id
+        }
+        return false
+    }
+
+    /// Every project in a folder, at any depth, in the order they stand.
+    func projects(in id: String) -> [String] {
+        var seen: Set<String> = [id]
+        func walk(_ ids: [String]) -> [String] {
+            ids.flatMap { member -> [String] in
+                guard let inner = folder(member) else { return [member] }
+                guard seen.insert(member).inserted else { return [] }
+                return walk(inner.projects)
+            }
+        }
+        return walk(folder(id)?.projects ?? [])
+    }
+
+    /// Something put somewhere, as the Mac does it (moveInLayout): into
+    /// `folder` (else the top level), before `before` there (else at the
+    /// end). A folder goes with everything in it, never into itself or
+    /// anything inside it. Anything that doesn't make sense changes nothing.
     func moving(_ id: String, into folder: String? = nil, before: String? = nil) -> SidebarLayout {
         let isFolder = folders.contains { $0.id == id }
         guard isFolder || order.contains(id) || self.folder(holding: id) != nil, before != id else { return self }
-        let into = isFolder ? nil : folder
-        if let into, self.folder(into) == nil { return self }
+        if let folder, self.folder(folder) == nil { return self }
+        if let folder, isFolder, isWithin(id, folder) { return self }
         var order = order.filter { $0 != id }
         var folders = folders.map { folder in
             var folder = folder
@@ -231,12 +256,23 @@ struct SidebarLayout: Codable, Hashable, Sendable {
         func put(_ list: inout [String]) {
             if let before, let at = list.firstIndex(of: before) { list.insert(id, at: at) } else { list.append(id) }
         }
-        if let into, let at = folders.firstIndex(where: { $0.id == into }) {
+        if let folder, let at = folders.firstIndex(where: { $0.id == folder }) {
             put(&folders[at].projects)
         } else {
             put(&order)
         }
-        folders.sort { (order.firstIndex(of: $0.id) ?? .max) < (order.firstIndex(of: $1.id) ?? .max) }
+        // top to bottom: a folder, then what is in it, then what follows
+        var rank: [String: Int] = [:]
+        let byId = Dictionary(folders.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        func walk(_ ids: [String]) {
+            for member in ids {
+                guard let inner = byId[member], rank[member] == nil else { continue }
+                rank[member] = rank.count
+                walk(inner.projects)
+            }
+        }
+        walk(order)
+        folders.sort { (rank[$0.id] ?? .max) < (rank[$1.id] ?? .max) }
         return SidebarLayout(order: order, folders: folders)
     }
 

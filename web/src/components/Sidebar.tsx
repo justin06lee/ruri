@@ -1,7 +1,14 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ACCOUNT_PROVIDERS, HOME_ID, leadOf, type Project } from "../../../shared/protocol";
-import { flatOrder, type ProjectFolder, type SidebarPlace, tidyLayout } from "../../../shared/sidebar";
+import {
+  flatOrder,
+  pathTo,
+  type ProjectFolder,
+  projectsIn,
+  type SidebarPlace,
+  tidyLayout,
+} from "../../../shared/sidebar";
 import { useConfirm } from "./Confirm";
 import { getPref, setPref, watchPref } from "../prefs";
 import { accountIn, usageWord } from "../lib/accounts";
@@ -274,7 +281,8 @@ function RowMenu({
   onClose: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const folders = useRuri((s) => s.sidebar.folders);
+  const sidebar = useRuri((s) => s.sidebar);
+  const folders = sidebar.folders;
   const within = folders.find((f) => f.projects.includes(project.id))?.id;
   const setting = useLiveComponents();
   const live = liveChoice(project);
@@ -343,6 +351,8 @@ function RowMenu({
           role="menuitemradio"
           aria-checked={f.id === within}
           className={`dropdown-item ${f.id === within ? "selected" : ""}`}
+          // a folder inside another stands a step in, under it
+          style={{ paddingLeft: `${10 + 12 * pathTo(sidebar, f.id).length}px` }}
           onClick={() => (f.id === within ? onClose() : put({ folderId: f.id }))}
         >
           {CHECK}
@@ -462,6 +472,7 @@ function carryClass(lift: Lift | null | undefined, id: string): string {
 function ProjectRow({
   project,
   folderId,
+  depth = 0,
   carry,
   lift,
   onNewFolder,
@@ -469,6 +480,8 @@ function ProjectRow({
   project: Project;
   /** The sidebar folder it stands in, when it stands in one. */
   folderId?: string;
+  /** How many folders deep it stands: a step in for each. */
+  depth?: number;
   /** Set on the rows that can be carried: every one but the hidden. */
   carry?: Carry;
   lift?: Lift | null;
@@ -507,7 +520,7 @@ function ProjectRow({
   const lifted = lift?.id === project.id;
   return (
     <div
-      className={`project-row team-row ${active ? "active" : ""} ${project.starred ? "starred" : ""} ${renaming ? "renaming" : ""} ${project.hidden ? "is-hidden" : ""} ${anyBusy ? "busy" : ""} ${folderId ? "nested" : ""} ${carry ? carryClass(lift, project.id) : ""}`}
+      className={`project-row team-row ${active ? "active" : ""} ${project.starred ? "starred" : ""} ${renaming ? "renaming" : ""} ${project.hidden ? "is-hidden" : ""} ${anyBusy ? "busy" : ""} ${depth ? "nested" : ""} ${carry ? carryClass(lift, project.id) : ""}`}
       title={
         renaming ? undefined : `${project.path} — double-click to rename${carry ? ", drag to move" : ""}`
       }
@@ -516,7 +529,10 @@ function ProjectRow({
       data-row={carry ? project.id : undefined}
       data-in={carry ? (folderId ?? "") : undefined}
       data-top={carry && !folderId ? project.id : undefined}
-      style={lifted ? { transform: `translateY(${lift!.dy}px)` } : undefined}
+      style={{
+        ...(depth ? { ["--depth" as string]: depth } : {}),
+        ...(lifted ? { transform: `translateY(${lift!.dy}px)` } : {}),
+      }}
       onClick={open}
       // the lead's history asked for while the pointer rests on the row, or
       // the moment it goes down on it — over a network that is most of the
@@ -658,27 +674,37 @@ function ProjectRow({
 }
 
 /**
- * A sidebar folder: a row of its own over the projects kept in it. A click
- * folds it shut or opens it; shut, it says what its projects would have —
- * a dragon and how many of them are at work, and its name bold while one
- * of their leads has a reply unread. Double-click renames it, the X takes
- * it away (its projects stay), and it is carried like a row, its projects
- * with it.
+ * A sidebar folder: a row of its own over what is kept in it — projects,
+ * and folders of their own. A click folds it shut or opens it; shut, it
+ * says what its projects would have — a dragon and how many of them are
+ * at work, and its name bold while one of their leads has a reply unread.
+ * Double-click renames it, the X takes it away (what is in it stays), the
+ * right-click makes a folder inside it, and it is carried like a row,
+ * everything in it with it — into another folder, too.
  */
 function FolderRow({
   folder,
+  parent,
   members,
+  depth,
   fresh,
   onNamed,
+  onNewFolder,
   carry,
   lift,
 }: {
   folder: ProjectFolder;
-  /** Its projects that are not hidden. */
+  /** The folder it is in, if it is in one. */
+  parent: string | undefined;
+  /** The projects in it, at any depth, that are not hidden. */
   members: Project[];
+  /** How many folders it is inside. */
+  depth: number;
   /** Made a moment ago, here: its name is open for typing. */
   fresh: boolean;
   onNamed(): void;
+  /** A new folder inside this one, its name open for typing. */
+  onNewFolder(): void;
   carry: Carry;
   lift: Lift | null;
 }) {
@@ -691,13 +717,24 @@ function FolderRow({
     }),
   );
   const [renaming, setRenaming] = useState(fresh);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const into = lift?.over?.edge === "into" && lift.over.markId === folder.id;
   return (
     <div
-      className={`project-row folder-row ${shut ? "" : "open"} ${renaming ? "renaming" : ""} ${into ? "drop-into" : ""}`}
-      title={renaming ? undefined : "Click to fold or open — double-click to rename, drag to move"}
+      className={`project-row folder-row ${shut ? "" : "open"} ${renaming ? "renaming" : ""} ${into ? "drop-into" : ""} ${depth ? "nested" : ""}`}
+      title={
+        renaming
+          ? undefined
+          : "Click to fold or open — double-click to rename, drag to move, right-click for a folder inside"
+      }
       data-folder={folder.id}
+      data-in={parent ?? ""}
+      style={depth ? { ["--depth" as string]: depth } : undefined}
       onClick={() => changeFolder(folder.id, { collapsed: !shut })}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        setMenu({ x: e.clientX, y: e.clientY });
+      }}
       onDoubleClick={(e) => {
         e.preventDefault();
         setRenaming(true);
@@ -763,7 +800,85 @@ function FolderRow({
           <RemoveIcon busy={false} />
         </button>
       </span>
+      {menu && (
+        <FolderMenu
+          at={menu}
+          onClose={() => setMenu(null)}
+          items={[
+            { label: "New folder inside", run: onNewFolder },
+            { label: "Rename", run: () => setRenaming(true) },
+            { label: "Remove folder", run: () => dropFolder(folder.id) },
+          ]}
+        />
+      )}
     </div>
+  );
+}
+
+/** A folder's right-click: a short list of what can be done to it, at the
+ *  pointer, on the body like the row's own menu. */
+function FolderMenu({
+  at,
+  items,
+  onClose,
+}: {
+  at: { x: number; y: number };
+  items: { label: string; run: () => void }[];
+  onClose: () => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const [spot, setSpot] = useState({ left: at.x, top: at.y });
+  useLayoutEffect(() => {
+    const r = box.current?.getBoundingClientRect();
+    if (!r) return;
+    setSpot({
+      left: Math.max(8, Math.min(at.x, window.innerWidth - r.width - 8)),
+      top: Math.max(8, Math.min(at.y, window.innerHeight - r.height - 8)),
+    });
+  }, [at.x, at.y]);
+  useEffect(() => {
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) onClose();
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("pointerdown", away, true);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", away, true);
+      document.removeEventListener("keydown", key);
+    };
+  }, [onClose]);
+  return createPortal(
+    <div
+      ref={box}
+      className="row-menu folder-menu"
+      role="menu"
+      style={spot}
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+    >
+      {items.map((item) => (
+        <button
+          key={item.label}
+          role="menuitem"
+          className="dropdown-item"
+          onClick={() => {
+            onClose();
+            item.run();
+          }}
+        >
+          {item.label}
+        </button>
+      ))}
+    </div>,
+    document.body,
   );
 }
 
@@ -874,12 +989,13 @@ export const Sidebar = memo(function Sidebar() {
 
   /** The folder made here a moment ago, its name still open for typing. */
   const [fresh, setFresh] = useState<string | null>(null);
-  const makeFolder = (projectId?: string) => setFresh(newFolder(projectId));
+  const makeFolder = (projectId?: string, insideId?: string) => setFresh(newFolder(projectId, insideId));
 
   // ── carrying ──────────────────────────────────────────────────────
   // Press a row and move, and it lifts: let go between two rows and it
   // stands there, on a folder and it goes into it. A folder is carried
-  // the same way, its projects with it, along the top level only. The
+  // the same way, everything in it with it — between rows, or into
+  // another folder, though never into one of its own. The
   // idiom is the queue's (Queue.tsx): the lifted one rides the pointer,
   // the rest stay put, and a line marks where it would land.
   const listRef = useRef<HTMLDivElement>(null);
@@ -919,33 +1035,34 @@ export const Sidebar = memo(function Sidebar() {
       (el) => el.dataset["top"] !== carriedId,
     );
     const last = tops.at(-1)?.dataset["top"];
-    if (kind === "folder") {
-      // a folder stands between the top level's blocks, by their halves
-      for (const el of tops) {
-        const r = el.getBoundingClientRect();
-        if (y < r.top + r.height / 2) return besideTop(el.dataset["top"]!, "before", carriedId);
-      }
-      return last ? besideTop(last, "after", carriedId) : null;
-    }
+    // a folder carried takes everything in it along: nothing inside it is
+    // a place it can go
+    const own = kind === "folder" ? list.querySelector<HTMLElement>(`[data-block="${carriedId}"]`) : null;
     const targets = [...list.querySelectorAll<HTMLElement>("[data-row], [data-folder]")].filter(
-      (el) => el.dataset["row"] !== carriedId,
+      (el) => el.dataset["row"] !== carriedId && !own?.contains(el),
     );
     // the first one the pointer has not passed: the one it is on, or the
     // one below the gap it is in
     for (const el of targets) {
       const r = el.getBoundingClientRect();
       if (y > r.bottom) continue;
+      const within = el.dataset["in"] || undefined;
+      const line = within ? (folders.get(within)?.projects ?? []) : layout.order;
       const folderId = el.dataset["folder"];
       if (folderId) {
         // a folder's own row: its top edge is the place before the folder,
         // the rest of it is the folder
-        if (y < r.top + r.height * 0.25) return besideTop(folderId, "before", carriedId);
+        if (y < r.top + r.height * 0.25) {
+          return {
+            markId: folderId,
+            edge: "before",
+            place: { ...(within ? { folderId: within } : {}), ...beside(line, folderId, "before", carriedId) },
+          };
+        }
         return { markId: folderId, edge: "into", place: { folderId } };
       }
       const rowId = el.dataset["row"]!;
-      const within = el.dataset["in"] || undefined;
       const edge = y < r.top + r.height / 2 ? "before" : "after";
-      const line = within ? (folders.get(within)?.projects ?? []) : layout.order;
       return {
         markId: rowId,
         edge,
@@ -1007,6 +1124,67 @@ export const Sidebar = memo(function Sidebar() {
     },
   };
 
+  /** A line of siblings — the top level, or what is in one folder — as
+   *  rows, a folder's block holding its own line a step further in. */
+  const line = (ids: readonly string[], parent: string | undefined, depth: number): React.ReactNode =>
+    ids.map((id) => {
+      const folder = folders.get(id);
+      if (!folder) {
+        return shown(id).map((p) => (
+          <ProjectRow
+            key={p.id}
+            project={p}
+            {...(parent ? { folderId: parent } : {})}
+            depth={depth}
+            carry={carry}
+            lift={lift}
+            onNewFolder={makeFolder}
+          />
+        ));
+      }
+      const members = projectsIn(layout, id).flatMap(shown);
+      // shut, it still shows the project being looked at, wherever inside
+      // it that is: the row that is open never leaves the sidebar
+      const open = folder.collapsed
+        ? members
+            .filter((p) => p.sessions.some((x) => x.id === activeId))
+            .map((p) => (
+              <ProjectRow
+                key={p.id}
+                project={p}
+                folderId={pathTo(layout, p.id).at(-1)?.id ?? id}
+                depth={depth + 1}
+                carry={carry}
+                lift={lift}
+                onNewFolder={makeFolder}
+              />
+            ))
+        : line(folder.projects, id, depth + 1);
+      const lifted = lift?.id === id;
+      return (
+        <div
+          key={id}
+          className={`folder-block ${lifted ? "lifting" : lift?.over?.edge === "into" ? "" : carryClass(lift, id)}`}
+          data-block={id}
+          data-top={parent === undefined ? id : undefined}
+          style={lifted ? { transform: `translateY(${lift.dy}px)` } : undefined}
+        >
+          <FolderRow
+            folder={folder}
+            parent={parent}
+            members={members}
+            depth={depth}
+            fresh={fresh === id}
+            onNamed={() => setFresh(null)}
+            onNewFolder={() => makeFolder(undefined, id)}
+            carry={carry}
+            lift={lift}
+          />
+          {open}
+        </div>
+      );
+    });
+
   return (
     <aside className="sidebar">
       <div className="sidebar-header">
@@ -1058,48 +1236,7 @@ export const Sidebar = memo(function Sidebar() {
             e.preventDefault();
           }}
         >
-          {layout.order.map((id) => {
-            const folder = folders.get(id);
-            if (!folder) {
-              return shown(id).map((p) => (
-                <ProjectRow key={p.id} project={p} carry={carry} lift={lift} onNewFolder={makeFolder} />
-              ));
-            }
-            const members = folder.projects.flatMap(shown);
-            // shut, it still shows the project being looked at: the row
-            // that is open never leaves the sidebar
-            const rows = folder.collapsed
-              ? members.filter((p) => p.sessions.some((x) => x.id === activeId))
-              : members;
-            const lifted = lift?.id === id;
-            return (
-              <div
-                key={id}
-                className={`folder-block ${lift?.over?.edge === "into" ? "" : carryClass(lift, id)}`}
-                data-top={id}
-                style={lifted ? { transform: `translateY(${lift.dy}px)` } : undefined}
-              >
-                <FolderRow
-                  folder={folder}
-                  members={members}
-                  fresh={fresh === id}
-                  onNamed={() => setFresh(null)}
-                  carry={carry}
-                  lift={lift}
-                />
-                {rows.map((p) => (
-                  <ProjectRow
-                    key={p.id}
-                    project={p}
-                    folderId={id}
-                    carry={carry}
-                    lift={lift}
-                    onNewFolder={makeFolder}
-                  />
-                ))}
-              </div>
-            );
-          })}
+          {line(layout.order, undefined, 0)}
         </div>
         {hidden.length > 0 && (
           <>

@@ -379,7 +379,13 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
   z.object({ type: z.literal("toggle_star"), ...projectId }),
   z.object({ type: z.literal("toggle_hidden"), ...projectId }),
   z.object({ type: z.literal("sidebar_move"), id, folderId: id.optional(), beforeId: id.optional() }),
-  z.object({ type: z.literal("folder_add"), folderId: clientId, name: label, projectId: id.optional() }),
+  z.object({
+    type: z.literal("folder_add"),
+    folderId: clientId,
+    name: label,
+    projectId: id.optional(),
+    insideId: id.optional(),
+  }),
   z.object({
     type: z.literal("folder_set"),
     folderId: id,

@@ -57,7 +57,7 @@ export function sidebarLines(
     const on = focused && top + i === cursor;
     if (row.kind === "folder") {
       const text = pad(
-        ` ${row.collapsed ? "▸" : "▾"} ${row.name}${row.collapsed ? ` (${row.count})` : ""}`,
+        ` ${"  ".repeat(row.depth)}${row.collapsed ? "▸" : "▾"} ${row.name}${row.collapsed ? ` (${row.count})` : ""}`,
         width,
       );
       return on ? paint.inverse(text) : paint.soft(text);
@@ -77,7 +77,7 @@ export function sidebarLines(
               : paint.soft("z");
     // a folder's projects stand in from its name, a star just before its own
     const star = row.kind === "project" && row.starred ? "★ " : "";
-    const name = row.kind === "home" ? "Home" : `${row.inFolder ? "  " : ""}${star}${row.name}`;
+    const name = row.kind === "home" ? "Home" : `${"  ".repeat(row.depth)}${star}${row.name}`;
     const body = pad(name, Math.max(1, width - 4));
     const text = `${active ? paint.accent("▌") : " "}${active ? paint.bold(body) : body} ${sign} `;
     return on ? paint.inverse(text) : text;

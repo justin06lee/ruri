@@ -506,9 +506,10 @@ export class ProjectStore {
     this.lay(moveInLayout(this.layout, id, place));
   }
 
-  /** A new sidebar folder — around a project, when one is named. */
-  addFolder(folderId: string, name: string, projectId?: string): void {
-    this.lay(addFolder(this.layout, { id: folderId, name }, projectId));
+  /** A new sidebar folder — around a project or folder, when one is
+   *  named; else empty, at the top of `insideId` or of the list. */
+  addFolder(folderId: string, name: string, aroundId?: string, insideId?: string): void {
+    this.lay(addFolder(this.layout, { id: folderId, name }, aroundId, insideId));
   }
 
   /** A folder renamed, or folded shut or opened. */
@@ -516,7 +517,7 @@ export class ProjectStore {
     this.lay(setFolder(this.layout, folderId, patch));
   }
 
-  /** A folder taken away; its projects stay where it stood. */
+  /** A folder taken away; what was in it stays where it stood. */
   removeFolder(folderId: string): void {
     this.lay(removeFolder(this.layout, folderId));
   }

@@ -1,3 +1,4 @@
+import ImageIO
 import Observation
 import PhotosUI
 import QuickLook
@@ -329,10 +330,9 @@ private struct Look: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        if kind == .image, let data, let image = UIImage(data: data) {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFit()
+        if kind == .image, let data, let image = Picture.image(data) {
+            Picture(image: image, fill: false)
+                .aspectRatio(image.size, contentMode: .fit)
                 .accessibilityLabel(name)
         } else {
             VStack(spacing: 10) {
@@ -359,11 +359,9 @@ private struct Preview: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        if kind == .image, let data, let image = UIImage(data: data) {
+        if kind == .image, let data, let image = Picture.image(data) {
             Color.clear.overlay {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
+                Picture(image: image, fill: true)
             }
             .clipped()
             .accessibilityLabel(name)
@@ -381,6 +379,64 @@ private struct Preview: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(palette.bubble)
         }
+    }
+}
+
+/// A picture, moving when it is a GIF (or any image of several frames):
+/// SwiftUI's Image draws only an animated image's first frame, so this is
+/// a UIImageView, which plays them.
+struct Picture: UIViewRepresentable {
+    var image: UIImage
+    /// Fill its frame (cropped), or fit inside it.
+    var fill: Bool
+
+    /// The picture in some bytes: every frame of one that has several, at
+    /// the pace its file asks for.
+    static func image(_ data: Data) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return UIImage(data: data) }
+        let count = CGImageSourceGetCount(source)
+        guard count > 1 else { return UIImage(data: data) }
+        var frames: [UIImage] = []
+        var duration = 0.0
+        for at in 0..<min(count, 400) {
+            guard let frame = CGImageSourceCreateImageAtIndex(source, at, nil) else { continue }
+            frames.append(UIImage(cgImage: frame))
+            duration += delay(source, at)
+        }
+        guard !frames.isEmpty else { return UIImage(data: data) }
+        return UIImage.animatedImage(with: frames, duration: duration > 0 ? duration : Double(frames.count) / 10)
+    }
+
+    /// How long one frame shows, as a GIF or an animated PNG says.
+    private static func delay(_ source: CGImageSource, _ at: Int) -> Double {
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, at, nil) as? [CFString: Any]
+        let gif = properties?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
+        let png = properties?[kCGImagePropertyPNGDictionary] as? [CFString: Any]
+        let said =
+            (gif?[kCGImagePropertyGIFUnclampedDelayTime] as? Double)
+            ?? (gif?[kCGImagePropertyGIFDelayTime] as? Double)
+            ?? (png?[kCGImagePropertyAPNGUnclampedDelayTime] as? Double)
+            ?? (png?[kCGImagePropertyAPNGDelayTime] as? Double)
+            ?? 0.1
+        // browsers draw anything faster than this at a tenth of a second
+        return said < 0.02 ? 0.1 : said
+    }
+
+    func makeUIView(context: Context) -> UIImageView {
+        let view = UIImageView()
+        view.clipsToBounds = true
+        // the frame SwiftUI gives it decides its size, never the picture's own
+        view.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        view.setContentHuggingPriority(.defaultLow, for: .vertical)
+        view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        view.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        return view
+    }
+
+    func updateUIView(_ view: UIImageView, context: Context) {
+        if view.image !== image { view.image = image }
+        view.contentMode = fill ? .scaleAspectFill : .scaleAspectFit
+        if image.images != nil, !view.isAnimating { view.startAnimating() }
     }
 }
 

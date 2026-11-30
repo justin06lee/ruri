@@ -91,6 +91,58 @@ describe("phoneItems", () => {
   });
 });
 
+describe("pictures a session shows, on the phone", () => {
+  test("a picture a reply draws comes as an attachment beside its words — a local one from /readfile, a GIF as a GIF", () => {
+    const [reply] = phoneItems([
+      {
+        kind: "assistant",
+        id: "a1",
+        text: "Here it is:\n\n![the dance](out/dance.gif)\n\nand ![](https://media.example.com/x.png)",
+        ts: at,
+      },
+    ]);
+    expect(reply!.text).toBe("Here it is:\n\nand");
+    expect(reply!.attachments).toEqual([
+      {
+        id: "a1:pic1",
+        kind: "image",
+        mediaType: "image/gif",
+        name: "the dance",
+        n: 1,
+        url: "/readfile?p=out%2Fdance.gif",
+      },
+      {
+        id: "a1:pic2",
+        kind: "image",
+        mediaType: "image/png",
+        name: "x.png",
+        n: 2,
+        url: "https://media.example.com/x.png",
+      },
+    ]);
+  });
+
+  test("a picture a tool opened goes with the next thing said — or on its own, when nothing is", () => {
+    const image = { url: "/readfile?p=%2Ftmp%2Fshot.png", name: "shot.png" };
+    const items = phoneItems([
+      { kind: "user", id: "u1", text: "look", ts: at },
+      { kind: "tool", id: "t1", name: "Read", summary: "/tmp/shot.png", image, ts: at },
+      { kind: "assistant", id: "a1", text: "A login page.", ts: at },
+      { kind: "tool", id: "t2", name: "Read", summary: "/tmp/shot.png", image, ts: at },
+    ]);
+    const said = items.find((item) => item.id === "a1")!;
+    expect(said.attachments?.map((a) => a.url)).toEqual(["/readfile?p=%2Ftmp%2Fshot.png"]);
+    const alone = items.at(-1)!;
+    expect(alone).toMatchObject({ kind: "assistant", text: "" });
+    expect(alone.attachments?.[0]?.id).toBe("t2:image");
+  });
+
+  test("a reply that draws nothing is as it was", () => {
+    const [reply] = phoneItems([{ kind: "assistant", id: "a1", text: "[a link](https://x.dev) and `![no](code)`", ts: at }]);
+    expect(reply!.attachments).toBeUndefined();
+  });
+});
+
 describe("a cleared chat on the phone", () => {
   test("says where it was cleared; a compaction's own mark stays unseen", () => {
     const items = phoneItems([

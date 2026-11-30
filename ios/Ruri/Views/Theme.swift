@@ -247,15 +247,26 @@ struct PrimaryButton: ButtonStyle {
 
 /// A quiet button beside it: a wash of ink.
 struct QuietButton: ButtonStyle {
+    /// It stands on glass already — a card's — so it is a wash of ink, not
+    /// glass of its own: glass on glass caught the finger before the
+    /// button did, and the card's Back did nothing.
+    var onGlass = false
     @Environment(\.palette) private var palette
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        let label = configuration.label
             .font(.ruri(.body, .medium))
             .foregroundStyle(palette.ink)
             .frame(maxWidth: .infinity, minHeight: 50)
-            .glass(Capsule(), fallback: palette.fill)
-            .opacity(configuration.isPressed ? 0.6 : 1)
+            .contentShape(Capsule())
+        Group {
+            if onGlass {
+                label.background(palette.fill, in: Capsule())
+            } else {
+                label.glass(Capsule(), fallback: palette.fill)
+            }
+        }
+        .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
 

@@ -35,6 +35,7 @@ import { readScope } from "./sharing.js";
 import { serveStatic } from "./staticFiles.js";
 import { isPhoneChatPath, servePhoneChat } from "./phoneChat.js";
 import { isStatusPath, serveStatus } from "./status.js";
+import { readProject } from "./folderAgents.js";
 import { serveUpload } from "./uploads.js";
 
 /** A request body, whole, or an error past `limit` bytes. */
@@ -198,6 +199,7 @@ async function serveTalkCall(
     dismiss?: unknown;
     chat?: unknown;
     last?: unknown;
+    exchanges?: unknown;
   };
   try {
     body = JSON.parse(await readBody(req, 256 * 1024)) as typeof body;
@@ -223,6 +225,12 @@ async function serveTalkCall(
   // as its tools
   const team = teamHost(ctx);
   const str = (value: unknown) => (typeof value === "string" ? value : undefined);
+  // a folder's agent reading one of its projects (server/folderAgents.ts)
+  if (body?.do === "read_project" && str(body.to)) {
+    const exchanges = typeof body.exchanges === "number" ? body.exchanges : 3;
+    reply(200, { ok: true, text: readProject(ctx, id, str(body.to)!, exchanges) });
+    return;
+  }
   const list = (value: unknown) =>
     Array.isArray(value) ? value.filter((x): x is string => typeof x === "string") : undefined;
   if (body?.do === "team") {

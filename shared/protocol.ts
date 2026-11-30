@@ -167,6 +167,14 @@ export interface Project {
    *  projects board, but still open — its team and transcripts intact —
    *  and one click (or the Home agent) brings it back. */
   hidden?: boolean;
+  /** Not a project of the user's but a sidebar folder's agent: the chat
+   *  that minds every project in that folder (server/folderAgents.ts),
+   *  by the folder's id. Always hidden, never in the sidebar's layout;
+   *  opened from the folder's row. */
+  folderAgent?: string;
+  /** A folder's agent that is not told when a project in its folder
+   *  finishes or gets stuck. */
+  folderQuiet?: boolean;
   /** Its teammates are charters run as workers: each job a fresh session
    *  and a task on the project's list (server/workers.ts). Set when the
    *  project switches; false only when switched back by hand. */
@@ -1108,6 +1116,10 @@ export interface LetterFrom {
    *  compacted itself mid-job: its last words, when the job is done, are
    *  still the answer. */
   carried?: boolean;
+  /** Not a message at all but ruri's word to a folder's agent about the
+   *  project `project` names — it finished, or it is stuck
+   *  (server/folderAgents.ts): read as written, and nobody waits on it. */
+  notice?: boolean;
 }
 
 /** Which other projects a project's agents may reach (through each one's
@@ -2794,8 +2806,15 @@ export type ClientMessage =
   | { type: "folder_add"; folderId: string; name: string; projectId?: string; insideId?: string }
   /** A folder renamed, or folded shut or opened. */
   | { type: "folder_set"; folderId: string; name?: string; collapsed?: boolean }
-  /** A folder taken away; what was in it stays where it stood. */
+  /** A folder taken away; what was in it stays where it stood. Its agent,
+   *  if it has one, is closed with it. */
   | { type: "folder_remove"; folderId: string }
+  /** A folder's agent made, the first time it is opened; every window then
+   *  has it in its projects (server/folderAgents.ts). */
+  | { type: "folder_agent"; folderId: string }
+  /** Whether a folder's agent is told when a project in it finishes or
+   *  gets stuck. */
+  | { type: "folder_agent_quiet"; folderId: string; quiet: boolean }
   /** Hide a project (or bring it back): it leaves the sidebar's list for
    *  the fold at the bottom, nothing about it closes. */
   | { type: "toggle_hidden"; projectId: string }

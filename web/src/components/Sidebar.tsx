@@ -22,9 +22,11 @@ import {
   isBusy,
   moveInSidebar,
   newFolder,
+  openFolderAgent,
   prefetchTranscript,
   renameProject,
   send,
+  setFolderQuiet,
   setProjectAccount,
   setProjectLive,
   toggleProject,
@@ -684,6 +686,7 @@ function ProjectRow({
  */
 function FolderRow({
   folder,
+  agent,
   parent,
   members,
   depth,
@@ -694,6 +697,8 @@ function FolderRow({
   lift,
 }: {
   folder: ProjectFolder;
+  /** Its agent — the chat that minds everything in it — once it has one. */
+  agent: Project | undefined;
   /** The folder it is in, if it is in one. */
   parent: string | undefined;
   /** The projects in it, at any depth, that are not hidden. */
@@ -719,9 +724,28 @@ function FolderRow({
   const [renaming, setRenaming] = useState(fresh);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const into = lift?.over?.edge === "into" && lift.over.markId === folder.id;
+  const agentId = agent ? leadOf(agent)?.id : undefined;
+  // its agent's chat is the one open, or at work
+  const agentOpen = useRuri((s) => agentId !== undefined && s.activeId === agentId);
+  const agentBusy = useRuri((s) => agentId !== undefined && isBusy(s, agentId));
+  const { confirm: ask, card } = useConfirm();
+  const remove = () => {
+    if (!agent) {
+      dropFolder(folder.id);
+      return;
+    }
+    void ask({
+      title: `Remove "${folder.name}"?`,
+      body: "What is in it stays where it stood. Its agent goes with it — its chat with it.",
+      ok: "Remove",
+      destructive: true,
+    }).then((yes) => {
+      if (yes) dropFolder(folder.id);
+    });
+  };
   return (
     <div
-      className={`project-row folder-row ${shut ? "" : "open"} ${renaming ? "renaming" : ""} ${into ? "drop-into" : ""} ${depth ? "nested" : ""}`}
+      className={`project-row folder-row ${shut ? "" : "open"} ${renaming ? "renaming" : ""} ${into ? "drop-into" : ""} ${depth ? "nested" : ""} ${agentOpen ? "active" : ""} ${agentBusy ? "agent-busy" : ""}`}
       title={
         renaming
           ? undefined
@@ -790,24 +814,67 @@ function FolderRow({
       )}
       <span className="row-actions">
         <button
-          className="remove"
-          title="Remove the folder — its projects stay"
+          className={`folder-agent ${agentBusy ? "busy" : ""}`}
+          title={
+            agentBusy
+              ? "Its agent is at work — open it"
+              : "Open this folder's agent — the chat that minds every project in it"
+          }
           onClick={(e) => {
             e.stopPropagation();
-            dropFolder(folder.id);
+            openFolderAgent(folder.id);
+          }}
+        >
+          {agentBusy ? (
+            <DragonHead />
+          ) : (
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+            >
+              <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12z" />
+            </svg>
+          )}
+        </button>
+        <button
+          className="remove"
+          title={agent ? "Remove the folder and its agent — its projects stay" : "Remove the folder — its projects stay"}
+          onClick={(e) => {
+            e.stopPropagation();
+            remove();
           }}
         >
           <RemoveIcon busy={false} />
         </button>
       </span>
+      {card}
       {menu && (
         <FolderMenu
           at={menu}
           onClose={() => setMenu(null)}
           items={[
+            { label: "Open its agent", run: () => openFolderAgent(folder.id) },
+            ...(agent
+              ? [
+                  agent.folderQuiet
+                    ? {
+                        label: "Tell its agent when a project finishes",
+                        run: () => setFolderQuiet(folder.id, false),
+                      }
+                    : {
+                        label: "Stop telling its agent when a project finishes",
+                        run: () => setFolderQuiet(folder.id, true),
+                      },
+                ]
+              : []),
             { label: "New folder inside", run: onNewFolder },
             { label: "Rename", run: () => setRenaming(true) },
-            { label: "Remove folder", run: () => dropFolder(folder.id) },
+            { label: "Remove folder", run: remove },
           ]}
         />
       )}
@@ -971,12 +1038,18 @@ export const Sidebar = memo(function Sidebar() {
     () =>
       tidyLayout(
         saved,
-        projects.map((p) => p.id),
+        // a folder's agent is the folder's: no place of its own in the sidebar
+        projects.filter((p) => !p.folderAgent).map((p) => p.id),
       ),
     [saved, projects],
   );
   const byId = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
   const folders = useMemo(() => new Map(layout.folders.map((f) => [f.id, f])), [layout]);
+  /** Each folder's agent, by the folder's id, for those that have one. */
+  const agents = useMemo(
+    () => new Map(projects.flatMap((p) => (p.folderAgent ? [[p.folderAgent, p] as const] : []))),
+    [projects],
+  );
   const shown = (id: string): Project[] => {
     const project = byId.get(id);
     return project && !project.hidden ? [project] : [];
@@ -1171,6 +1244,7 @@ export const Sidebar = memo(function Sidebar() {
         >
           <FolderRow
             folder={folder}
+            agent={agents.get(id)}
             parent={parent}
             members={members}
             depth={depth}

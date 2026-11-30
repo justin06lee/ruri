@@ -356,7 +356,8 @@ function everyItem(events: TranscriptEvent[], draft?: { id: string; text: string
         id: event.id,
         kind: "user",
         text: cut(event.text),
-        ...(event.from ? { from: event.from.title || event.from.project } : {}),
+        // ruri's word to a folder's agent is ruri's, about the project it names
+        ...(event.from ? { from: event.from.notice ? "ruri" : event.from.title || event.from.project } : {}),
         ...phoneAttachments(event.attachments),
         at: iso(event.ts),
       });

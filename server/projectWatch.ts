@@ -272,7 +272,8 @@ export class ProjectWatch {
   /** Read every project's state, and say what has changed. */
   sweep(): void {
     const now = this.now();
-    for (const project of this.ctx.store.list()) this.look(project, now);
+    // a folder's agent is no project of the user's (server/folderAgents.ts)
+    for (const project of this.ctx.store.list()) if (!project.folderAgent) this.look(project, now);
     this.lookAtCards(now);
     for (const block of this.questions.values()) this.tellBlock(block, now);
   }

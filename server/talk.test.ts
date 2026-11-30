@@ -27,6 +27,7 @@ import {
 import { promptHandlers } from "./handlers/prompts.js";
 import { SendQueues } from "./queue.js";
 import { handsOn } from "./handlers/team.js";
+import { folderEventText, readProject, tellFolderAgents } from "./folderAgents.js";
 import { TeamGovernor } from "./team.js";
 import {
   asksTheLead,
@@ -1232,5 +1233,132 @@ describe("a chat midna prompted, and the project that shares midna's name", () =
     expect(listed).toContain(`${prompted.ctx.talk.handleOf("api-chat")}  api — /tmp/api`);
     const users = beside("user");
     expect(listSeats(users.ctx, "cav-chat")).not.toContain("NOT midna the assistant");
+  });
+});
+
+/* ── a folder's agent minds the projects in its folder ─────────────── */
+
+describe("a folder's agent", () => {
+  /** web and api in the folder "work" — api a folder deeper, in "clients" —
+   *  air outside it; work's agent, and clients' agent, kept quiet. */
+  const folders = () => {
+    const w = world({}, {}, [
+      { id: "p", name: "web", path: "/tmp/web", sessions: [{ id: "web-chat", title: "Lead", lead: true }] },
+      { id: "q", name: "api", path: "/tmp/api", sessions: [{ id: "api-chat", title: "Lead", lead: true }] },
+      { id: "r", name: "air", path: "/tmp/air", sessions: [{ id: "air-chat", title: "Lead", lead: true }] },
+      {
+        id: "agent-work",
+        name: "work",
+        path: "/tmp/folders/F",
+        hidden: true,
+        folderAgent: "F",
+        sessions: [{ id: "work-agent", title: "Lead", lead: true }],
+      },
+      {
+        id: "agent-clients",
+        name: "clients",
+        path: "/tmp/folders/G",
+        hidden: true,
+        folderAgent: "G",
+        folderQuiet: true,
+        sessions: [{ id: "clients-agent", title: "Lead", lead: true }],
+      },
+    ]);
+    const store = w.ctx.store as unknown as Record<string, unknown>;
+    store["sidebar"] = () => ({
+      order: ["F", "r"],
+      folders: [
+        { id: "F", name: "work", projects: ["p", "G"] },
+        { id: "G", name: "clients", projects: ["q"] },
+      ],
+    });
+    store["folderAgentOf"] = (id: string) => w.projects.find((p) => p.folderAgent === id);
+    return w;
+  };
+
+  test("lists the projects in its folder, at any depth, and no one else", () => {
+    const { ctx } = folders();
+    const listed = listSeats(ctx, "work-agent");
+    expect(listed).toContain("The projects in your folder");
+    expect(listed).toContain(`${ctx.talk.handleOf("web-chat")}  web`);
+    expect(listed).toContain(`${ctx.talk.handleOf("api-chat")}  api`);
+    expect(listed).not.toContain("air");
+    expect(listed).not.toContain("ask_project");
+    // and the inner folder's agent, only the inner folder's
+    const inner = listSeats(ctx, "clients-agent");
+    expect(inner).toContain("api");
+    expect(inner).not.toContain("web");
+  });
+
+  test("no one else sees it, or reaches it", async () => {
+    const { ctx } = folders();
+    const listed = listSeats(ctx, "air-chat");
+    expect(listed).not.toContain(ctx.talk.handleOf("work-agent"));
+    expect(listed).not.toContain("clients");
+    expect((await sendLetter(ctx, "air-chat", { to: "work", message: "hi" })).text).toContain("No agent answers");
+  });
+
+  test("messages a project in its folder, and none outside it; ask_project is not its", async () => {
+    const { ctx } = folders();
+    const sent = await sendLetter(ctx, "work-agent", { to: "api", message: "status?", reply: "none" });
+    expect(sent.text).toContain("Sent to api");
+    expect(ctx.queues.entries.get("api-chat")).toHaveLength(1);
+    expect((await sendLetter(ctx, "work-agent", { to: "air", message: "hi" })).text).toContain(
+      "No agent answers",
+    );
+    const asked = await askProject(ctx, "work-agent", { project: "air", message: "hi" });
+    expect(asked.text).toContain("only the projects in its folder");
+  });
+
+  test("hears when a project in its folder finishes, as ruri's word — unless told to keep quiet", () => {
+    const { ctx, projects } = folders();
+    const api = projects.find((p) => p.id === "q")!;
+    const told = tellFolderAgents(ctx, api, { kind: "project.idle", summary: "Shipped the login page." });
+    // work hears of it; clients, which api is directly in, is quiet
+    expect(told).toBe(1);
+    const line = ctx.queues.entries.get("work-agent")!;
+    expect(line).toHaveLength(1);
+    expect(line[0]!.text).toContain('<ruri:folder-event project="api"');
+    expect(line[0]!.text).toContain("api has finished");
+    expect(line[0]!.text).toContain("Shipped the login page.");
+    expect(line[0]!.from).toMatchObject({ project: "api", notice: true, reply: "none" });
+    expect(ctx.queues.entries.get("clients-agent")).toBeUndefined();
+    // a project in no folder, and a folder's agent itself, tell no one
+    expect(tellFolderAgents(ctx, projects.find((p) => p.id === "r")!, { kind: "project.idle", summary: "" })).toBe(0);
+    expect(
+      tellFolderAgents(ctx, projects.find((p) => p.id === "agent-work")!, { kind: "project.idle", summary: "" }),
+    ).toBe(0);
+  });
+
+  test("says what stuck a project", () => {
+    const text = folderEventText("web", "/tmp/web", {
+      kind: "project.blocked",
+      reason: "question",
+      text: "Which database?",
+      summary: "",
+    });
+    expect(text).toContain("web is stuck: it is asking the user something — Which database?.");
+  });
+
+  test("reads what a project in its folder said lately, and no other's", () => {
+    const { ctx } = folders();
+    const events = (ctx.archive as unknown as { events: (id: string) => TranscriptEvent[] }).events;
+    (ctx.archive as unknown as { events: (id: string) => TranscriptEvent[] }).events = (id) =>
+      id === "web-chat"
+        ? [
+            { kind: "user", id: "u1", text: "old job", ts: 1 },
+            { kind: "assistant", id: "a1", text: "done old", ts: 2 },
+            { kind: "user", id: "u2", text: "add the login page", ts: 3 },
+            { kind: "tool", id: "t1", name: "Edit", summary: "web/src/Login.tsx", ts: 4 },
+            { kind: "assistant", id: "a2", text: "Login page added.", ts: 5 },
+          ]
+        : events(id);
+    const read = readProject(ctx, "work-agent", "web", 1);
+    expect(read).toContain("[the user] add the login page");
+    expect(read).toContain("(Edit: web/src/Login.tsx)");
+    expect(read).toContain("[it] Login page added.");
+    expect(read).not.toContain("old job");
+    expect(readProject(ctx, "work-agent", "air")).toContain('No project called "air" is in your folder');
+    expect(readProject(ctx, "web-chat", "api")).toContain("is for a folder's agent");
   });
 });

@@ -291,7 +291,8 @@ export const EventView = memo(function EventView({
               this chat sent (server/talk.ts) */}
           {event.from && (
             <div className="letter-from">
-              {event.from.answer ? "answer from" : "message from"}{" "}
+              {/* or ruri's word to a folder's agent about one of its projects */}
+              {event.from.notice ? "ruri, about" : event.from.answer ? "answer from" : "message from"}{" "}
               <b>
                 {event.from.project}
                 {event.from.title ? ` · ${event.from.title}` : ""}

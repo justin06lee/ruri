@@ -822,6 +822,10 @@ function ChatView({
       ) : isLead ? (
         <div className="chat-id">
           <div className="chat-title">{project.name}</div>
+          {/* a folder's agent: the folder's chat, over every project in it */}
+          {project.folderAgent && (
+            <div className="chat-role">folder agent · minds every project in this folder</div>
+          )}
         </div>
       ) : (
         <div className="chat-id seat">

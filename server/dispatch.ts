@@ -195,7 +195,8 @@ function wrapped(ctx: ServerContext, channelId: string, from: LetterFrom, text: 
   const handle = ctx.talk.handleOf(from.agent);
   // ruri's own words carrying the chat on after it compacted itself: they
   // say whose job it is (server/selfCompaction.ts continuePrompt)
-  if (from.carried) return text;
+  // ruri's own word to a folder's agent (server/folderAgents.ts): as written
+  if (from.carried || from.notice) return text;
   if (!from.answer) {
     // a lead or a liaison hands the job on — never where a project is one
     // chat, which answers for itself

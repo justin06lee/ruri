@@ -27,6 +27,7 @@ import type { ServerContext } from "../context.js";
 import { busy } from "../channel.js";
 import { dispatch } from "../dispatch.js";
 import { findProjects } from "../finder.js";
+import { openFolderAgent } from "../folderAgents.js";
 import { errorMessage } from "../log.js";
 import { HOME_ID, type ManagerHost } from "../manager.js";
 import { expandPath } from "../projects.js";
@@ -187,9 +188,11 @@ export function createManagerHost(ctx: ServerContext): ManagerHost {
       return `closed: ${project.name} (${project.path}) — files untouched`;
     },
     listProjects: () =>
-      ctx.store.list().map((project) => {
+      // a folder's agent is the folder's, not a project of the user's
+      ctx.store.list().flatMap((project) => {
+        if (project.folderAgent) return [];
         const folder = ctx.store.folderName(project.id);
-        return folder ? { ...project, folder } : project;
+        return [folder ? { ...project, folder } : project];
       }),
     // only the workspace root from Settings — that is where projects live
     findProjects: (query) => findProjects([ctx.store.workspaceDir()], query),
@@ -227,7 +230,18 @@ export const projectHandlers = {
     );
   },
   folder_remove: (ctx, _ws, msg) => {
+    // its agent goes with it: a folder's chat with no folder minds nothing
+    const agent = ctx.store.folderAgentOf(msg.folderId);
     arrange(ctx, () => ctx.store.removeFolder(msg.folderId));
+    if (agent) closeProjectById(ctx, agent.id);
+  },
+  // a folder's agent: made the first time it is opened (server/folderAgents.ts)
+  folder_agent: (ctx, _ws, msg) => {
+    openFolderAgent(ctx, msg.folderId);
+  },
+  folder_agent_quiet: (ctx, _ws, msg) => {
+    ctx.store.setFolderQuiet(msg.folderId, msg.quiet);
+    ctx.clients.broadcast({ type: "projects", projects: ctx.store.list() });
   },
   catchup_rebuild: (ctx, _ws, msg) => {
     void rebuildCatchup(ctx, msg.projectId);

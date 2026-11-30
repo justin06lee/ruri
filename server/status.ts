@@ -364,7 +364,10 @@ function shownLayout(ctx: ServerContext, shown: ReadonlySet<string>): SidebarLay
   const folders = new Set(layout.folders.map((f) => f.id));
   return {
     order: layout.order.filter((id) => folders.has(id) || shown.has(id)),
-    folders: layout.folders.map((f) => ({ ...f, projects: f.projects.filter((id) => shown.has(id)) })),
+    folders: layout.folders.map((f) => ({
+      ...f,
+      projects: f.projects.filter((id) => folders.has(id) || shown.has(id)),
+    })),
   };
 }
 

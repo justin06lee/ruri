@@ -1436,12 +1436,19 @@ export function moveInSidebar(id: string, place: SidebarPlace): void {
 }
 
 /** A new sidebar folder — around a project, when one is named, else empty
- *  at the top. Its id, made here so the sidebar can show it (and open its
+ *  at the top of the folder `insideId` (or of the list). Its id, made here so the sidebar can show it (and open its
  *  name for typing) before the server has heard of it. */
-export function newFolder(projectId?: string, name = NEW_FOLDER_NAME): string {
+export function newFolder(projectId?: string, insideId?: string, name = NEW_FOLDER_NAME): string {
   const folderId = crypto.randomUUID();
-  changeSidebar({ type: "folder_add", folderId, name, ...(projectId ? { projectId } : {}) }, (layout) =>
-    folderAdded(layout, { id: folderId, name }, projectId),
+  changeSidebar(
+    {
+      type: "folder_add",
+      folderId,
+      name,
+      ...(projectId ? { projectId } : {}),
+      ...(insideId ? { insideId } : {}),
+    },
+    (layout) => folderAdded(layout, { id: folderId, name }, projectId, insideId),
   );
   return folderId;
 }

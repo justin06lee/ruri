@@ -59,8 +59,8 @@ struct NeedRow: View {
 /// what it is doing now.
 struct ProjectRow: View {
     var project: StatusProject
-    /// In a folder: set in under its name.
-    var indented = false
+    /// How many folders it is in: set in a step under each one's name.
+    var depth = 0
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -94,7 +94,7 @@ struct ProjectRow: View {
                 .foregroundStyle(palette.inkSoft)
             }
         }
-        .padding(.leading, indented ? 28 : 10)
+        .padding(.leading, 10 + 18 * CGFloat(depth))
         .padding(.trailing, 14)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)

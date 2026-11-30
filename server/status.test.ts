@@ -403,14 +403,20 @@ describe("the status report", () => {
     const w = world();
     (w.ctx.store as unknown as { sidebar: () => SidebarLayout }).sidebar = () => ({
       order: ["f-work", "p-mira", "p-old"],
-      folders: [{ id: "f-work", name: "Work", collapsed: true, projects: ["p-site", "p-old", "p-ruri"] }],
+      folders: [
+        { id: "f-work", name: "Work", collapsed: true, projects: ["p-site", "p-old", "f-in", "p-ruri"] },
+        { id: "f-in", name: "Inside", projects: [] },
+      ],
     });
     (w.ctx.store.list().find((p) => p.id === "p-mira") as { starred?: boolean }).starred = true;
     expect(statusReport(w.ctx, { now: w.now() }).sidebar).toBeUndefined();
     const report = statusReport(w.ctx, { ids: true, now: w.now() });
     expect(report.sidebar).toEqual({
       order: ["f-work", "p-mira"],
-      folders: [{ id: "f-work", name: "Work", collapsed: true, projects: ["p-site", "p-ruri"] }],
+      folders: [
+        { id: "f-work", name: "Work", collapsed: true, projects: ["p-site", "f-in", "p-ruri"] },
+        { id: "f-in", name: "Inside", projects: [] },
+      ],
     });
     expect(report.projects.find((p) => p.name === "mira")!.starred).toBe(true);
     expect(report.projects.find((p) => p.name === "ruri")!.starred).toBeUndefined();

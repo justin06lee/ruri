@@ -216,7 +216,7 @@ export const projectHandlers = {
     );
   },
   folder_add: (ctx, _ws, msg) => {
-    arrange(ctx, () => ctx.store.addFolder(msg.folderId, msg.name, msg.projectId));
+    arrange(ctx, () => ctx.store.addFolder(msg.folderId, msg.name, msg.projectId, msg.insideId));
   },
   folder_set: (ctx, _ws, msg) => {
     arrange(ctx, () =>

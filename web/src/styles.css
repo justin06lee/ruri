@@ -1061,8 +1061,9 @@ html:not([data-unfocused]) .desktop .sidebar-header {
   display: none;
 }
 
+/* a step in for each folder it is inside */
 .project-row.nested {
-  margin-left: 14px;
+  margin-left: calc(14px * var(--depth, 1));
 }
 
 /* something lifted: it rides the pointer over the rest, which stay put */

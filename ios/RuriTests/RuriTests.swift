@@ -777,3 +777,31 @@ struct AttachingTests {
         #expect(item.attachments?.first?.kind == .image)
     }
 }
+
+/// Folders in folders, the way the Mac keeps them (shared/sidebar.ts).
+struct NestedFolderTests {
+    /// a, then F holding b and G, G holding c.
+    static let deep = SidebarLayout(
+        order: ["a", "F"],
+        folders: [
+            .init(id: "F", name: "work", projects: ["b", "G"]),
+            .init(id: "G", name: "clients", projects: ["c"]),
+        ]
+    )
+
+    @Test func readsDepth() {
+        #expect(Self.deep.projects(in: "F") == ["b", "c"])
+        #expect(Self.deep.isWithin("F", "G"))
+        #expect(!Self.deep.isWithin("G", "F"))
+    }
+
+    @Test func aFolderGoesIntoAnotherButNeverIntoItsOwn() {
+        let moved = Self.deep.moving("G", into: nil, before: "a")
+        #expect(moved.order == ["G", "a", "F"])
+        #expect(moved.folder("F")?.projects == ["b"])
+        #expect(moved.folders.map(\.id) == ["G", "F"])
+        #expect(Self.deep.moving("F", into: "G") == Self.deep)
+        let back = moved.moving("G", into: "F", before: "b")
+        #expect(back.folder("F")?.projects == ["G", "b"])
+    }
+}

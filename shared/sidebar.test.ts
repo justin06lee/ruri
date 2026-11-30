@@ -4,7 +4,10 @@ import {
   firstLayout,
   flatOrder,
   folderOf,
+  isWithin,
   moveInLayout,
+  pathTo,
+  projectsIn,
   removeFolder,
   sameLayout,
   setFolder,
@@ -108,10 +111,11 @@ describe("moveInLayout", () => {
     expect(out.folders[0]?.projects).toEqual(["c"]);
   });
 
-  test("a folder moves along the top level with its projects, and into no folder", () => {
-    const moved = moveInLayout(filed, "F", { beforeId: "a", folderId: "F" });
+  test("a folder moves along the top level with its projects, and never into itself", () => {
+    const moved = moveInLayout(filed, "F", { beforeId: "a" });
     expect(moved.order).toEqual(["F", "a", "d"]);
     expect(flatOrder(moved)).toEqual(["b", "c", "a", "d"]);
+    expect(moveInLayout(filed, "F", { beforeId: "a", folderId: "F" })).toBe(filed);
   });
 
   test("what can't be done changes nothing", () => {
@@ -148,12 +152,21 @@ describe("folders", () => {
     });
   });
 
-  test("around a project already in a folder, it stands after that folder", () => {
+  test("around a project already in a folder, it takes its place in that folder", () => {
     const next = addFolder(filed, { id: "G", name: "y" }, "b");
-    expect(next.order).toEqual(["a", "F", "G", "d"]);
+    expect(next.order).toEqual(["a", "F", "d"]);
     expect(next.folders).toEqual([
-      { id: "F", name: "work", projects: ["c"] },
+      { id: "F", name: "work", projects: ["G", "c"] },
       { id: "G", name: "y", projects: ["b"] },
+    ]);
+    expect(flatOrder(next)).toEqual(ids);
+  });
+
+  test("an empty one inside a folder stands at the top of it", () => {
+    const next = addFolder(filed, { id: "G", name: "y" }, undefined, "F");
+    expect(next.folders).toEqual([
+      { id: "F", name: "work", projects: ["G", "b", "c"] },
+      { id: "G", name: "y", projects: [] },
     ]);
   });
 
@@ -201,5 +214,91 @@ describe("firstLayout", () => {
       order: ["a", "F1", "c"],
       folders: [{ id: "F1", name: "Work", projects: ["b", "d"] }],
     });
+  });
+});
+
+describe("folders in folders", () => {
+  /** a, then F holding b and G, G holding c and H, H holding d. */
+  const deep: SidebarLayout = {
+    order: ["a", "F"],
+    folders: [
+      { id: "F", name: "work", projects: ["b", "G"] },
+      { id: "G", name: "clients", projects: ["c", "H"] },
+      { id: "H", name: "old", projects: ["d"] },
+    ],
+  };
+
+  test("a deep layout is tidy as it is, and reads in depth order", () => {
+    expect(tidyLayout(deep, ids)).toEqual(deep);
+    expect(flatOrder(deep)).toEqual(ids);
+    expect(pathTo(deep, "d").map((f) => f.id)).toEqual(["F", "G", "H"]);
+    expect(pathTo(deep, "a")).toEqual([]);
+    expect(projectsIn(deep, "G")).toEqual(["c", "d"]);
+    expect(isWithin(deep, "F", "H")).toBe(true);
+    expect(isWithin(deep, "H", "F")).toBe(false);
+  });
+
+  test("a ring of folders each inside the next is cut open, and nothing is lost", () => {
+    const ring = tidyLayout(
+      {
+        order: ["a"],
+        folders: [
+          { id: "F", name: "one", projects: ["b", "G"] },
+          { id: "G", name: "two", projects: ["c", "F"] },
+        ],
+      },
+      ids,
+    );
+    expect(ring.order).toEqual(["a", "F", "d"]);
+    expect(ring.folders).toEqual([
+      { id: "F", name: "one", projects: ["b", "G"] },
+      { id: "G", name: "two", projects: ["c"] },
+    ]);
+    expect(sameLayout(tidyLayout(ring, ids), ring)).toBe(true);
+  });
+
+  test("a folder goes into another with everything in it", () => {
+    const moved = moveInLayout(deep, "H", { folderId: "F", beforeId: "b" });
+    expect(moved.folders.find((f) => f.id === "F")?.projects).toEqual(["H", "b", "G"]);
+    expect(moved.folders.find((f) => f.id === "G")?.projects).toEqual(["c"]);
+    expect(moved.folders.map((f) => f.id)).toEqual(["F", "H", "G"]);
+    expect(flatOrder(moved)).toEqual(["a", "d", "b", "c"]);
+  });
+
+  test("never into what is inside it", () => {
+    expect(moveInLayout(deep, "F", { folderId: "H" })).toBe(deep);
+    expect(moveInLayout(deep, "G", { folderId: "G" })).toBe(deep);
+  });
+
+  test("out of every folder to the top level", () => {
+    const out = moveInLayout(deep, "G", { beforeId: "a" });
+    expect(out.order).toEqual(["G", "a", "F"]);
+    expect(out.folders.map((f) => f.id)).toEqual(["G", "H", "F"]);
+  });
+
+  test("taken away, what was in it stays in the folder it was in", () => {
+    const gone = removeFolder(deep, "G");
+    expect(gone.folders).toEqual([
+      { id: "F", name: "work", projects: ["b", "c", "H"] },
+      { id: "H", name: "old", projects: ["d"] },
+    ]);
+    expect(flatOrder(gone)).toEqual(ids);
+  });
+
+  test("around a folder, the new one takes its place with it inside", () => {
+    const next = addFolder(deep, { id: "N", name: "new" }, "H");
+    expect(next.folders.find((f) => f.id === "G")?.projects).toEqual(["c", "N"]);
+    expect(pathTo(next, "d").map((f) => f.id)).toEqual(["F", "G", "N", "H"]);
+  });
+
+  test("done twice is done once", () => {
+    for (const [id, to] of [
+      ["H", { folderId: "F" }],
+      ["G", {}],
+      ["d", { folderId: "G", beforeId: "c" }],
+    ] as const) {
+      const once = moveInLayout(deep, id, to);
+      expect(sameLayout(moveInLayout(once, id, to), once)).toBe(true);
+    }
   });
 });

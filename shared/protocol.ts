@@ -2788,12 +2788,13 @@ export type ClientMessage =
    *  `beforeId` there or at the end. */
   | { type: "sidebar_move"; id: string; folderId?: string; beforeId?: string }
   /** A new sidebar folder, under an id the window made up so it can show
-   *  it at once. Around `projectId` it takes that project's place, with
-   *  the project in it; otherwise it is empty, at the top. */
-  | { type: "folder_add"; folderId: string; name: string; projectId?: string }
+   *  it at once. Around `projectId` — a project or a folder — it takes
+   *  that one's place, with it inside; otherwise it is empty, at the top
+   *  of the folder `insideId` (or of the list, without one). */
+  | { type: "folder_add"; folderId: string; name: string; projectId?: string; insideId?: string }
   /** A folder renamed, or folded shut or opened. */
   | { type: "folder_set"; folderId: string; name?: string; collapsed?: boolean }
-  /** A folder taken away; its projects stay where it stood. */
+  /** A folder taken away; what was in it stays where it stood. */
   | { type: "folder_remove"; folderId: string }
   /** Hide a project (or bring it back): it leaves the sidebar's list for
    *  the fold at the bottom, nothing about it closes. */

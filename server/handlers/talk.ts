@@ -63,6 +63,7 @@ import {
 import { warn } from "../log.js";
 import { MIDNA_PROJECT_NOTE, midnaMixup, midnaPromptOf, namedMidna } from "../midnaPrompt.js";
 import { foldName } from "../finder.js";
+import { agentFolder, folderMembers } from "../folderAgents.js";
 import { expandPath } from "../projects.js";
 import { handOff, heldReport, taskSettled, tasksOf } from "../workers.js";
 import type { QueueEntry } from "../queue.js";
@@ -95,13 +96,22 @@ interface Found {
  *  Where a project is one chat, every other project's own chat, and no
  *  one else. */
 function seats(ctx: ServerContext, self: string): Found[] {
+  // a folder's agent reaches the projects in its folder, at any depth, and
+  // nothing else; and no one else reaches it (server/folderAgents.ts)
+  const folder = agentFolder(ctx, self);
+  if (folder !== undefined)
+    return folderMembers(ctx, folder).flatMap((project) => {
+      const chat = leadOf(project);
+      return chat ? [{ project, session: chat }] : [];
+    });
+  const listed = ctx.store.list().filter((project) => !project.folderAgent);
   if (sessionsMode(ctx))
-    return ctx.store.list().flatMap((project) => {
+    return listed.flatMap((project) => {
       if (project.sessions.some((session) => session.id === self)) return [];
       const chat = leadOf(project);
       return chat ? [{ project, session: chat }] : [];
     });
-  return ctx.store.list().flatMap((project) => {
+  return listed.flatMap((project) => {
     const mine = project.sessions.some((session) => session.id === self);
     if (mine)
       return project.sessions
@@ -241,16 +251,23 @@ export function listSeats(ctx: ServerContext, channelId: string): string {
     barred > 0
       ? `${barred} other ${barred === 1 ? "project is" : "projects are"} off limits to you by the user's talk settings.`
       : "";
+  const folder = agentFolder(ctx, channelId);
   if (open.length === 0) {
     return offLimits
       ? `There is no one you may message right now: ${offLimits}`
-      : sessionsMode(ctx)
+      : folder !== undefined
+        ? "Your folder has no projects in it right now."
+        : sessionsMode(ctx)
         ? "There is no one to message: no other project is open in ruri."
         : "There is no one to message: no teammates yet, and no other project open in ruri.";
   }
-  if (sessionsMode(ctx)) {
+  if (sessionsMode(ctx) || folder !== undefined) {
     // a project is one chat: the others are the chats on the user's sidebar
-    const lines = ["Other projects' chats you may message — handle, project, model, what it is doing right now:"];
+    const lines = [
+      folder !== undefined
+        ? "The projects in your folder — handle, project, model, what its chat is doing right now:"
+        : "Other projects' chats you may message — handle, project, model, what it is doing right now:",
+    ];
     // to a chat midna prompted, the project that shares its name says it isn't the assistant
     const midnas =
       open.some((seat) => namedMidna(seat.project)) && midnaPromptOf(ctx, channelId) !== undefined;
@@ -262,7 +279,9 @@ export function listSeats(ctx: ServerContext, channelId: string): string {
     }
     lines.push(
       "",
-      'A message lands in that project\'s own chat, where the user sees it, and interrupts it if it is working unless you send it with delivery "queue". ask_project (or {"do": "project"}) does the same by the project\'s name — or takes a folder\'s path, opened as a project first.',
+      folder !== undefined
+        ? 'A message lands in that project\'s own chat, where the user sees it, and interrupts it if it is working unless you send it with delivery "queue". read_project reads what one has said lately without disturbing it.'
+        : 'A message lands in that project\'s own chat, where the user sees it, and interrupts it if it is working unless you send it with delivery "queue". ask_project (or {"do": "project"}) does the same by the project\'s name — or takes a folder\'s path, opened as a project first.',
     );
     if (offLimits) lines.push("", offLimits);
     return lines.join("\n");
@@ -765,6 +784,10 @@ export async function askProject(
 ): Promise<TalkResult> {
   const me = ctx.store.findSession(channelId);
   if (!me) return { text: "Only a chat in a project can hand jobs to other projects." };
+  if (me.project.folderAgent)
+    return {
+      text: "A folder's agent reaches only the projects in its folder: message one of them with message_agent.",
+    };
   const text = args.message.trim();
   if (!text) return { text: "The message is empty: say what the other project should do." };
   const query = args.project.trim();

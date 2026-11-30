@@ -178,7 +178,7 @@ export class ProjectStore {
         raw.sidebar && typeof raw.sidebar === "object"
           ? tidyLayout(
               raw.sidebar,
-              this.projects.map((p) => p.id),
+              this.placeable(),
             )
           : firstLayout(labelled, randomUUID);
       for (const project of labelled) delete project.folder;
@@ -456,7 +456,7 @@ export class ProjectStore {
   findByPath(projectPath: string): Project | undefined {
     const resolved = expandPath(projectPath);
     const real = canonical(resolved);
-    return this.projects.find((p) => p.path === resolved || canonical(p.path) === real);
+    return this.mine().find((p) => p.path === resolved || canonical(p.path) === real);
   }
 
   /** The open project that already answers to any of these names — as its
@@ -464,9 +464,15 @@ export class ProjectStore {
    *  characters are composed (foldName). */
   findByName(...names: string[]): Project | undefined {
     const wanted = new Set(names.map((n) => foldName(n.trim())).filter(Boolean));
-    return this.projects.find(
+    return this.mine().find(
       (p) => wanted.has(foldName(p.name)) || wanted.has(foldName(path.basename(p.path))),
     );
+  }
+
+  /** The user's own projects: every one but the folders' agents, which
+   *  go by their folders' names and are never found by one. */
+  private mine(): Project[] {
+    return this.projects.filter((p) => !p.folderAgent);
   }
 
   list(): Project[] {
@@ -480,10 +486,11 @@ export class ProjectStore {
     if (!q) return undefined;
     const folded = foldName(q);
     const resolved = path.resolve(q.startsWith("~/") ? path.join(os.homedir(), q.slice(2)) : q);
+    const mine = this.mine();
     return (
-      this.projects.find((p) => p.id === q || p.path.replace(/\/+$/, "") === q || p.path === resolved) ??
-      this.projects.find((p) => foldName(p.name) === folded) ??
-      this.projects.find((p) => foldName(path.basename(p.path)) === folded)
+      mine.find((p) => p.id === q || p.path.replace(/\/+$/, "") === q || p.path === resolved) ??
+      mine.find((p) => foldName(p.name) === folded) ??
+      mine.find((p) => foldName(path.basename(p.path)) === folded)
     );
   }
 
@@ -512,9 +519,62 @@ export class ProjectStore {
     this.lay(addFolder(this.layout, { id: folderId, name }, aroundId, insideId));
   }
 
-  /** A folder renamed, or folded shut or opened. */
+  /** A folder renamed, or folded shut or opened. Its agent, if it has
+   *  one, goes by the folder's name. */
   setFolder(folderId: string, patch: { name?: string; collapsed?: boolean }): void {
     this.lay(setFolder(this.layout, folderId, patch));
+    const agent = this.folderAgentOf(folderId);
+    const name = this.layout.folders.find((f) => f.id === folderId)?.name;
+    if (agent && name && agent.name !== name) {
+      agent.name = name;
+      this.save();
+    }
+  }
+
+  /** The ids the sidebar places: every project but a folder's agent,
+   *  which is the folder's own and has no row of its own. */
+  private placeable(): string[] {
+    return this.projects.filter((p) => !p.folderAgent).map((p) => p.id);
+  }
+
+  /** A sidebar folder's agent, if it has been made. */
+  folderAgentOf(folderId: string): Project | undefined {
+    return this.projects.find((p) => p.folderAgent === folderId);
+  }
+
+  /**
+   * A sidebar folder's agent — the chat that minds the projects in it —
+   * made the first time it is asked for: a project of its own, hidden,
+   * working in `dir` (a folder of ruri's, not any project's). Undefined
+   * for a folder that isn't there.
+   */
+  makeFolderAgent(folderId: string, dir: string): Project | undefined {
+    const had = this.folderAgentOf(folderId);
+    if (had) return had;
+    const folder = this.layout.folders.find((f) => f.id === folderId);
+    if (!folder) return undefined;
+    fs.mkdirSync(dir, { recursive: true });
+    const project: Project = {
+      id: randomUUID(),
+      name: folder.name,
+      path: dir,
+      sessions: [{ id: randomUUID(), title: LEAD_TITLE, lead: true }],
+      hidden: true,
+      folderAgent: folderId,
+    };
+    this.projects.push(project);
+    this.save();
+    return project;
+  }
+
+  /** Whether a folder's agent hears when a project in the folder finishes
+   *  or gets stuck. */
+  setFolderQuiet(folderId: string, quiet: boolean): void {
+    const agent = this.folderAgentOf(folderId);
+    if (!agent || (agent.folderQuiet === true) === quiet) return;
+    if (quiet) agent.folderQuiet = true;
+    else delete agent.folderQuiet;
+    this.save();
   }
 
   /** A folder taken away; what was in it stays where it stood. */
@@ -525,10 +585,7 @@ export class ProjectStore {
   /** Take a new arrangement: tidied against the projects there are, and
    *  the projects stood in its order. */
   private lay(next: SidebarLayout): void {
-    const tidy = tidyLayout(
-      next,
-      this.projects.map((p) => p.id),
-    );
+    const tidy = tidyLayout(next, this.placeable());
     if (sameLayout(tidy, this.layout)) return;
     this.layout = tidy;
     this.arrange();
@@ -561,10 +618,7 @@ export class ProjectStore {
       workers: true,
     };
     this.projects.push(project);
-    let layout = tidyLayout(
-      this.layout,
-      this.projects.map((p) => p.id),
-    );
+    let layout = tidyLayout(this.layout, this.placeable());
     const label = folder?.trim();
     if (label) {
       const held = layout.folders.find((f) => foldName(f.name) === foldName(label));
@@ -849,10 +903,7 @@ export class ProjectStore {
 
   remove(id: string): void {
     this.projects = this.projects.filter((p) => p.id !== id);
-    this.layout = tidyLayout(
-      this.layout,
-      this.projects.map((p) => p.id),
-    );
+    this.layout = tidyLayout(this.layout, this.placeable());
     this.save();
   }
 

@@ -58,6 +58,7 @@ import {
   sessionsMode,
 } from "./sessionsMode.js";
 import { afterTurnTaste, tasteBriefing } from "./gusteau.js";
+import { FOLDER_AGENT_TOOLS, folderAgentBriefing, folderAgentTools } from "./folderAgents.js";
 import { MYCELIUM_BRIEFING, mycFor } from "./mycelium.js";
 import { taskTurnEnded, workerMode } from "./workers.js";
 
@@ -286,8 +287,10 @@ export function createChatManager(ctx: ServerContext): SessionManager {
       // the project's lead runs its team, and so does its liaison — the lead
       // other projects' agents reach; every other chat is on it
       const seat = owner?.sessions.find((session) => session.id === project.id);
-      // (Sessions mode has no team: every chat is an ordinary full session)
-      const plain = sessionsMode(ctx);
+      // (Sessions mode has no team: every chat is an ordinary full session;
+      // nor has a folder's agent, in either mode)
+      const folderAgent = owner?.folderAgent !== undefined;
+      const plain = sessionsMode(ctx) || folderAgent;
       const head: Head | undefined =
         !owner || plain
           ? undefined
@@ -312,7 +315,9 @@ export function createChatManager(ctx: ServerContext): SessionManager {
             : "";
       const team = !owner
         ? ""
-        : plain
+        : folderAgent
+          ? folderAgentBriefing(owner.name, claude, talkEndpoint)
+          : plain
           ? leadOf(owner)?.id === project.id && claude
             ? projectChatBriefing(owner.name)
             : ""
@@ -388,6 +393,7 @@ export function createChatManager(ctx: ServerContext): SessionManager {
           ...COMPONENT_TOOLS,
           ...BRIDGE_TOOLS,
           ...(plain ? PLAIN_TALK_TOOLS : TALK_TOOLS),
+          ...(folderAgent ? FOLDER_AGENT_TOOLS : []),
           ...(owner ? CONTEXT_TOOLS : []),
           ...(head ? TEAM_TOOLS : []),
           ...(owner ? [...ASK_TRUSTED_TOOLS, ...TRUSTED_TOOLS] : []),
@@ -408,10 +414,14 @@ export function createChatManager(ctx: ServerContext): SessionManager {
           mcpServers: {
             ruri: componentTools(ctx.componentHost, project.id, [
               ...(plain
-                ? talkTools(talkHost(ctx), project.id, false, true).filter((t) =>
-                    PLAIN_TALK_TOOLS.includes(`mcp__ruri__${t.name}`),
+                ? talkTools(talkHost(ctx), project.id, false, true).filter(
+                    (t) =>
+                      PLAIN_TALK_TOOLS.includes(`mcp__ruri__${t.name}`) &&
+                      // a folder's agent reaches only its folder's projects
+                      !(folderAgent && t.name === "ask_project"),
                   )
                 : talkTools(talkHost(ctx), project.id, !!head)),
+              ...(folderAgent ? folderAgentTools(ctx, project.id) : []),
               ...(owner ? contextTools(ctx, project.id) : []),
               ...(head ? teamTools(teamHost(ctx), project.id) : []),
               ...(owner ? trustedTools(trustedHost(ctx), project.id, trusted) : []),

@@ -43,6 +43,7 @@ import {
 import { writeJsonAtomic } from "./atomic.js";
 import { configPath } from "./configDir.js";
 import type { ServerContext } from "./context.js";
+import { tellFolderAgents } from "./folderAgents.js";
 import { errorCode, errorMessage, isMissing, warn } from "./log.js";
 import { fromMidna, written } from "./midnaPrompt.js";
 import { sessionsMode } from "./sessionsMode.js";
@@ -1150,7 +1151,15 @@ export function fireProjectEvent(ctx: ServerContext, event: ProjectEventInput): 
   setImmediate(() => {
     try {
       const project = ctx.store.get(event.projectId);
-      if (!project) return;
+      // a folder's agent is no project of the user's: nothing hears of it
+      if (!project || project.folderAgent) return;
+      // the agents of the folders it is in hear of it, hooks or none
+      tellFolderAgents(ctx, project, {
+        kind: event.kind,
+        ...(event.reason ? { reason: event.reason } : {}),
+        ...(event.text ? { text: event.text } : {}),
+        summary: folderSummary(ctx, project, event),
+      });
       const center = hooksOf(ctx);
       const targets = center.targets(project.id);
       if (!targets.length) return;
@@ -1182,6 +1191,18 @@ export function fireProjectEvent(ctx: ServerContext, event: ProjectEventInput): 
       warn("hooks", err, `${event.kind} for ${event.projectId}`);
     }
   });
+}
+
+/** What a folder's agent is told a project last said, or is waiting on:
+ *  the waiting chat's on blocked, the lead's otherwise. */
+function folderSummary(ctx: ServerContext, project: Project, event: ProjectEventInput): string {
+  const chat = (event.kind === "project.blocked" ? event.chatId : undefined) ?? leadOf(project)?.id;
+  if (!chat) return "";
+  const why: BlockedWhy | undefined =
+    event.reason || event.text
+      ? { ...(event.reason ? { reason: event.reason } : {}), ...(event.text ? { text: event.text } : {}) }
+      : undefined;
+  return lastSummary(ctx, chat, ctx.archive.events(chat), why);
 }
 
 /**

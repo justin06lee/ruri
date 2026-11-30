@@ -1284,7 +1284,11 @@ function changeSidebar(message: ClientMessage, change: (layout: SidebarLayout) =
   const tidy = (layout: SidebarLayout) =>
     tidyLayout(
       layout,
-      useRuri.getState().projects.map((p) => p.id),
+      // a folder's agent is the folder's: no place of its own in the sidebar
+      useRuri
+        .getState()
+        .projects.filter((p) => !p.folderAgent)
+        .map((p) => p.id),
     );
   const apply = (layout: SidebarLayout) => change(tidy(layout));
   const now = tidy(useRuri.getState().sidebar);
@@ -1451,6 +1455,30 @@ export function newFolder(projectId?: string, insideId?: string, name = NEW_FOLD
     (layout) => folderAdded(layout, { id: folderId, name }, projectId, insideId),
   );
   return folderId;
+}
+
+/** The folder whose agent this window asked to be made, until it comes. */
+let agentAsked: string | null = null;
+
+/** A sidebar folder's agent, opened — made first, the first time
+ *  (server/folderAgents.ts), and opened when it comes. */
+export function openFolderAgent(folderId: string): void {
+  const had = useRuri.getState().projects.find((p) => p.folderAgent === folderId);
+  const lead = had && leadOf(had);
+  if (lead) {
+    useRuri.getState().setActive(lead.id);
+    return;
+  }
+  agentAsked = folderId;
+  if (!send({ type: "folder_agent", folderId })) {
+    agentAsked = null;
+    showError("Not connected — that did not go through; try again once ruri is back.");
+  }
+}
+
+/** Whether a folder's agent hears when a project in it finishes or gets stuck. */
+export function setFolderQuiet(folderId: string, quiet: boolean): void {
+  send({ type: "folder_agent_quiet", folderId, quiet });
 }
 
 /** Rename a sidebar folder, or fold it shut or open. */
@@ -2203,6 +2231,15 @@ function apply(msg: ServerMessage): void {
         projects,
         activeId: stillShown(s.projects, projects, s.activeId),
       }));
+      // a folder's agent asked for here a moment ago, just made: open it
+      if (agentAsked) {
+        const made = projects.find((p) => p.folderAgent === agentAsked);
+        const lead = made && leadOf(made);
+        if (lead) {
+          agentAsked = null;
+          useRuri.getState().setActive(lead.id);
+        }
+      }
       break;
     }
     case "sidebar": {

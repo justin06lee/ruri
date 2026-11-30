@@ -393,6 +393,8 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
     collapsed: z.boolean().optional(),
   }),
   z.object({ type: z.literal("folder_remove"), folderId: id }),
+  z.object({ type: z.literal("folder_agent"), folderId: id }),
+  z.object({ type: z.literal("folder_agent_quiet"), folderId: id, quiet: z.boolean() }),
   z.object({ type: z.literal("rename_project"), ...projectId, name: label }),
   z.object({ type: z.literal("new_session"), ...projectId }),
   z.object({ type: z.literal("rename_session"), sessionId: id, title: label }),

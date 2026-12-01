@@ -2,9 +2,10 @@ import SwiftUI
 
 /// The dragon's head at work: jaws open, jaws shut, twice a second — the
 /// two drawings ruri's window chomps in its sidebar and beside a turn that
-/// is running (web/src/components/Thinking.tsx), in the theme's ink. It
-/// stands wherever something is at work; held still for a reader who has
-/// asked for less motion.
+/// is running (web/src/components/Thinking.tsx), in the theme's softer ink
+/// as the window's is, and facing the other way. It stands wherever
+/// something is at work; held still for a reader who has asked for less
+/// motion.
 struct DragonHead: View {
     var size: CGFloat = 18
     @Environment(\.palette) private var palette
@@ -13,9 +14,11 @@ struct DragonHead: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: DragonDrawing.beat)) { moment in
             DragonShape(frame: still ? 0 : DragonDrawing.frame(at: moment.date))
-                .fill(palette.ink)
+                .fill(palette.inkSoft)
         }
         .frame(width: size, height: size)
+        // mirrored: it faces the other way from the tracing
+        .scaleEffect(x: -1, y: 1)
         .accessibilityElement()
         .accessibilityLabel("Working")
     }

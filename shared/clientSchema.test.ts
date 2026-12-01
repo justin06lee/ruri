@@ -211,7 +211,7 @@ const samples: { [K in ClientMessage["type"]]: Extract<ClientMessage, { type: K 
   folder_set: { type: "folder_set", folderId: "f", name: "play", collapsed: true },
   folder_remove: { type: "folder_remove", folderId: "f" },
   folder_agent: { type: "folder_agent", folderId: "f" },
-  folder_agent_quiet: { type: "folder_agent_quiet", folderId: "f", quiet: true },
+  folder_agent_watch: { type: "folder_agent_watch", folderId: "f", watch: true },
   rename_project: { type: "rename_project", projectId: "p", name: "new name" },
   new_session: { type: "new_session", projectId: "p" },
   rename_session: { type: "rename_session", sessionId: "s", title: "Frontend UI" },

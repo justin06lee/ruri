@@ -568,12 +568,12 @@ export class ProjectStore {
   }
 
   /** Whether a folder's agent hears when a project in the folder finishes
-   *  or gets stuck. */
-  setFolderQuiet(folderId: string, quiet: boolean): void {
+   *  or gets stuck — only when the user turns it on. */
+  setFolderWatch(folderId: string, watch: boolean): void {
     const agent = this.folderAgentOf(folderId);
-    if (!agent || (agent.folderQuiet === true) === quiet) return;
-    if (quiet) agent.folderQuiet = true;
-    else delete agent.folderQuiet;
+    if (!agent || (agent.folderWatch === true) === watch) return;
+    if (watch) agent.folderWatch = true;
+    else delete agent.folderWatch;
     this.save();
   }
 

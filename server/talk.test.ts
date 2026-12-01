@@ -1240,7 +1240,8 @@ describe("a chat midna prompted, and the project that shares midna's name", () =
 
 describe("a folder's agent", () => {
   /** web and api in the folder "work" — api a folder deeper, in "clients" —
-   *  air outside it; work's agent, and clients' agent, kept quiet. */
+   *  air outside it; work's agent, told when one finishes, and clients'
+   *  agent, which nobody asked to be told. */
   const folders = () => {
     const w = world({}, {}, [
       { id: "p", name: "web", path: "/tmp/web", sessions: [{ id: "web-chat", title: "Lead", lead: true }] },
@@ -1252,6 +1253,7 @@ describe("a folder's agent", () => {
         path: "/tmp/folders/F",
         hidden: true,
         folderAgent: "F",
+        folderWatch: true,
         sessions: [{ id: "work-agent", title: "Lead", lead: true }],
       },
       {
@@ -1260,7 +1262,6 @@ describe("a folder's agent", () => {
         path: "/tmp/folders/G",
         hidden: true,
         folderAgent: "G",
-        folderQuiet: true,
         sessions: [{ id: "clients-agent", title: "Lead", lead: true }],
       },
     ]);
@@ -1310,11 +1311,11 @@ describe("a folder's agent", () => {
     expect(asked.text).toContain("only the projects in its folder");
   });
 
-  test("hears when a project in its folder finishes, as ruri's word — unless told to keep quiet", () => {
+  test("hears when a project in its folder finishes, as ruri's word — only when asked to", () => {
     const { ctx, projects } = folders();
     const api = projects.find((p) => p.id === "q")!;
     const told = tellFolderAgents(ctx, api, { kind: "project.idle", summary: "Shipped the login page." });
-    // work hears of it; clients, which api is directly in, is quiet
+    // work, asked to, hears of it; clients, which api is directly in, was never asked
     expect(told).toBe(1);
     const line = ctx.queues.entries.get("work-agent")!;
     expect(line).toHaveLength(1);

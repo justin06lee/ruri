@@ -239,8 +239,8 @@ export const projectHandlers = {
   folder_agent: (ctx, _ws, msg) => {
     openFolderAgent(ctx, msg.folderId);
   },
-  folder_agent_quiet: (ctx, _ws, msg) => {
-    ctx.store.setFolderQuiet(msg.folderId, msg.quiet);
+  folder_agent_watch: (ctx, _ws, msg) => {
+    ctx.store.setFolderWatch(msg.folderId, msg.watch);
     ctx.clients.broadcast({ type: "projects", projects: ctx.store.list() });
   },
   catchup_rebuild: (ctx, _ws, msg) => {

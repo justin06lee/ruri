@@ -172,9 +172,9 @@ export interface Project {
    *  by the folder's id. Always hidden, never in the sidebar's layout;
    *  opened from the folder's row. */
   folderAgent?: string;
-  /** A folder's agent that is not told when a project in its folder
-   *  finishes or gets stuck. */
-  folderQuiet?: boolean;
+  /** A folder's agent the user asked to be told when a project in its
+   *  folder finishes or gets stuck — never told otherwise. */
+  folderWatch?: boolean;
   /** Its teammates are charters run as workers: each job a fresh session
    *  and a task on the project's list (server/workers.ts). Set when the
    *  project switches; false only when switched back by hand. */
@@ -2814,7 +2814,7 @@ export type ClientMessage =
   | { type: "folder_agent"; folderId: string }
   /** Whether a folder's agent is told when a project in it finishes or
    *  gets stuck. */
-  | { type: "folder_agent_quiet"; folderId: string; quiet: boolean }
+  | { type: "folder_agent_watch"; folderId: string; watch: boolean }
   /** Hide a project (or bring it back): it leaves the sidebar's list for
    *  the fold at the bottom, nothing about it closes. */
   | { type: "toggle_hidden"; projectId: string }

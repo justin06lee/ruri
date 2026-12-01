@@ -4,7 +4,8 @@ import * as path from "node:path";
 import { accountKeychainService, claudeHome, codexHome, codexHomes, listAccounts } from "./accounts.js";
 import { configPath } from "./configDir.js";
 import { DEFAULT_ACCOUNTS, usageKey, type UsageLimits } from "../shared/protocol.js";
-import { isMissing, warn } from "./log.js";
+import { writeTextAtomic } from "./atomic.js";
+import { errorCode, errorMessage, isMissing, warn } from "./log.js";
 
 /**
  * The usage gauges' account side: each harness's own limit windows, keyed by
@@ -20,37 +21,267 @@ import { isMissing, warn } from "./log.js";
  * unreadable source just leaves that harness's gauges empty.
  */
 
-function parseToken(raw: string): string | null {
+/** The sign-in Claude Code keeps: the OAuth part ruri reads, beside fields
+ *  of its own (subscription, tier, …) that are carried through untouched. */
+interface OAuth {
+  accessToken?: string;
+  refreshToken?: string;
+  /** Epoch ms. */
+  expiresAt?: number;
+  scopes?: string[];
+}
+type Credentials = { claudeAiOauth?: OAuth } & Record<string, unknown>;
+
+/** Where a sign-in was read from, so a refreshed one goes back there. */
+type Source = { kind: "keychain"; service: string } | { kind: "file"; file: string };
+
+interface Stored {
+  data: Credentials;
+  source: Source;
+}
+
+/** `security`, with its args and (for -i) what it reads on stdin. */
+export type SecurityRunner = (args: string[], input?: string) => Promise<{ ok: boolean; stdout: string }>;
+
+const runSecurity: SecurityRunner = (args, input) =>
+  new Promise((resolve) => {
+    const child = execFile("security", args, (err, stdout) =>
+      resolve({ ok: !err, stdout: err ? "" : stdout }),
+    );
+    if (input !== undefined) child.stdin?.end(input);
+  });
+let security: SecurityRunner = runSecurity;
+
+/** Swap the keychain out (tests); null puts the real one back. */
+export function setSecurityRunner(next: SecurityRunner | null): void {
+  security = next ?? runSecurity;
+}
+
+function parseCredentials(raw: string): Credentials | null {
   try {
-    const data = JSON.parse(raw) as { claudeAiOauth?: { accessToken?: string } };
-    return data.claudeAiOauth?.accessToken ?? null;
+    const data = JSON.parse(raw) as unknown;
+    return data && typeof data === "object" ? (data as Credentials) : null;
   } catch (err) {
-    warn("usage", err, "parseToken");
+    warn("usage", err, "parseCredentials");
     return null;
   }
 }
 
-/** An account's Claude Code OAuth access token: keychain on macOS (the
- *  freshest copy — the CLI refreshes it there), under the item Claude Code
- *  names for that config dir; its .credentials.json as the fallback. */
-async function accessToken(account: string): Promise<string | null> {
+/** An account's Claude Code sign-in: keychain on macOS (the freshest copy —
+ *  the CLI refreshes it there), under the item Claude Code names for that
+ *  config dir; its .credentials.json as the fallback. */
+async function readCredentials(account: string): Promise<Stored | null> {
   if (process.platform === "darwin") {
     const service = accountKeychainService(account);
-    const raw = await new Promise<string>((resolve) => {
-      execFile("security", ["find-generic-password", "-s", service, "-w"], (err, stdout) =>
-        resolve(err ? "" : stdout),
-      );
-    });
+    const { ok, stdout } = await security(["find-generic-password", "-s", service, "-w"]);
     // no item is no sign-in, not a broken one
-    const token = raw ? parseToken(raw) : null;
-    if (token) return token;
+    const data = ok && stdout ? parseCredentials(stdout) : null;
+    if (data?.claudeAiOauth?.accessToken) return { data, source: { kind: "keychain", service } };
   }
+  const file = path.join(claudeHome(account), ".credentials.json");
   try {
-    return parseToken(fs.readFileSync(path.join(claudeHome(account), ".credentials.json"), "utf8"));
+    const data = parseCredentials(fs.readFileSync(file, "utf8"));
+    return data?.claudeAiOauth?.accessToken ? { data, source: { kind: "file", file } } : null;
   } catch (err) {
-    if (!isMissing(err)) warn("usage", err, "accessToken");
+    if (!isMissing(err)) warn("usage", err, "readCredentials");
     return null;
   }
+}
+
+/**
+ * An access token lives eight hours, and only the CLI ever refreshed one —
+ * so an account whose config dir the CLI had not run under since was read
+ * with a dead token, which the usage endpoint answers with 429 rather than
+ * 401: five minutes' back-off, the same dead token again, and that
+ * account's gauge never lit. A token at (or within a minute of) its expiry
+ * is refreshed here instead, the way Claude Code itself does it — its own
+ * token endpoint and public client id (read off Claude Code 2.1.325) — and
+ * written back where it was read from, so the CLI picks up the new pair.
+ *
+ * Refresh tokens rotate: spending one twice signs the account out. So a
+ * refresh happens only for an expired token, one at a time per config dir
+ * in this process, under the CLI's own refresh lock across processes, and
+ * after reading the sign-in again under that lock — the CLI may just have
+ * refreshed it. A refresh token the endpoint refuses is not tried again:
+ * the account stays quiet until a new sign-in replaces it.
+ */
+const TOKEN_URL = "https://platform.claude.com/v1/oauth/token";
+const CLIENT_ID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
+export const EXPIRY_MARGIN_MS = 60_000;
+/** The folder Claude Code's proper-lockfile holds while it refreshes: made
+ *  with mkdir, touched every 5s, and taken over once 60s stale. */
+const REFRESH_LOCK = ".oauth_refresh.lock";
+const REFRESH_LOCK_STALE_MS = 60_000;
+
+const refreshing = new Map<string, Promise<string | null>>();
+/** Refresh tokens the endpoint refused — never sent again. */
+const refused = new Set<string>();
+/** Refresh tokens already complained about, so a failing one is one line. */
+const warned = new Set<string>();
+
+/** True when a token is spent, or about to be. No stamp is no expiry known. */
+export function needsRefresh(oauth: OAuth | undefined, now: number = Date.now()): boolean {
+  return typeof oauth?.expiresAt === "number" && now + EXPIRY_MARGIN_MS >= oauth.expiresAt;
+}
+
+/** Take the CLI's refresh lock for a config dir; null while someone else
+ *  holds it. A dir that is not there has no CLI to share it with. */
+function holdRefreshLock(home: string): (() => void) | null {
+  const lock = path.join(home, REFRESH_LOCK);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      fs.mkdirSync(lock);
+      return () => fs.rmSync(lock, { recursive: true, force: true });
+    } catch (err) {
+      if (isMissing(err)) return () => {};
+      if (errorCode(err) !== "EEXIST") {
+        warn("usage", err, "holdRefreshLock");
+        return null;
+      }
+    }
+    try {
+      if (Date.now() - fs.statSync(lock).mtimeMs < REFRESH_LOCK_STALE_MS) return null;
+      // a holder that died mid-refresh: take it over, as the CLI would
+      fs.rmSync(lock, { recursive: true, force: true });
+    } catch (err) {
+      // released between the mkdir and the stat — try again
+      if (!isMissing(err)) {
+        warn("usage", err, "holdRefreshLock");
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+/** The keychain item's own account attribute: -U matches on it, and a
+ *  different one would make a second item the CLI never reads. */
+async function keychainAccount(service: string): Promise<string | null> {
+  const { ok, stdout } = await security(["find-generic-password", "-s", service]);
+  return ok ? (/"acct"<blob>="([^"]*)"/.exec(stdout)?.[1] ?? null) : null;
+}
+
+/** Put a sign-in back where it came from. The keychain write goes through
+ *  `security -i` with the JSON hex-encoded, as the CLI writes it — on
+ *  stdin, so the tokens never sit in a process list. */
+async function writeCredentials(stored: Stored, acct: string | null): Promise<boolean> {
+  const json = JSON.stringify(stored.data);
+  if (stored.source.kind === "file") {
+    try {
+      writeTextAtomic(stored.source.file, json, 0o600);
+      return true;
+    } catch (err) {
+      warn("usage", err, "writeCredentials");
+      return false;
+    }
+  }
+  const quote = (s: string) => `"${s.replace(/["\\]/g, "\\$&")}"`;
+  const hex = Buffer.from(json, "utf8").toString("hex");
+  const line = `add-generic-password -U -a ${quote(acct ?? "")} -s ${quote(stored.source.service)} -X ${quote(hex)}\n`;
+  return (await security(["-i"], line)).ok;
+}
+
+/** One refresh's failure: said once per refresh token, then quiet. */
+function refreshFailed(account: string, refreshToken: string, why: string): null {
+  if (!warned.has(refreshToken)) {
+    warned.add(refreshToken);
+    warn("usage", why, `refresh ${account}`);
+  }
+  return null;
+}
+
+/** Refresh an account's sign-in under the lock; its new access token, or
+ *  null to leave the account unread this time. */
+async function refreshAccessToken(account: string, home: string): Promise<string | null> {
+  const release = holdRefreshLock(home);
+  // the CLI is refreshing it right now; the next poll reads what it wrote
+  if (!release) return null;
+  try {
+    const stored = await readCredentials(account);
+    const oauth = stored?.data.claudeAiOauth;
+    if (!stored || !oauth?.accessToken) return null;
+    if (!needsRefresh(oauth)) return oauth.accessToken;
+    const refreshToken = oauth.refreshToken;
+    if (!refreshToken || refused.has(refreshToken)) return null;
+    // where it goes back is settled before the old token is spent: a new
+    // pair with nowhere to go would sign the CLI out
+    const acct = stored.source.kind === "keychain" ? await keychainAccount(stored.source.service) : null;
+    if (stored.source.kind === "keychain" && acct === null) {
+      return refreshFailed(account, refreshToken, "the keychain item's account attribute is unreadable");
+    }
+    let res: Response;
+    try {
+      res = await fetch(TOKEN_URL, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          grant_type: "refresh_token",
+          refresh_token: refreshToken,
+          client_id: CLIENT_ID,
+          ...(oauth.scopes?.length ? { scope: oauth.scopes.join(" ") } : {}),
+        }),
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch (err) {
+      // the network, not the token: asked again after the back-off
+      claudeQuietUntil.set(account, Date.now() + CLAUDE_BACKOFF_MS);
+      return refreshFailed(account, refreshToken, errorMessage(err));
+    }
+    if (!res.ok) {
+      // a 4xx is this refresh token refused for good; a 429 or 5xx is the
+      // endpoint's trouble, tried again after the back-off
+      if (res.status >= 400 && res.status < 500 && res.status !== 429) refused.add(refreshToken);
+      else claudeQuietUntil.set(account, Date.now() + CLAUDE_BACKOFF_MS);
+      return refreshFailed(account, refreshToken, `token endpoint answered ${res.status}`);
+    }
+    const body = (await res.json()) as {
+      access_token?: string;
+      refresh_token?: string;
+      expires_in?: number;
+      scope?: string;
+    };
+    if (!body.access_token || typeof body.expires_in !== "number") {
+      claudeQuietUntil.set(account, Date.now() + CLAUDE_BACKOFF_MS);
+      return refreshFailed(account, refreshToken, "token endpoint answered without a token");
+    }
+    stored.data = {
+      ...stored.data,
+      claudeAiOauth: {
+        ...oauth,
+        accessToken: body.access_token,
+        refreshToken: body.refresh_token ?? refreshToken,
+        expiresAt: Date.now() + body.expires_in * 1000,
+        ...(body.scope ? { scopes: body.scope.split(" ").filter(Boolean) } : {}),
+      },
+    };
+    if (!(await writeCredentials(stored, acct))) {
+      // the old refresh token may be spent now: the CLI will want a /login
+      warn("usage", "the refreshed sign-in could not be written back", `refresh ${account}`);
+    }
+    return body.access_token;
+  } catch (err) {
+    warn("usage", err, `refresh ${account}`);
+    return null;
+  } finally {
+    release();
+  }
+}
+
+/** An account's Claude Code OAuth access token, refreshed first when it
+ *  has expired; null when there is no sign-in or no live token to be had. */
+async function accessToken(account: string): Promise<string | null> {
+  const stored = await readCredentials(account);
+  const oauth = stored?.data.claudeAiOauth;
+  if (!oauth?.accessToken) return null;
+  if (!needsRefresh(oauth)) return oauth.accessToken;
+  // accounts sharing a folder share a sign-in, and so one refresh
+  const home = claudeHome(account);
+  let pending = refreshing.get(home);
+  if (!pending) {
+    pending = refreshAccessToken(account, home).finally(() => refreshing.delete(home));
+    refreshing.set(home, pending);
+  }
+  return pending;
 }
 
 /** An ISO reset stamp as epoch ms; undefined for the ones reported null. */
@@ -75,6 +306,9 @@ const claudeAskedAt = new Map<string, number>();
 export function resetUsageBackoff(): void {
   claudeQuietUntil.clear();
   claudeAskedAt.clear();
+  refreshing.clear();
+  refused.clear();
+  warned.clear();
 }
 
 /** Fetch an account's limit windows; null when unavailable — or not

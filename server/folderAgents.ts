@@ -14,7 +14,8 @@
  * - what it is told it is (folderAgentBriefing);
  * - read_project, to read what one of them has said lately;
  * - a notice when one of them finishes or gets stuck (tellFolderAgents,
- *   from fireProjectEvent), unless the folder says not to.
+ *   from fireProjectEvent) — only once the user turns it on for the
+ *   folder: each one is a turn the agent runs.
  *
  * Made the first time the folder's agent is opened, so a folder that
  * never asks for one costs nothing.
@@ -69,7 +70,7 @@ export function folderAgentBriefing(folder: string, claude: boolean, endpoint: s
     `You are the agent of the folder "${folder}" in the user's ruri sidebar: the one chat that minds every project kept in that folder, and in the folders inside it. You are not any of those projects' chats and you don't work in their code yourself — each has its own chat for that. You keep track of them, see how they are getting on, hand them work, carry what one needs from another, and tell the user where things stand.`,
     `Your projects are whatever is in the folder right now; the user moves projects in and out. ${tools} You can reach only the projects in your folder.`,
     'A message interrupts a chat at work by default; send it with delivery "queue" when it can wait.',
-    "When a project in the folder finishes its work (its chat has gone quiet) or gets stuck (it asks the user something, waits on a card, or stops on an error), ruri tells you in a <ruri:folder-event> prompt. Decide whether anything should happen: often nothing does — then say so in a line and end your turn. Don't message a project only to acknowledge it.",
+    "If the user has turned it on for this folder: when a project in the folder finishes its work (its chat has gone quiet) or gets stuck (it asks the user something, waits on a card, or stops on an error), ruri tells you in a <ruri:folder-event> prompt. Decide whether anything should happen: often nothing does — then say so in a line and end your turn. Don't message a project only to acknowledge it.",
     "Your own working folder is a scratch folder of ruri's, not a repo.",
     "</ruri:folder-agent>",
   ].join("\n");
@@ -178,8 +179,8 @@ export function folderEventText(project: string, path: string, event: FolderEven
 
 /**
  * A project finished or got stuck: every folder's agent with that project
- * inside its folder, at any depth, hears of it — one made and not told to
- * keep quiet. It goes into the agent's chat as a notice from ruri, behind
+ * inside its folder, at any depth, hears of it — one made and asked to
+ * hear (folderWatch); none is by default. It goes into the agent's chat as a notice from ruri, behind
  * whatever the agent is doing, and nobody waits on what it says.
  */
 export function tellFolderAgents(ctx: ServerContext, project: Project, event: FolderEvent): number {
@@ -189,7 +190,8 @@ export function tellFolderAgents(ctx: ServerContext, project: Project, event: Fo
   let told = 0;
   for (const folder of pathTo(store.sidebar(), project.id)) {
     const agent = store.folderAgentOf(folder.id);
-    const chat = agent && !agent.folderQuiet ? leadOf(agent)?.id : undefined;
+    // only an agent the user asked to be told: never by default
+    const chat = agent?.folderWatch ? leadOf(agent)?.id : undefined;
     if (!chat) continue;
     const from: LetterFrom = {
       agent: leadOf(project)?.id ?? project.id,

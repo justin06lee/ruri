@@ -1477,8 +1477,8 @@ export function openFolderAgent(folderId: string): void {
 }
 
 /** Whether a folder's agent hears when a project in it finishes or gets stuck. */
-export function setFolderQuiet(folderId: string, quiet: boolean): void {
-  send({ type: "folder_agent_quiet", folderId, quiet });
+export function setFolderWatch(folderId: string, watch: boolean): void {
+  send({ type: "folder_agent_watch", folderId, watch });
 }
 
 /** Rename a sidebar folder, or fold it shut or open. */

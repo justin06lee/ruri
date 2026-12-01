@@ -26,7 +26,7 @@ import {
   prefetchTranscript,
   renameProject,
   send,
-  setFolderQuiet,
+  setFolderWatch,
   setProjectAccount,
   setProjectLive,
   toggleProject,
@@ -861,14 +861,15 @@ function FolderRow({
             { label: "Open its agent", run: () => openFolderAgent(folder.id) },
             ...(agent
               ? [
-                  agent.folderQuiet
+                  // off unless asked for: each one it is told is a turn it runs
+                  agent.folderWatch
                     ? {
-                        label: "Tell its agent when a project finishes",
-                        run: () => setFolderQuiet(folder.id, false),
+                        label: "Stop telling its agent when a project finishes",
+                        run: () => setFolderWatch(folder.id, false),
                       }
                     : {
-                        label: "Stop telling its agent when a project finishes",
-                        run: () => setFolderQuiet(folder.id, true),
+                        label: "Tell its agent when a project finishes",
+                        run: () => setFolderWatch(folder.id, true),
                       },
                 ]
               : []),

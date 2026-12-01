@@ -58,16 +58,16 @@ describe("a folder's agent in the store", () => {
     expect(projects.makeFolderAgent("nope", path.join(dir, "folders", "nope"))).toBeUndefined();
   });
 
-  test("goes by its folder's name, and can be told to keep quiet", () => {
+  test("goes by its folder's name, and hears of its projects only when asked to", () => {
     const { projects } = store();
     const agent = projects.makeFolderAgent("F", path.join(dir, "folders", "F"))!;
     projects.setFolder("F", { name: "clients" });
     expect(projects.folderAgentOf("F")?.name).toBe("clients");
-    expect(agent.folderQuiet).toBeUndefined();
-    projects.setFolderQuiet("F", true);
-    expect(projects.folderAgentOf("F")?.folderQuiet).toBe(true);
-    projects.setFolderQuiet("F", false);
-    expect(projects.folderAgentOf("F")?.folderQuiet).toBeUndefined();
+    expect(agent.folderWatch).toBeUndefined();
+    projects.setFolderWatch("F", true);
+    expect(projects.folderAgentOf("F")?.folderWatch).toBe(true);
+    projects.setFolderWatch("F", false);
+    expect(projects.folderAgentOf("F")?.folderWatch).toBeUndefined();
   });
 
   test("is told what it is: the folder's, over its projects, not working in their code", () => {

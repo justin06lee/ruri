@@ -652,3 +652,12 @@ describe("work only agents prompted", () => {
     ).toBeUndefined();
   });
 });
+
+describe("Home on the phone", () => {
+  test("is a chat the phone can open, though it belongs to no project", () => {
+    const { ctx } = world();
+    expect(phoneFrame(ctx, "home")).toMatchObject({ chat: "home", name: "Home", project: "Home" });
+    // and a chat that is no one's still isn't
+    expect(phoneFrame(ctx, "nobody-chat")).toBeUndefined();
+  });
+});

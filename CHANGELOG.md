@@ -4,6 +4,7 @@ Release notes, taken from the annotated `vX.Y.Z` tags (`git tag -n99`). Versions
 
 ## Unreleased
 
+- Home on the iPhone. A **Home** row at the top of the phone's home screen opens Home's chat — the agent that opens projects, makes new ones and starts them off — as any chat opens there: read it, send to it, queue, stop. The Mac's chat endpoints take Home's id (`home`) as a chat of no project. Needs this build on the Mac and on the phone.
 - A picture a session showed now draws on the iPhone, rather than a blank square. The phone asked the Mac for it at the wrong address — the `?` before its query went as `%3F`, so the Mac looked for a file of that whole name — and now asks at the right one. A picture also stands at its own shape (a wide GIF wide), and keeps its kind on its name, so a tap opens it in Quick Look as what it is.
 - Every account's limits read again, on the phone and in the window. ruri reads an account's limits with its Claude sign-in, which runs out every 8 hours and was only renewed when Claude Code itself ran on that account — so an account not in use (an added Personal, say) never had a reading, and the rest went stale. ruri now renews an expired sign-in itself, the way Claude Code does, and keeps the new one where Claude Code reads it.
 - The dragon's head on the iPhone faces the other way, and is drawn in the softer grey the window's heads are, rather than the full ink.

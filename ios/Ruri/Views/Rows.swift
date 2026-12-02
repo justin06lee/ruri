@@ -243,3 +243,32 @@ struct RowSection<Content: View>: View {
         }
     }
 }
+
+/// Home, the Mac's own agent, as a row: tell it what to work on and it
+/// opens the projects, makes new ones and starts them off.
+struct HomeAgentRow: View {
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "house")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(palette.inkSoft)
+                .frame(width: 20, height: 22)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Home")
+                    .font(.ruri(.body, .medium))
+                    .foregroundStyle(palette.ink)
+                Text("Open projects, start new ones")
+                    .font(.ruri(.subheadline))
+                    .foregroundStyle(palette.inkSoft)
+            }
+            Spacer(minLength: 8)
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, 14)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}

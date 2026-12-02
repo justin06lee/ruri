@@ -106,6 +106,10 @@ struct PairingLinkTests {
         #expect(MacClient.url("192.168.1.20", port: 7775, path: "/status")?.absoluteString == "https://192.168.1.20:7775/status")
         #expect(MacClient.url("fe80::1", port: 7775, path: "/status")?.absoluteString == "https://[fe80::1]:7775/status")
         #expect(MacClient.url("mac.local", port: 7775, path: "/status")?.absoluteString == "https://mac.local:7775/status")
+        // a picture's address keeps its query a query, encoded as the Mac sent it
+        #expect(
+            MacClient.url("mac.local", port: 7775, path: "/readfile?p=%2Ftmp%2Fout%2Fspring.gif")?.absoluteString
+                == "https://mac.local:7775/readfile?p=%2Ftmp%2Fout%2Fspring.gif")
     }
 }
 

@@ -393,6 +393,20 @@ struct Picture: UIViewRepresentable {
     /// The picture in some bytes: every frame of one that has several, at
     /// the pace its file asks for.
     static func image(_ data: Data) -> UIImage? {
+        // views ask on every redraw; a GIF's frames are decoded once
+        if let held = decoded.object(forKey: data as NSData) { return held }
+        let image = decode(data)
+        if let image { decoded.setObject(image, forKey: data as NSData) }
+        return image
+    }
+
+    nonisolated(unsafe) private static let decoded: NSCache<NSData, UIImage> = {
+        let cache = NSCache<NSData, UIImage>()
+        cache.countLimit = 60
+        return cache
+    }()
+
+    private static func decode(_ data: Data) -> UIImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return UIImage(data: data) }
         let count = CGImageSourceGetCount(source)
         guard count > 1 else { return UIImage(data: data) }
@@ -450,8 +464,16 @@ struct SentAttachment: View {
     @State private var opened: URL?
     @State private var opening = false
 
+    /// A picture at its own shape — a wide GIF wide, a tall shot tall —
+    /// once it is in hand; a square until then.
     private var side: CGSize {
-        attachment.kind == .image ? CGSize(width: 220, height: 220) : CGSize(width: 220, height: 64)
+        guard attachment.kind == .image else { return CGSize(width: 220, height: 64) }
+        guard let data, let size = Picture.image(data)?.size, size.width > 0, size.height > 0 else {
+            return CGSize(width: 220, height: 220)
+        }
+        let width: CGFloat = 260
+        let height = min(max(width * size.height / size.width, 60), 340)
+        return CGSize(width: width, height: height)
     }
 
     var body: some View {

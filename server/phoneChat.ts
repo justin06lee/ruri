@@ -354,11 +354,14 @@ function picture(id: string, n: number, url: string, alt = ""): PhoneAttachment 
     }
   })();
   const media = mimeOf(file, IMAGE_MIME);
+  // the name is the file the phone opens it as: its kind stays on it
+  const ext = /\.[a-z0-9]+$/i.exec(file)?.[0] ?? "";
+  const said = alt.trim().replace(/[/\\]/g, "-");
   return {
     id,
     kind: "image",
     mediaType: media === "application/octet-stream" ? "image/png" : media,
-    name: alt.trim() || file,
+    name: said ? (said.toLowerCase().endsWith(ext.toLowerCase()) ? said : `${said}${ext}`) : file,
     n,
     url,
   };

@@ -99,7 +99,10 @@ final class MacClient: Sendable {
     }
 
     /// An address and port as an https URL: names and IPv4 as they are,
-    /// IPv6 in brackets.
+    /// IPv6 in brackets. A path the Mac handed over with its query on
+    /// (`/readfile?p=%2Ftmp%2Fa.gif`) keeps it as a query, as the Mac
+    /// encoded it — set as a plain path, its `?` went as `%3F`, and the
+    /// Mac was asked for a file of that whole name.
     static func url(_ address: String, port: Int, path: String) -> URL? {
         var parts = URLComponents()
         parts.scheme = "https"
@@ -109,7 +112,12 @@ final class MacClient: Sendable {
             parts.host = address
         }
         parts.port = port
-        parts.path = path
+        if let mark = path.firstIndex(of: "?") {
+            parts.path = String(path[..<mark])
+            parts.percentEncodedQuery = String(path[path.index(after: mark)...])
+        } else {
+            parts.path = path
+        }
         return parts.url
     }
 

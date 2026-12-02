@@ -107,7 +107,7 @@ describe("pictures a session shows, on the phone", () => {
         id: "a1:pic1",
         kind: "image",
         mediaType: "image/gif",
-        name: "the dance",
+        name: "the dance.gif",
         n: 1,
         url: "/readfile?p=out%2Fdance.gif",
       },

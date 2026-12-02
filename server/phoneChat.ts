@@ -63,6 +63,7 @@ import * as fs from "node:fs";
 import type * as http from "node:http";
 import { WebSocket } from "ws";
 import { z } from "zod";
+import { HOME_ID } from "../shared/protocol.js";
 import {
   CARRY_ON,
   isAccountProvider,
@@ -606,9 +607,13 @@ export function phoneRunningPage(
 
 /** The chat, whole, as a frame — or undefined for a chat that is not one. */
 export function phoneFrame(ctx: ServerContext, chatId: string): PhoneChatFrame | undefined {
-  const found = ctx.store.findSession(chatId);
-  if (!found || found.project.hidden) return undefined;
-  const { project, session } = found;
+  // Home — the agent that opens and makes projects — is a chat the phone
+  // reaches too, by its own id; it belongs to no project
+  const home = chatId === HOME_ID;
+  const found = home ? undefined : ctx.store.findSession(chatId);
+  if (!home && (!found || found.project.hidden)) return undefined;
+  const project = found?.project ?? { name: "Home" };
+  const session = found?.session ?? { title: "Home" };
   const held = ctx.turns.gates.get(chatId);
   const draft = held?.shown ? { id: held.messageId, text: held.shown } : undefined;
   const status = ctx.manager.statuses()[chatId];
@@ -1153,6 +1158,7 @@ async function readJson(
 
 /** Whether the phone may act on this chat: one that is open, and not hidden. */
 function reachable(ctx: ServerContext, chat: string): boolean {
+  if (chat === HOME_ID) return true;
   const found = ctx.store.findSession(chat);
   return Boolean(found && !found.project.hidden && channelProject(ctx, chat));
 }

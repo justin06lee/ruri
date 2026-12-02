@@ -22,6 +22,15 @@ struct HomeView: View {
                     }
                     if let report = model.report {
                         Group {
+                            // Home, the Mac's own agent: it opens projects,
+                            // makes new ones and starts them off
+                            RowGroup {
+                                NavigationLink(value: ChatRoute(id: "home", name: "Home")) {
+                                    HomeAgentRow()
+                                }
+                                .buttonStyle(RowPress())
+                                .accessibilityIdentifier("home.agent")
+                            }
                             // every chat at work, wherever it is — and still
                             // in its place in the list below
                             let working = report.working

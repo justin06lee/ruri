@@ -11,6 +11,9 @@ struct RuriApp: App {
         #if targetEnvironment(macCatalyst)
         // run on a Mac for a look at it (ios/demo/mac.sh)
         _model = State(initialValue: DevMac.model())
+        #elseif DEBUG
+        // a UI test's screen on made-up data (Views/MadeScreens.swift)
+        _model = State(initialValue: MadeScreen.asked == nil ? RuriModel() : RuriModel(demo: .sample))
         #else
         _model = State(initialValue: RuriModel())
         #endif
@@ -41,6 +44,8 @@ extension RuriApp {
     private var root: some View {
         #if targetEnvironment(macCatalyst)
         DevMac.Root().task { await DevMac.start(model) }
+        #elseif DEBUG
+        MadeScreen.root
         #else
         RootView()
         #endif

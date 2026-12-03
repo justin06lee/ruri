@@ -36,7 +36,7 @@ make build      # only the app
 
 ## TestFlight
 
-`make testflight` archives the app for team 65UN46K6FA, numbers the build with the time, and uploads it to App Store Connect with its API key. The key stays in `~/.appstoreconnect/private_keys/`, never in this repo. The app's record (`com.justin06lee.ruri.phone`) must exist in App Store Connect first. `make archive` stops before the upload.
+`make testflight` archives the app for team 65UN46K6FA, numbers the build with the time, and uploads it to App Store Connect with its API key. The key stays in `~/.appstoreconnect/private_keys/`, never in this repo. The export is signed with the team's Apple Distribution certificate from this Mac's keychain and the App Store profile named `ruri phone App Store (mini)` (`ExportOptions.plist`), since the key may not use Apple's cloud-managed certificates; both must be on the Mac that uploads. The app's record (`com.justin06lee.ruri.phone`) must exist in App Store Connect first. `make archive` stops before the upload.
 
 ## Install it on your iPhone (free Apple ID, 7 days)
 

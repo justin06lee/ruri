@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- How `make testflight` exports the archive: for App Store Connect,
-     uploaded straight from xcodebuild, signed by Xcode for the team. -->
+     uploaded straight from xcodebuild, signed with the team's Apple
+     Distribution certificate in this Mac's keychain and the app's App
+     Store profile, by its name. Not signed by Xcode for the team: the
+     App Store Connect key may not use cloud-managed certificates. -->
 <plist version="1.0">
 <dict>
 	<key>method</key>
@@ -11,7 +14,14 @@
 	<key>teamID</key>
 	<string>65UN46K6FA</string>
 	<key>signingStyle</key>
-	<string>automatic</string>
+	<string>manual</string>
+	<key>signingCertificate</key>
+	<string>Apple Distribution</string>
+	<key>provisioningProfiles</key>
+	<dict>
+		<key>com.justin06lee.ruri.phone</key>
+		<string>ruri phone App Store (mini)</string>
+	</dict>
 	<key>uploadSymbols</key>
 	<true/>
 	<key>manageAppVersionAndBuildNumber</key>

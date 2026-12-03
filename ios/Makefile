@@ -48,7 +48,11 @@ ASC_ISSUER ?= fd10fb1e-e9c4-4570-bda4-e93f2e10c8ff
 ASC_KEY ?= $(HOME)/.appstoreconnect/private_keys/AuthKey_$(ASC_KEY_ID).p8
 ASC_AUTH := -allowProvisioningUpdates -authenticationKeyPath $(ASC_KEY) \
 	-authenticationKeyID $(ASC_KEY_ID) -authenticationKeyIssuerID $(ASC_ISSUER)
-BUILD_NUMBER ?= $(shell date +%Y%m%d%H%M)
+# (read once: asked for again after the archive, the time has moved on, and
+# the upload would be reported under a number the build doesn't have)
+ifndef BUILD_NUMBER
+BUILD_NUMBER := $(shell date +%Y%m%d%H%M)
+endif
 ARCHIVE := $(DERIVED)/Ruri.xcarchive
 
 archive:

@@ -158,24 +158,19 @@ final class ChatTests: XCTestCase {
         pause(2)
         shoot("a5 the reply")
 
-        // a tap opens it in Quick Look
+        // a tap opens it whole, over the conversation
         tap(app.descendants(matching: .any)["chat.attachment"].firstMatch)
-        XCTAssertTrue(app.otherElements["QLPreviewControllerView"].waitForExistence(timeout: 15), "quick look")
-        pause(5)
-        shoot("a6 quick look")
-        // and there is a way back: its bar comes with a tap, a swipe down closes it
+        let viewer = app.descendants(matching: .any)["picture.viewer"]
+        XCTAssertTrue(viewer.waitForExistence(timeout: 15), "the picture, opened")
+        pause(2)
+        shoot("a6 the picture, whole")
+        // and a drag down puts it away (RuriUITests/PictureTests has the rest)
         let closed = app.buttons["chat.send"]
-        app.otherElements["QLPreviewControllerView"].tap()
-        pause(2)
-        let buttons = app.otherElements["QLPreviewControllerView"].buttons.allElementsBoundByIndex.map { "\($0.identifier)|\($0.label)" }
-        let found = XCTAttachment(string: buttons.joined(separator: "\n"))
-        found.name = "a6 buttons"
-        found.lifetime = .keepAlways
-        add(found)
-        shoot("a6b its bar")
-        app.otherElements["QLPreviewControllerView"].swipeDown(velocity: .fast)
-        pause(2)
-        XCTAssertTrue(closed.waitForExistence(timeout: 5) && closed.isHittable, "back from quick look")
+        viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).press(
+            forDuration: 0.1, thenDragTo: viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)),
+            withVelocity: .slow, thenHoldForDuration: 0)
+        XCTAssertTrue(viewer.waitForNonExistence(timeout: 5), "dragged down, it closes")
+        XCTAssertTrue(closed.waitForExistence(timeout: 5) && closed.isHittable, "back in the conversation")
 
         // a file goes the same way, as a path the model opens
         app.terminate()

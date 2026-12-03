@@ -22,13 +22,13 @@ The app talks only to ruri's sharing door (Settings → Devices on the Mac; `ser
 
 ```sh
 make            # build, boot the simulator, install, launch
-make test       # the unit tests, on the simulator
+make test       # the unit tests, and the UI tests that need no Mac, on the simulator
 make build      # only the app
 ```
 
 `SIM="iPhone 17 Pro" make` picks another simulator. The simulator has no camera. To pair it, run `xcrun simctl openurl booted "<the ruri://pair link>"`.
 
-**Against a real ruri, never yours.** `bun ios/demo/scratch-server.ts` (from the repo root) starts a scratch ruri on a temp config. It sets up four temp projects with small teams, turns sharing on and prints a pairing link. Touch the `go` file it names to start real turns (haiku): one project at work, one asking a question, one waiting on a card. `make demo` does all of that and runs the UI test that tours the app (`RuriUITests/TourTests`), recording the simulator to `build/tour.mp4` (the raw take, about two minutes) and saving the tour's screenshots in `build/shots/`. The UI test skips itself without a pairing link, so `make test` stays offline.
+**Against a real ruri, never yours.** `bun ios/demo/scratch-server.ts` (from the repo root) starts a scratch ruri on a temp config. It sets up four temp projects with small teams, turns sharing on and prints a pairing link. Touch the `go` file it names to start real turns (haiku): one project at work, one asking a question, one waiting on a card. `make demo` does all of that and runs the UI test that tours the app (`RuriUITests/TourTests`), recording the simulator to `build/tour.mp4` (the raw take, about two minutes) and saving the tour's screenshots in `build/shots/`. The UI tests that need a ruri skip themselves without a pairing link, so `make test` stays offline. One needs none: `RuriUITests/PictureTests` launches the app with `RURI_TEST_SCREEN=chat-pictures`, which opens a debug build straight onto a made-up chat that shows pictures (`Ruri/Views/MadeScreens.swift`), and taps each to see it open.
 
 ## Without Xcode: on this Mac
 

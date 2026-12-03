@@ -361,9 +361,13 @@ private struct Preview: View {
     var body: some View {
         if kind == .image, let data, let image = Picture.image(data) {
             Color.clear.overlay {
+                // a UIKit view takes the touches over it and hands on none:
+                // left to, a tap on the picture never reaches what holds it
                 Picture(image: image, fill: true)
+                    .allowsHitTesting(false)
             }
             .clipped()
+            .contentShape(.rect)
             .accessibilityLabel(name)
         } else {
             VStack(spacing: 4) {

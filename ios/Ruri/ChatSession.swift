@@ -112,6 +112,11 @@ final class ChatSession {
         log.apply(frame)
         settle()
     }
+
+    /// A sample's picture, in hand: there is no Mac to fetch it from.
+    func hold(_ data: Data, for attachment: ChatAttachment) {
+        files.setObject(data as NSData, forKey: attachment.id as NSString)
+    }
     #endif
 
     // MARK: the line

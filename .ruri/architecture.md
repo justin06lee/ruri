@@ -13,40 +13,42 @@ A desktop app for macOS and Linux for managing projects — each one lead agent 
 2. **Navigation: sidebar, projects and queue** — Moving between projects (each its lead), with sidebar, home board, switcher, queue and rapid fire (`web/src/components/, web/src/lib/ · 10 files`) → `.ruri/layers/navigation-projects.md`
 3. **Management: agents, skills and tracking** — Managing agents, integrations, skills, ideas, talk and cost/tracker pages (`web/src/components/, web/src/lib/, scripts/ · 15 files`) → `.ruri/layers/management-pages.md`
 4. **Appearance: theme, art and component library** — Theming, peek band and hero art, dragon gauges and shared UI pieces (`web/src/components/, web/src/, web/src/lib/ +3 · 24 files`) → `.ruri/layers/appearance-library.md`
-5. **App shell, state and tooling** — App entry, store, prefs, global styles, clocks, fixture and art tuner tooling (`web/src/, web/, ./ +2 · 10 files`) → `.ruri/layers/app-shell.md`
-6. **Chat runs and queue** — Live prompts, queue, turns, rewind and transcript delivery over the socket. (`server/, server/handlers/, scripts/ · 26 files`) → `.ruri/layers/chat-runs-queue.md`
+5. **App shell, state and tooling** — App entry, store, prefs, global styles, clocks, fixture and art tuner tooling (`web/src/, web/, ./ +2 · 11 files`) → `.ruri/layers/app-shell.md`
+6. **Chat runs and queue** — Live prompts, queue, turns, rewind and transcript delivery over the socket. (`server/, server/handlers/, scripts/ · 35 files`) → `.ruri/layers/chat-runs-queue.md`
 7. **Projects, memory and history** — Project sessions, checkpoints, working memory, archive, tracker and briefs. (`server/, server/handlers/, scripts/ · 41 files`) → `.ruri/layers/projects-memory-history.md`
 8. **Library, skills and sweeps** — Component library, skills, repo sweeps and their screenshots. (`server/, server/handlers/, shared/ · 11 files`) → `.ruri/layers/library-skills-sweeps.md`
 9. **Terminals, agents and integrations** — Composer terminals, background scripts, crew agents, music and harness integrations. (`server/, server/handlers/, scripts/ · 22 files`) → `.ruri/layers/terminals-agents-integrations.md`
-10. **Server runtime and transport** — Node HTTP+WebSocket server, routing, auth, uploads, secrets, gauges and shared stores. (`server/, scripts/, scripts/lib/ +2 · 10 files`) → `.ruri/layers/server-runtime-transport.md`
-11. **Agent harnesses** — yagami AgentSession to installed claude/Codex/OpenCode/Gemini/ACP CLIs, models, small-model layer (`server/, scripts/ · 15 files`) → `.ruri/layers/harnesses.md`
+10. **Server runtime and transport** — Node HTTP+WebSocket server, routing, auth, uploads, secrets, gauges and shared stores. (`server/, scripts/, scripts/lib/ +2 · 11 files`) → `.ruri/layers/server-runtime-transport.md`
+11. **Agent harnesses** — yagami AgentSession to installed claude/Codex/OpenCode/Gemini/ACP CLIs, models, small-model layer (`server/, scripts/ · 17 files`) → `.ruri/layers/harnesses.md`
 12. **Bridge** — Hidden Chromium over CDP plus native apps over Accessibility, previews above composer (`server/, desktop/ · 13 files`) → `.ruri/layers/bridge.md`
+13. **iPhone companion app** — SwiftUI phone app talking to the Mac server over its socket: chat, queue, send-now, Stop; XCUITests and TestFlight build (`ios/`) → `.ruri/layers/iphone-companion-app.md`
+14. **Terminal window (ruri tui)** — The desktop window in a terminal: an Ink client of the same server with sidebar, live chat, queue, cards and pickers (`tui/`) → `.ruri/layers/terminal-window-ruri-tui.md`
 
 ## How it flows
 
 - **A prompt turn:** Composer (web/src/components/Composer.tsx) → WebSocket (shared/protocol.ts) → server/dispatch.ts + server/queue.ts → providers/harness CLI (server/providers.ts) → StreamingMarkdown/EventView (web/src/markdown.tsx)
-- **An agent messages another agent:** message_agent / ask_project (server/talk.ts, server/handlers/talk.ts) → cross-project jobs route to the target's hidden liaison delegator, same-project to its own team under talk rules → target interrupted or queued; delegated answers owed onward; carried self-compaction prompts → approval card / reply back
+- **An agent messages another agent:** message_agent / ask_project (server/talk.ts, server/handlers/talk.ts) → cross-project jobs route to target liaison; same-project jobs follow team talk rules → target interrupted or queued; delegated answers owed onward → approval card / reply back
 - **A session drives what it built:** server/bridge.ts + server/cdp.ts → hidden browser / native app (desktop/bridge.ts) → BridgeStrip preview (web/src/components/Bridge.tsx) → takeover / give back
 - **Memory and architecture fold-in:** ruri note/recall/state CLI (server/memoryCli.ts) → .ruri/catchup.md + .ruri/architecture.md + .ruri/layers/ → Architecture page (web/src/components/Architecture.tsx)
 
 ## Where things are
 
-- server/ — Node backend: sessions, chats, queue, checkpoints, memory, bridge, vault, routes
-- server/handlers/ — WebSocket/HTTP handlers per surface: projects, prompts, rewind, talk, skills
-- server/projectHooks.ts, server/projectWatch.ts — idle/blocked hooks: busy tracking, midna detection, retried delivery
-- server/handlers/hooks.ts — hooks_get, hooks_set and hooks_test socket handlers
+- server/ — Node backend: sessions, chats, queue, checkpoints, memory, bridge, vault, accounts, routes, slash commands
+- server/phoneChat.ts, server/drafts.ts — phone chat stream, prompt-box attachments synced between Mac and phone, waiting-card answers
+- server/handlers/ — WebSocket/HTTP handlers per surface
+- server/heic.ts — HEIC to JPEG conversion at upload and when serving images
+- server/projectHooks.ts, server/projectWatch.ts, server/handlers/hooks.ts — project hooks and delivery handlers
 - web/src/ — React UI: ChatPane, Composer, Queue, Sidebar, Settings, theming
-- web/src/components/ — chat, attachments, bridge, agents, architecture, ideas, tracker views
-- web/src/components/Hooks.tsx — hooks settings: global and per-project on/off, command, webhook, token, deliveries
-- web/src/components/Terminal.tsx — bottom shell pane: tabs, split, put-away button
-- web/src/lib/ — markdown, markers, models, transcript, effects, peek band helpers
-- shared/ — single wire contract: protocol.ts, client schema, question input, sidebar folder layout (sidebar.ts)
-- desktop/ — Electron shell: main, permissions, hidden bridge windows, native apps (linuxApps.ts on Linux), headless.ts frameless windows when no screen
-- scripts/ — per-capability smoke/dev scripts run via bun run *-test
-- docs/ — features, permissions, long-form capability docs
-- assets/ — ruri.svg, dragon art
-- Makefile, build/ — packaging: signed macOS build, release artifacts, icons
-- ~/.config/ruri/hooks.json — hook settings (mode 0600), kept out of synced prefs
+- web/src/components/ — chat, attachments, bridge, agents, architecture, ideas, tracker, accounts views
+- web/src/components/Hooks.tsx, Terminal.tsx — hook settings and bottom shell pane
+- web/src/lib/ — markdown, markers, models, transcript, effects, peek band helpers, accounts
+- shared/ — wire contract, client schema, question input, sidebar layout
+- desktop/ — Electron shell, permissions, hidden bridge windows, native apps
+- scripts/ — capability smoke/dev scripts and Mac notarization
+- docs/, assets/ — feature and capability docs, app art
+- tui/ — Ink terminal client of the same server
+- ios/ — SwiftUI iPhone companion app; MacClient fetches chat attachments and AttachmentViews renders previews and animations
+- ios/RuriTests/, ios/RuriUITests/ — phone unit and UI tests
 
 ## How to run it
 
@@ -58,6 +60,7 @@ A desktop app for macOS and Linux for managing projects — each one lead agent 
 - bun run desktop # unpackaged desktop app (built UI + Electron); on Ubuntu 24.04+ add -- --no-sandbox
 - bun test # unit tests
 - bun run typecheck # server + web typecheck
+- bun run tui # ruri in a terminal, onto the running ruri (--port 7777 for bun run dev); installed: ~/.config/ruri/bin/ruri tui
 
 ## Conventions
 
@@ -68,19 +71,19 @@ A desktop app for macOS and Linux for managing projects — each one lead agent 
 
 ## What it does
 
-- Project workspaces: delegating lead, liaison card, layer teammates on demand, openable teammate/liaison chats with direct talk, Stop/Refresh controls, unstaffed chips, single-open guard
-- Home workspace agent: finds projects by name in any language, opens them, hands leads a first prompt
+- Project workspaces: delegating leads, liaison cards, layer teammates, direct chats, Stop/Refresh, and single-open guard
+- Home workspace agent finds projects by name in any language, opens them, and hands leads a first prompt
 - Any harness verbatim: Claude, Codex, OpenCode, Gemini, ACP; catalog-driven default model and effort
 - Streaming markdown replies: tool chips, inline diffs, read previews, unified permission cards
 - App-side prompt queue: reorder, merge with undo, edit, interrupt, hold-click send-now, error holds
-- Attachments: images, videos, PDFs, files, region crops, viewer, sketch pad
-- Edit and rewind: per-harness checkpoints, outside chats brought in as teammates, lost-session auto fresh-start with resend, startup-failure auto-retry
-- Subagents and background scripts as live cards, agents page, brief-started agents; a running script's card shows its newest line and how long it has been quiet, and its page its output in timed stretches
-- Chats message each other: a project's chat reaches any other project's own chat on the sidebar (its liaison in Team mode), with interrupt-or-queue delivery, busy status, wait/later/none answers, ask_project by name or folder, per-project rules, approvals
-- Bridge preview and takeover for web pages via hidden CDP browser and native apps via Accessibility (macOS) or X11 + AT-SPI over D-Bus (Linux)
-- MCP servers, plugins, marketplaces for Claude Code and Codex via Settings; passwords in ruri's own file or a ghostly (Bitwarden) vault, held in memory, used as {{handles}}, never shown to a model
-- Project memory as an audited log, folded from every finished turn and checked against the code, with project-wide recall by words and meaning, git state block, layered architecture sheets with per-layer session notes and slim project-wide catchup; sessions edit a sheet only after reading it, by line number with a stale-read guard
-- A sidebar you arrange (folders that fold, drag to order, one right-click menu per project), and the shell as a split pane under the chat that closes when its last shell is quit
-- Frontend component library with freshness stamps, auto-refresh, picture capture, per-project mycelium toggle
-- Model-decided self-compaction with 500k and 800k notices, handoff note or none
-- Idle/blocked project hooks: command, webhook, or midna inbound events
+- Attachments: images incl. HEIC and GIFs, videos, PDFs, files, crops, viewer, sketch pad; shared with phone
+- Edit and rewind: per-harness checkpoints, outside chats brought in as teammates, lost-session recovery and startup retry
+- Subagents and background scripts as live cards, with agent pages, output tracking, and phone running list
+- Chats message across projects with interrupt-or-queue delivery, wait/later/none answers, rules, and approvals
+- Bridge preview and takeover for web pages and native apps
+- MCP servers, plugins, marketplaces, and secrets via Settings
+- Audited project memory, semantic recall, git state, architecture sheets, session notes, and catchup
+- Arranged sidebar and split shell pane
+- Frontend component library with freshness stamps, auto-refresh, picture capture, and per-project mycelium toggle
+- Model-decided self-compaction with context notices and handoff notes
+- /clear starts a zero-context session while folding old chat as history

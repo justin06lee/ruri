@@ -13,7 +13,7 @@ ruri tui: the desktop window drawn in a terminal, as a client of the running ser
 - **Layout, focus and every key:** tui/src/App.tsx
 - **A chat as lines: events, tool steps, patches, results:** tui/src/rows.ts, tui/src/markdown.ts
 - **Permission, question, message and naming cards:** tui/src/cards.ts
-- **Sidebar, gauges, working line, queue, pickers, menus, switcher, help:** tui/src/view.ts
+- **Sidebar with nested folders, gauges, working line, queue, pickers, menus, switcher, help:** tui/src/view.ts, tui/src/state.ts
 - **The prompt box: text, caret, wrapping:** tui/src/editor.ts
 - **Colours and spinner:** tui/src/theme.ts
 - **How ruri tui is found and bundled:** server/library.ts, scripts/build-main.ts, desktop/serverProcess.ts

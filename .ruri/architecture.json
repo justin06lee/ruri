@@ -1,22 +1,22 @@
 {
   "description": "A desktop app for macOS and Linux for managing projects — each one lead agent the user talks to, with a team of persistent agent sessions behind it — powered by installed agent CLIs.",
   "features": [
-    "Project workspaces: delegating lead, liaison card, layer teammates on demand, openable teammate/liaison chats with direct talk, Stop/Refresh controls, unstaffed chips, single-open guard",
-    "Home workspace agent: finds projects by name in any language, opens them, hands leads a first prompt",
+    "Project workspaces: delegating leads, liaison cards, layer teammates, direct chats, Stop/Refresh, and single-open guard",
+    "Home workspace agent finds projects by name in any language, opens them, and hands leads a first prompt",
     "Any harness verbatim: Claude, Codex, OpenCode, Gemini, ACP; catalog-driven default model and effort",
     "Streaming markdown replies: tool chips, inline diffs, read previews, unified permission cards",
     "App-side prompt queue: reorder, merge with undo, edit, interrupt, hold-click send-now, error holds",
-    "Attachments: images, videos, PDFs, files, region crops, viewer, sketch pad",
-    "Edit and rewind: per-harness checkpoints, outside chats brought in as teammates, lost-session auto fresh-start with resend, startup-failure auto-retry",
-    "Subagents and background scripts as live cards, agents page, brief-started agents; a running script's card shows its newest line and how long it has been quiet, and its page its output in timed stretches",
-    "Chats message each other: a project's chat reaches any other project's own chat on the sidebar (its liaison in Team mode), with interrupt-or-queue delivery, busy status, wait/later/none answers, ask_project by name or folder, per-project rules, approvals",
-    "Bridge preview and takeover for web pages via hidden CDP browser and native apps via Accessibility (macOS) or X11 + AT-SPI over D-Bus (Linux)",
-    "MCP servers, plugins, marketplaces for Claude Code and Codex via Settings; passwords in ruri's own file or a ghostly (Bitwarden) vault, held in memory, used as {{handles}}, never shown to a model",
-    "Project memory as an audited log, folded from every finished turn and checked against the code, with project-wide recall by words and meaning, git state block, layered architecture sheets with per-layer session notes and slim project-wide catchup; sessions edit a sheet only after reading it, by line number with a stale-read guard",
-    "A sidebar you arrange (folders that fold, drag to order, one right-click menu per project), and the shell as a split pane under the chat that closes when its last shell is quit",
-    "Frontend component library with freshness stamps, auto-refresh, picture capture, per-project mycelium toggle",
-    "Model-decided self-compaction with 500k and 800k notices, handoff note or none",
-    "Idle/blocked project hooks: command, webhook, or midna inbound events"
+    "Attachments: images incl. HEIC and GIFs, videos, PDFs, files, crops, viewer, sketch pad; shared with phone",
+    "Edit and rewind: per-harness checkpoints, outside chats brought in as teammates, lost-session recovery and startup retry",
+    "Subagents and background scripts as live cards, with agent pages, output tracking, and phone running list",
+    "Chats message across projects with interrupt-or-queue delivery, wait/later/none answers, rules, and approvals",
+    "Bridge preview and takeover for web pages and native apps",
+    "MCP servers, plugins, marketplaces, and secrets via Settings",
+    "Audited project memory, semantic recall, git state, architecture sheets, session notes, and catchup",
+    "Arranged sidebar and split shell pane",
+    "Frontend component library with freshness stamps, auto-refresh, picture capture, and per-project mycelium toggle",
+    "Model-decided self-compaction with context notices and handoff notes",
+    "/clear starts a zero-context session while folding old chat as history"
   ],
   "layers": [
     {
@@ -136,7 +136,8 @@
         "package.json",
         "scripts/build-main.ts",
         "scripts/make-icon.sh",
-        "build/"
+        "build/",
+        "scripts/notarize.sh"
       ]
     },
     {
@@ -169,7 +170,16 @@
         "scripts/team.ts",
         "scripts/agent-compact.ts",
         "server/projectWatch.ts",
-        "server/projectWatch.test.ts"
+        "server/projectWatch.test.ts",
+        "server/trusted.ts",
+        "server/handlers/trusted.ts",
+        "server/origin.ts",
+        "server/trusted.test.ts",
+        "scripts/trusted.ts",
+        "server/midnaPrompt.ts",
+        "server/midnaPrompt.test.ts",
+        "server/folderAgents.ts",
+        "server/folderAgents.test.ts"
       ]
     },
     {
@@ -282,7 +292,8 @@
         "bunfig.toml",
         "scripts/test-config.ts",
         "shared/modelLine.ts",
-        "shared/sidebar.ts"
+        "shared/sidebar.ts",
+        "shared/markerText.ts"
       ]
     },
     {
@@ -304,7 +315,9 @@
         "scripts/provider-session.ts",
         "scripts/subagents-live.ts",
         "scripts/subagents.ts",
-        "server/modelCatalog.ts"
+        "server/modelCatalog.ts",
+        "server/ollama.ts",
+        "scripts/local-models.ts"
       ]
     },
     {
@@ -326,6 +339,22 @@
         "desktop/sshSetup.ts",
         "desktop/headless.ts"
       ]
+    },
+    {
+      "name": "iPhone companion app",
+      "what": "SwiftUI phone app talking to the Mac server over its socket: chat, queue, send-now, Stop; XCUITests and TestFlight build",
+      "slug": "iphone-companion-app",
+      "paths": [
+        "ios/"
+      ]
+    },
+    {
+      "name": "Terminal window (ruri tui)",
+      "what": "The desktop window in a terminal: an Ink client of the same server with sidebar, live chat, queue, cards and pickers",
+      "slug": "terminal-window-ruri-tui",
+      "paths": [
+        "tui/"
+      ]
     }
   ],
   "flows": [
@@ -343,8 +372,8 @@
       "name": "An agent messages another agent",
       "steps": [
         "message_agent / ask_project (server/talk.ts, server/handlers/talk.ts)",
-        "cross-project jobs route to the target's hidden liaison delegator, same-project to its own team under talk rules",
-        "target interrupted or queued; delegated answers owed onward; carried self-compaction prompts",
+        "cross-project jobs route to target liaison; same-project jobs follow team talk rules",
+        "target interrupted or queued; delegated answers owed onward",
         "approval card / reply back"
       ]
     },
@@ -367,22 +396,22 @@
     }
   ],
   "layout": [
-    "server/ — Node backend: sessions, chats, queue, checkpoints, memory, bridge, vault, routes",
-    "server/handlers/ — WebSocket/HTTP handlers per surface: projects, prompts, rewind, talk, skills",
-    "server/projectHooks.ts, server/projectWatch.ts — idle/blocked hooks: busy tracking, midna detection, retried delivery",
-    "server/handlers/hooks.ts — hooks_get, hooks_set and hooks_test socket handlers",
+    "server/ — Node backend: sessions, chats, queue, checkpoints, memory, bridge, vault, accounts, routes, slash commands",
+    "server/phoneChat.ts, server/drafts.ts — phone chat stream, prompt-box attachments synced between Mac and phone, waiting-card answers",
+    "server/handlers/ — WebSocket/HTTP handlers per surface",
+    "server/heic.ts — HEIC to JPEG conversion at upload and when serving images",
+    "server/projectHooks.ts, server/projectWatch.ts, server/handlers/hooks.ts — project hooks and delivery handlers",
     "web/src/ — React UI: ChatPane, Composer, Queue, Sidebar, Settings, theming",
-    "web/src/components/ — chat, attachments, bridge, agents, architecture, ideas, tracker views",
-    "web/src/components/Hooks.tsx — hooks settings: global and per-project on/off, command, webhook, token, deliveries",
-    "web/src/components/Terminal.tsx — bottom shell pane: tabs, split, put-away button",
-    "web/src/lib/ — markdown, markers, models, transcript, effects, peek band helpers",
-    "shared/ — single wire contract: protocol.ts, client schema, question input, sidebar folder layout (sidebar.ts)",
-    "desktop/ — Electron shell: main, permissions, hidden bridge windows, native apps (linuxApps.ts on Linux), headless.ts frameless windows when no screen",
-    "scripts/ — per-capability smoke/dev scripts run via bun run *-test",
-    "docs/ — features, permissions, long-form capability docs",
-    "assets/ — ruri.svg, dragon art",
-    "Makefile, build/ — packaging: signed macOS build, release artifacts, icons",
-    "~/.config/ruri/hooks.json — hook settings (mode 0600), kept out of synced prefs"
+    "web/src/components/ — chat, attachments, bridge, agents, architecture, ideas, tracker, accounts views",
+    "web/src/components/Hooks.tsx, Terminal.tsx — hook settings and bottom shell pane",
+    "web/src/lib/ — markdown, markers, models, transcript, effects, peek band helpers, accounts",
+    "shared/ — wire contract, client schema, question input, sidebar layout",
+    "desktop/ — Electron shell, permissions, hidden bridge windows, native apps",
+    "scripts/ — capability smoke/dev scripts and Mac notarization",
+    "docs/, assets/ — feature and capability docs, app art",
+    "tui/ — Ink terminal client of the same server",
+    "ios/ — SwiftUI iPhone companion app; MacClient fetches chat attachments and AttachmentViews renders previews and animations",
+    "ios/RuriTests/, ios/RuriUITests/ — phone unit and UI tests"
   ],
   "run": [
     "make # macOS: build, sign, install ruri.app to /Applications, tidy, launch · Linux: build, install to ~/.local/opt/ruri + .desktop + icon, AppArmor profile and apt deps once (sudo), launch",
@@ -392,7 +421,8 @@
     "bun run dev # browser mode: server :7777 + UI :5173",
     "bun run desktop # unpackaged desktop app (built UI + Electron); on Ubuntu 24.04+ add -- --no-sandbox",
     "bun test # unit tests",
-    "bun run typecheck # server + web typecheck"
+    "bun run typecheck # server + web typecheck",
+    "bun run tui # ruri in a terminal, onto the running ruri (--port 7777 for bun run dev); installed: ~/.config/ruri/bin/ruri tui"
   ],
   "conventions": [
     "Package manager is bun (bun install, bun run, bun test)",
@@ -402,7 +432,7 @@
   ],
   "layerSheets": {
     "conversation": {
-      "summary": "This layer is the conversation surface: composing prompts in Composer.tsx and reading replies in ChatPane.tsx as grouped transcript turns. Rendering is componentized per event kind (EventView, Exchange, Diff, Thinking, Questions) with markdown sanitized to HTML and code highlighting cached plus offloaded to a worker. A newcomer must grasp that the prompt is plain text with markers ([image #n], /commands) mirrored as chips, and the transcript is a flat event stream grouped into turns at render time.",
+      "summary": "This layer is the conversation surface: composing prompts in Composer.tsx and reading replies in ChatPane.tsx as grouped transcript turns. Rendering is componentized per event kind (EventView, Exchange, Diff, Thinking, Questions), with markdown sanitized to HTML and code highlighting cached and offloaded to a worker. A newcomer must grasp that the prompt is plain text with markers ([image #n], /commands) mirrored as chips, and that the transcript is a flat event stream grouped into turns at render time.",
       "map": [
         {
           "name": "Prompt composing and sending",
@@ -417,8 +447,15 @@
           "name": "Attachment chips, viewer and region crops",
           "files": [
             "web/src/components/Attachments.tsx",
-            "web/src/lib/files.ts",
-            "web/src/components/Composer.tsx"
+            "web/src/components/Composer.tsx",
+            "web/src/lib/files.ts"
+          ]
+        },
+        {
+          "name": "HEIC photos in the composer",
+          "files": [
+            "web/src/components/Composer.tsx",
+            "web/src/components/Attachments.tsx"
           ]
         },
         {
@@ -439,8 +476,8 @@
           "name": "Transcript pane, turns and autoscroll",
           "files": [
             "web/src/components/ChatPane.tsx",
-            "web/src/components/Exchange.tsx",
             "web/src/lib/scrollGate.ts",
+            "web/src/components/Exchange.tsx",
             "web/src/lib/transcript.ts"
           ]
         },
@@ -470,8 +507,8 @@
         {
           "name": "Question / permission cards",
           "files": [
-            "web/src/components/Questions.tsx",
-            "web/src/components/PermissionBanner.tsx"
+            "web/src/components/PermissionBanner.tsx",
+            "web/src/components/Questions.tsx"
           ]
         },
         {
@@ -511,7 +548,7 @@
           "steps": [
             "Type plain text with markers in Composer.tsx textarea",
             "Markers parsed and mirrored as chips via lib/markers.ts and Markers.tsx",
-            "Attachments and sketch images appended with region crops from Attachments.tsx",
+            "Attachments and sketch images appended with region crops from Attachments.tsx; HEIC files become JPEG on add",
             "Slash command resolved via CommandMenu.tsx and scripts/commands.ts",
             "Sent through store send; ChatPane.tsx groups reply events into turns via Exchange.tsx groupTurns"
           ]
@@ -543,7 +580,14 @@
           ]
         }
       ],
-      "files": [],
+      "files": [
+        "web/src/components/Composer.tsx — prompt box, attachment intake and sending",
+        "web/src/components/Attachments.tsx — attachment chips, file kinds and region crops",
+        "web/src/components/Sketch.tsx — sketch pad that exports a drawing as an image",
+        "web/src/lib/markers.ts — marker parsing and text offsets shared with the textarea mirror",
+        "web/src/components/ChatPane.tsx — transcript pane, shell pane host and autoscroll",
+        "web/src/lib/transcript.ts — flat event stream helpers that feed turn grouping"
+      ],
       "rules": [
         "Never put highlighting or sanitizing inline in components: markdown goes via lib/markdownHtml.ts with DOMPurify since model output is untrusted innerHTML.",
         "Do not re-highlight from scratch: highlighter.ts caches by language plus text and only long blocks go to highlight.worker.ts; short blocks stay inline.",
@@ -551,17 +595,21 @@
         "Compaction events are solo turns in groupTurns and never fold or host other events.",
         "Sketch keeps shapes and redraws at export size with per-channel autosave; it closes only on its own close button, never on Escape.",
         "A user event whose text opens with CARRY_ON (shared handoffNote) is ruri's carry-on after a self-compaction: render it as CarryOn, never as the user's bubble or as a letter from its `from` (with `carried` that only says whose job it still is); server continuePrompt must keep opening with CARRY_ON.",
-        "The shell is a pane of the chat, never a mode of the composer: Composer.tsx only asks for it to open. A channel's tab list can be empty — an empty list means no pane, not a pane to fill."
+        "The shell is a pane of the chat, never a mode of the composer: Composer.tsx only asks for it to open. A channel's tab list can be empty — an empty list means no pane, not a pane to fill.",
+        "A card handed to a trusted agent still shows in PermissionBanner with its 'asked of' line, and stays answerable by the user until the handoff turns over to them.",
+        "Chromium cannot decode HEIC/HEIF: never render a raw HEIC file in an <img>; convert it to JPEG at intake in Composer.tsx so the thumbnail, region crops and the model's picture all work.",
+        "Closing a script or agent page must leave the chat at the bottom unless the user had scrolled up on purpose; ChatPane.tsx restores the scrolled-up position in that case, so do not force scroll on close."
       ],
       "edges": [
-        "Terminals, agents and integrations — the shell pane's tabs and output (server/terminal.ts); a running script's card line and its timed page come from server/scriptWatch.ts and server/scripts.ts, drawn in web/src/components/chat/AgentCard.tsx and AgentsPage.tsx with web/src/lib/quiet.ts"
+        "Terminals, agents and integrations — the shell pane's tabs and output (server/terminal.ts); a running script's card line and its timed page come from server/scriptWatch.ts and server/scripts.ts, drawn in web/src/components/chat/AgentCard.tsx and AgentsPage.tsx with web/src/lib/quiet.ts",
+        "Uploads and served files — attachments are stored and served by server/uploads.ts and server/readable.ts; a HEIC there is converted to JPEG by server/heic.ts, so the window receives a picture it can show"
       ]
     },
     "navigation-projects": {
       "summary": "This layer moves the user between projects: a sidebar row per project (its lead behind it, the count of teammates at work beside it), HomeBoard projects overview, ⌘K/right-Option Switcher, per-chat Queue list, Rapid Fire line, SessionControls pickers, and Player music bar. It is built as presentational React components over the app store (useRuri/send) plus three small libs (fuzzy scoring, run-note staleness, Web Audio engine). Newcomers must grasp that a project is one chat for the user, its lead; its team's members never show here as their own rows, and these components navigate and display state but never own turn execution.",
       "map": [
         {
-          "name": "Sidebar project rows (one a project, its lead), folders, and the order you drag them into",
+          "name": "Sidebar project rows (one a project, its lead), folders nested to any depth, the order you drag them into, and a folder's agent button",
           "files": [
             "web/src/components/Sidebar.tsx",
             "shared/sidebar.ts"
@@ -587,9 +635,10 @@
           ]
         },
         {
-          "name": "Queued prompts list, and holding one to send it now",
+          "name": "Queued prompts list, and holding one to send it now (hold fill animation)",
           "files": [
-            "web/src/components/Queue.tsx"
+            "web/src/components/Queue.tsx",
+            "web/src/styles.css"
           ]
         },
         {
@@ -602,13 +651,6 @@
           "name": "Per-chat session controls (model/effort/permission)",
           "files": [
             "web/src/components/SessionControls.tsx"
-          ]
-        },
-        {
-          "name": "Music player bar",
-          "files": [
-            "web/src/components/Player.tsx",
-            "web/src/lib/audio.ts"
           ]
         },
         {
@@ -672,7 +714,7 @@
         {
           "name": "Send a queued prompt now",
           "steps": [
-            "press and hold its card for CUT_IN_HOLD_MS (the composer's cut-in hold), a line filling",
+            "press and hold its card for CUT_IN_HOLD_MS (the composer's cut-in hold), the card filling from its left edge with its words dimmed; letting go early runs the fill back out",
             "queue_now {projectId, itemId}",
             "the server sends it in place of the running turn, the rest keeping their order"
           ]
@@ -682,7 +724,7 @@
         "web/src/components/Sidebar.tsx — project rows and FolderRow (fold, rename, remove), dragging to arrange, RowMenu (the right-click menu), team-at-work dragons and counts (teamAtWork), star/hide/remove, Home and Projects rows, account bar",
         "web/src/components/HomeBoard.tsx — HomeTab/HomeDeck/ProjectsPage grid of per-project cards: the lead's last lines (LeadLines), the whole team's status",
         "web/src/components/Switcher.tsx — ⌘K/right-Option fuzzy search over places and projects, each opening its lead",
-        "web/src/components/Queue.tsx — QueuedList/QueueStandby editable held-prompt cards with drag reorder/merge",
+        "web/src/components/Queue.tsx — QueuedList/QueueStandby editable held-prompt cards with drag reorder/merge and the hold-to-send fill",
         "web/src/components/RapidFire.tsx — RapidFire/useRapidFire/RapidBar: one project at a time, each its lead",
         "web/src/components/SessionControls.tsx — composer's per-chat model/effort/permission pickers",
         "web/src/components/Player.tsx — music bar, waveform, seek/volume over AudioEngine",
@@ -858,7 +900,7 @@
       ]
     },
     "appearance-library": {
-      "summary": "Appearance owns ruri's look: light/dark/ember theming, the sidebar peek band, the empty-chat hero face, the dragon usage gauges, and the shared UI pieces (dropdown, confirm, settings rows). It is built as pure presentational state plus editors — shape/parse helpers in lib, live window copies in band.ts/hero.ts/pictures.ts, and manga-styled components. A newcomer must grasp that band/hero are stored shapes read back checked from disk, with live bytes and animation state kept separately, and that a visible window keeps animating whether or not it has focus.",
+      "summary": "Appearance owns ruri's look: light/dark/ember theming, the sidebar peek band, the empty-chat hero face, the dragon usage gauges, and the shared UI pieces (dropdown, confirm, settings rows). It is built as pure presentational state plus editors: shape/parse helpers in lib, live window copies in band.ts/hero.ts/pictures.ts, and manga-styled components. A newcomer must grasp that band/hero are stored shapes read back checked from disk, with live bytes and animation state kept separately, and that a visible window keeps animating whether or not it has focus.",
       "map": [
         {
           "name": "Theme and schedule",
@@ -905,12 +947,6 @@
           ]
         },
         {
-          "name": "Architecture page",
-          "files": [
-            "web/src/components/Architecture.tsx"
-          ]
-        },
-        {
           "name": "Shared primitives",
           "files": [
             "web/src/components/Dropdown.tsx",
@@ -929,9 +965,7 @@
           "name": "Icons, press art, tracing and the feature doodles (kept, not used yet)",
           "files": [
             "web/src/icons.ts",
-            "web/src/press.ts",
-            "scripts/trace-dragon.py",
-            "web/src/lib/featureDoodles.ts"
+            "web/src/press.ts"
           ]
         }
       ],
@@ -976,7 +1010,8 @@
         "Dragon art is committed traced paths; only regenerate via scripts/trace-dragon.py and scripts/png-slim.ts if drawings change.",
         "Gauges belong to the channel model's harness, never default to Claude's numbers; missing limits show empty dragons.",
         "A visible window keeps streaming, clocks and animated pictures live even without focus; only hidden/minimized/covered goes quiet, so visible-but-unfocused ruri still uses CPU.",
-        "The Components page never shows a stored screenshot at full size in a card or thumbnail — lib/thumbs.ts makes small copies; a shot whose file is gone counts as needing a picture, not as one"
+        "The Components page never shows a stored screenshot at full size in a card or thumbnail — lib/thumbs.ts makes small copies; a shot whose file is gone counts as needing a picture, not as one.",
+        "The window cannot decode HEIC/HEIF, so a picture reaching this layer must be the JPEG the server makes (server/heic.ts); never point an img at a raw HEIC."
       ],
       "edges": [
         "App shell, state and tooling — store, prefs, beat clock, styles and tuner drive all live copies",
@@ -984,11 +1019,13 @@
         "Desktop shell — windowDrag carries band presses; theme/prefs persist via server copy",
         "Chat runs and queue — composer flanks read harness usage for dragon fills",
         "Management — Integrations and model catalog surface inside Settings",
-        "Library, skills and sweeps — the page reads NamedComponent (confirmed, missing, componentStale) and searches with shared/librarySearch.ts, the same search as ruri search; it sends component_update (a name confirms it) and component_current"
+        "Accounts — Settings has an Accounts section (Accounts.tsx, owned by another layer) to add, sign in to, and remove accounts",
+        "Library, skills and sweeps — the page reads NamedComponent (confirmed, missing, componentStale) and searches with shared/librarySearch.ts, the same search as ruri search; it sends component_update (a name confirms it) and component_current",
+        "Server uploads and serving — HEIC files come back as JPEG copies made by server/heic.ts, so this layer only draws JPEG/PNG pictures"
       ]
     },
     "app-shell": {
-      "summary": "This layer is the web app shell: entry HTML, React root, global zustand store with socket wiring, local-first prefs, and global manga-theme styles. It freezes a window nobody can see (minimised, hidden, another Space, or fully covered, not merely unfocused): inbound updates are held with only the latest kept and applied in one redraw on wake, while agents and terminals keep running. It also carries the Linux shell adaptations: Permissions settings renders a no-grants message instead of macOS calls and shortcuts use Ctrl on Linux. Newcomers must grasp that store.ts is the single state/socket hub all feature layers read, that held.ts owns the asleep hold-and-catch-up, and that styles.css plus the beat/awake/spin clocks define how anything may look or move.",
+      "summary": "This layer is the web app shell: entry HTML, React root, global zustand store with socket wiring, local-first prefs, and global theme styles. It freezes a window nobody can see (minimised, hidden, another Space, or fully covered, not merely unfocused): inbound updates are held with only the latest kept and applied in one redraw on wake, while agents and terminals keep running. styles.css carries the manga theme tokens and the glass shapes (capsule buttons, rounder corners, a floating sidebar panel), and the beat/awake/spin clocks define how anything may move.",
       "map": [
         {
           "name": "App root and page routing",
@@ -1013,7 +1050,19 @@
           ]
         },
         {
-          "name": "Global manga theme styles",
+          "name": "Global manga theme and glass styles",
+          "files": [
+            "web/src/styles.css"
+          ]
+        },
+        {
+          "name": "Glass sidebar, top bar and prompt box shapes",
+          "files": [
+            "web/src/styles.css"
+          ]
+        },
+        {
+          "name": "Empty-chat prompt box width",
           "files": [
             "web/src/styles.css"
           ]
@@ -1024,6 +1073,13 @@
             "web/src/lib/beat.ts",
             "web/src/lib/spin.ts",
             "web/src/lib/awake.ts"
+          ]
+        },
+        {
+          "name": "Queued message hold-to-send and glass queue cards",
+          "files": [
+            "web/src/components/Queue.tsx",
+            "web/src/styles.css"
           ]
         },
         {
@@ -1059,50 +1115,10 @@
         {
           "name": "Build, lint and script tests",
           "files": [
+            "package.json",
             "vite.config.ts",
             "eslint.config.js",
             "scripts/run-tests.ts"
-          ]
-        },
-        {
-          "name": "Settings permissions Linux copy",
-          "files": [
-            "web/src/components/Settings.tsx"
-          ]
-        },
-        {
-          "name": "Passwords page and vault view",
-          "files": [
-            "web/src/components/Settings.tsx",
-            "web/src/store.ts",
-            "web/src/styles.css"
-          ]
-        },
-        {
-          "name": "Terminal and composer Linux keys",
-          "files": [
-            "web/src/components/Terminal.tsx",
-            "web/src/components/Composer.tsx",
-            "web/src/components/Switcher.tsx",
-            "web/src/components/Sketch.tsx"
-          ]
-        },
-        {
-          "name": "Team page roster",
-          "files": [
-            "web/src/components/TeamPage.tsx",
-            "web/src/components/ChatPane.tsx",
-            "web/src/store.ts",
-            "web/src/styles.css"
-          ]
-        },
-        {
-          "name": "Chat pane and continuation display",
-          "files": [
-            "web/src/components/ChatPane.tsx",
-            "web/src/components/PermissionBanner.tsx",
-            "web/src/components/Exchange.tsx",
-            "web/src/store.ts"
           ]
         }
       ],
@@ -1151,23 +1167,22 @@
         "web/src/lib/held.ts — asleep hold queue keeping latest per kind with single-redraw catch-up",
         "web/src/App.tsx — root component, page switch, connect-once and transcript prewarm",
         "web/src/main.tsx — boot entry, pref-first paint, copy installer, fixture switch",
-        "web/src/styles.css — whole manga theme tokens, surfaces, motion-layer rules",
+        "web/src/styles.css — manga theme tokens, glass capsules and rounded surfaces, motion-layer rules",
         "web/src/prefs.ts — localStorage-first pref cache in front of server prefs",
+        "web/src/components/Queue.tsx — queued prompt card with the hold-to-send fill",
         "web/src/fixture.ts — canned ?fixture state for UI eyeballing without server",
         "web/src/tuner.tsx — dev-only peek-band and hero-frame art placer",
         "web/src/lib/beat.ts — slow shared tick clock for self-moving elements",
         "web/src/lib/quiet.ts — newest script line and quiet-time readout for running scripts",
         "vite.config.ts — dev server plus tuner-save endpoint with dev-origin check",
-        "web/src/components/TeamPage.tsx — team roster, Stop/Refresh controls, liaison card and unstaffed chips",
-        "web/src/components/Exchange.tsx — chat exchange rendering with continuation and handoff note",
-        "web/src/components/ChatPane.tsx — chat pane driving store team actions",
-        "web/src/components/Sidebar.tsx — project rows, folders, drag and row menu, staying lit while any of its chats is open"
+        "web/src/components/TeamPage.tsx — team roster, Stop/Refresh controls, liaison card and unstaffed chips"
       ],
       "rules": [
         "No CSS animations for ambient motion — drive steps from lib/beat.ts or lib/spin.ts so Chromium composites one layer instead of repainting at display rate.",
         "Never touch the DOM when a tick changes nothing, and never move anything while asleep, out of view, or under prefers-reduced-motion. Asleep means unseen (document.hidden), never merely unfocused — a visible window that slept on blur froze chats mid-reply; focus only sets the peek band's drag region (data-unfocused).",
         "A pref set this session wins over an arriving server snapshot — do not let hydrate overwrite touched keys.",
         "Surfaces differ by shade, never by line or shadow: keep --edge invisible and use --rim for genuine frames.",
+        "Menus opened from the prompt box must stay nearly solid — a see-through menu let the conversation show sharp under every row.",
         "Tuner page and tuner-save endpoint are dev-only and must never enter the app bundle or production build.",
         "Fixture mode is screenshots and timing only — it never talks to a server or spends tokens.",
         "Zip a .app with ditto -c -k --norsrc --noextattr --noacl --keepParent: plain ditto -c -k stores com.apple.provenance as ._ entries, and Finder's Archive Utility unpacks those as real ._ files inside Electron Framework.framework, breaking the signature (unsealed contents in an embedded framework).",
@@ -1184,11 +1199,12 @@
         "Terminals, agents and integrations — prefs.ts cache fronts server/prefs.ts over the socket",
         "Project hooks — store.ts and styles.css carry the hooks UI state and styling; the hook logic itself lives in the integrations layer",
         "Passwords vault — store.ts carries vault state the server sends over the socket for the Passwords page in Settings",
-        "Test scripts: composer, windows and previews — ?fixture and ?awake flags exist to be driven by shot/chips scripts"
+        "Accounts — store.ts sends a chat's own and a project's account picks over the protocol typed in shared/protocol.ts, and server/accounts.ts resolves which account a chat runs on",
+        "Trusted agents — store.ts and PermissionBanner.tsx show handed cards with their 'asked of' line and deadline, and TrustedAgents.tsx sends the trust choice over the protocol typed in shared/protocol.ts; the handoff decision itself lives on the server in server/trusted.ts"
       ]
     },
     "chat-runs-queue": {
-      "summary": "This layer runs live chat turns: prompt dispatch, the app-side queue, turn progress and transcript delivery over the socket, and the team and talk built on them. A prompt is written, checkpointed, titled, and queued or run; every agent sees its context use and may compact itself through a handoff-note continuation queued at the head; a finished turn drains the queue or retries.",
+      "summary": "This layer runs live chat turns: prompt dispatch, the app-side queue, turn progress and transcript delivery over the socket, and the team and talk built on them. A prompt is written, checkpointed, titled, and queued or run; every agent sees its context use and may compact itself through a handoff-note continuation queued at the head; a finished turn drains the queue or retries. A `/clear` at the start of a line starts the next prompt in a fresh session with no carried context, while the old conversation stays in the transcript as history. Unsent composer text and its attachments are synced across a chat's devices as a draft, with the Mac holding the attachment files.",
       "map": [
         {
           "name": "sending a prompt (send-now waits behind another agent's job)",
@@ -1207,11 +1223,18 @@
           ]
         },
         {
-          "name": "default model and reasoning level for each chat",
+          "name": "unsent prompt box synced across devices (text and attachments; drafts show on the other devices; sending clears them everywhere)",
+          "files": [
+            "server/drafts.ts",
+            "server/handlers/prompts.ts"
+          ]
+        },
+        {
+          "name": "default model, reasoning level and account for each chat (a chat's own account wins over its project's)",
           "files": [
             "server/chats.ts",
-            "server/dispatch.ts",
-            "server/channel.ts"
+            "server/channel.ts",
+            "server/dispatch.ts"
           ]
         },
         {
@@ -1238,35 +1261,19 @@
           ]
         },
         {
-          "name": "rewind",
-          "files": [
-            "server/handlers/rewind.ts",
-            "server/turns.ts",
-            "scripts/rewind.ts",
-            "scripts/rewind-git.ts"
-          ]
-        },
-        {
-          "name": "agent-to-agent talk and project teams (lead, liaison, members, the leads' team tools and what a lead is refused, team message liaison and freeLayers)",
-          "files": [
-            "server/talk.ts",
-            "server/handlers/talk.ts",
-            "server/team.ts",
-            "server/handlers/team.ts"
-          ]
-        },
-        {
-          "name": "slash commands in prompts",
+          "name": "/clear (fresh session with zero context, old conversation kept as history)",
           "files": [
             "server/commands.ts",
             "server/dispatch.ts"
           ]
         },
         {
-          "name": "retry and dropped turns",
+          "name": "rewind",
           "files": [
-            "server/retry.ts",
-            "server/dispatch.ts"
+            "server/handlers/rewind.ts",
+            "server/turns.ts",
+            "scripts/rewind.ts",
+            "scripts/rewind-git.ts"
           ]
         }
       ],
@@ -1277,10 +1284,20 @@
             "handlers/prompts.ts accepts send, split, stop, or queue rearrange",
             "dispatch.ts writes prompt to transcript, checkpoints, titles, splits slash commands",
             "queue.ts holds it if channel busy, visible or silent entry",
-            "chats.ts hands it to the chat session with briefing, tools, and the default model and reasoning level",
+            "chats.ts hands it to the chat session with briefing, tools, and the chat's model, reasoning level and account",
             "turns.ts tracks progress and context during the run",
             "events.ts records, redacts, archives, and pushes each event",
             "finished turn triggers drainQueue and maybeRetry in dispatch.ts"
+          ]
+        },
+        {
+          "name": "unsent prompt sync",
+          "steps": [
+            "handlers/prompts.ts receives the draft text and attachment changes typed or added on one device for a chat",
+            "drafts.ts keeps them as that chat's draft, with the Mac holding the attachment files",
+            "the server pushes the draft to the chat's other devices, which add and remove attachments against it",
+            "a device with a box typed in within the last two seconds keeps its own text",
+            "a send from any device clears the draft and its attachments on all of them"
           ]
         },
         {
@@ -1293,6 +1310,15 @@
           ]
         },
         {
+          "name": "/clear to fresh session",
+          "steps": [
+            "commands.ts recognises /clear only at the start of a line",
+            "dispatch.ts starts the next prompt in a new session with no resume and no carried summary",
+            "the old conversation stays in the transcript, folded above a cleared mark",
+            "context gauge goes back to zero; a prompt after /clear in the same message runs in the fresh session"
+          ]
+        },
+        {
           "name": "rewind",
           "steps": [
             "handlers/rewind.ts receives rewind to just before a prompt ran",
@@ -1300,52 +1326,39 @@
             "files and repo restored via native fork or checkpoint plus brief",
             "transcript truncated and prompt returned to composer"
           ]
-        },
-        {
-          "name": "talk message",
-          "steps": [
-            "handlers/talk.ts finds the seat — the sender's own team, or another project's door: its liaison, made on first outside contact; in Sessions mode, where a project is one chat, another project's own chat (leadOf) and no one else — and checks TalkPolicy (mayMessage)",
-            "delivered as a prompt marked whose (only RURI_TEAM_MAX makes a sleeping member waitForSlot)",
-            "queues behind that chat's work, or cuts in",
-            "at turn end its last word goes back to the sender, unless the turn handed the job on (Pending.for): then the turn the last answer starts (LetterFrom.owes) answers",
-            "sending a letter refreshes an open team page for both ends"
-          ]
         }
       ],
       "files": [
-        "server/dispatch.ts — prompt way out, queue drain, retry, stop, cut-in, /compact",
+        "server/dispatch.ts — prompt way out, queue drain, retry, stop, cut-in, /compact, /clear fresh session",
         "server/queue.ts — app-side waiting prompts, visible and silent entries, reslot and combine",
+        "server/drafts.ts — each chat's unsent text and attachments, held on the Mac and synced to its devices",
+        "server/commands.ts — slash commands the composer recognises, /clear among them",
         "server/turns.ts — turn in flight per channel, progress clock, context window",
         "server/events.ts — transcript event intake, redact, archive, push, small-model follow-ups",
-        "server/chats.ts — chat session manager wiring sessions to server, default model and effort",
-        "server/channel.ts — per-channel turn state and context gauge wiring",
-        "server/team.ts — the team: the optional RURI_TEAM_MAX cap, the lead's, liaison's and members' words, what a lead is refused (HEAD_REFUSED, refusal) and told mid-turn (headWatch), the leads' tools",
-        "server/handlers/team.ts — team message with roster, liaison and freeLayers, headOf, team page actOn (stop, compact, refresh, restart, retire)",
-        "server/handlers/prompts.ts — composer messages: send, split, queue, stop, hold-to-send, drafts, cards",
-        "server/talk.ts — agent-to-agent rules, handles, wording, in-flight book, tools"
+        "server/chats.ts — chat session manager wiring sessions to server, default model, effort and account",
+        "server/channel.ts — per-channel turn state, context gauge, and resolution of a chat's account over its project's",
+        "server/folderAgents.ts — a folder's meta agent and whether it hears its projects' finishes and stalls"
       ],
       "rules": [
         "Split sub-prompts ride silent under the original prompt; split only when reaching the front so earlier commands run first.",
         "An entry being rewritten keeps queue place but nothing sends it until the rewrite returns.",
         "Only existing commands count — ruri's own, harness prompt commands, installed skills; quoted ones ('/compact', \"/compact\", `/compact`) and /tmp alone on a line stay plain text to the model.",
+        "/clear fires only at the start of a line; a /clear mid-sentence is plain text.",
+        "/clear must never be passed to the CLI: the CLI empties its own session, but ruri then hands the whole old conversation back as a summary on the next prompt.",
         "RURI_TEAM_MAX, when set, caps members at work; one holding on an answer (talk.awaiting) doesn't count, or mutual waits hold every slot for good. Only waking a sleeping member is gated.",
-        "Turn progress lives in turns.ts not the window so the clock survives reload; broadcast deltas throttled to one message a second.",
-        "Rewind restores files, branch, transcript, composer prompt and context gauge to the kept exchange, not the tip.",
-        "A letter is answered by the last words of the turn that finishes the job: owedLetter() is what a turn owes (its own letter, a carried one, or via an answer's owes); talkTurnEnded settles it only when nothing sent for it is out (TalkBook.outstanding). An answer that leaves the book any other way — a wait in another job, taken out of the queue — goes through answerOnward. Self-compaction marks the carry (carryLetter) at the turn's result, before talkTurnEnded.",
-        "The liaison (session.liaison) is never lead (leadOf skips it) nor a member: code taking 'every non-lead session' as the team must skip it (membersOf, isMember). unattended() covers members and the liaison: held lines let go for letters; the user's 'send now' waits behind a turn on another agent's job (onAJob).",
-        "Sessions mode: ask handsOn(ctx, chat), never headOf, where delegating is meant; a project's one chat goes by its project alone (titleOf)."
+        "Turn progress lives in turns.ts not the window so the clock survives reload; broadcast deltas throttled to one message a second."
       ],
       "edges": [
-        "Protocol — every socket message and transcript event is typed in shared/protocol.ts",
+        "Protocol — every socket message and transcript event is typed in shared/protocol.ts, including the draft sync messages (attachments included) and the chat account",
         "Agent harnesses — dispatch and chats hand prompts to sessions and get turns, checkpoints, and forks back",
         "Model catalog — chats and dispatch take the default model and reasoning level from the catalog rather than fixed values",
+        "Accounts — channel.ts resolves each chat's account (its own pick, else the project's) and chats.ts starts the session on it",
         "Projects, memory and history — checkpoints, compaction, handoff briefs, notes, and archive feed prompts, rewind, and events",
-        "Server runtime and transport — socket routing, clients push, uploads, and stores carry transcript and queue messages",
-        "Conversation — composer sends and queue/transcript handlers drive what the chat pane shows"
+        "Server runtime and transport — socket routing, clients push, uploads, and stores carry transcript, queue, and draft messages"
       ]
     },
     "projects-memory-history": {
-      "summary": "This layer owns project sessions and everything remembered about them: sessions/chats in projects.json (with the sidebar's order and folders), live transcripts plus history with stable exchange numbers, per-prompt file checkpoints, the project memory, project-wide recall, and the .ruri briefs and sheets. The memory is an append-only event log per project (memory/<id>.jsonl) whose current lines are written to briefs.json; every finished turn is folded in by the memory model as ops, and each line is checked against the code it names. A newcomer must grasp the split: the live session file is rewritten per event, history JSONL is append-only by compaction, the memory changes only through its log, briefs are assembled at send time without calling a model, leads are pure delegators with a hidden liaison for cross-project work, and compaction is the agent's own call — it gets a notice at its point (500k for a project's own chat) and at four fifths of its window, and ruri compacts by itself only at the top of the window.",
+      "summary": "This layer owns project sessions and everything remembered about them: sessions/chats in projects.json (with the sidebar's order and folders), live transcripts plus history with stable exchange numbers, per-prompt file checkpoints, the project memory, project-wide recall, and the .ruri briefs and sheets. The memory is an append-only event log per project (memory/<id>.jsonl) whose current lines are written to briefs.json; every finished turn is folded in by the memory model as ops, and each line is checked against the code it names. A newcomer must grasp the split: the live session file is rewritten per event, history JSONL is append-only by compaction, the memory changes only through its log, briefs are assembled at send time without calling a model, leads are pure delegators with a hidden liaison for cross-project work, and compaction is the agent's own call, with a notice at its point (500k for a project's own chat) and at four fifths of its window; ruri compacts by itself only at the top of the window. `/clear` starts a fresh session with nothing carried over, and the old conversation folds into history rather than being deleted.",
       "map": [
         {
           "name": "Projects (open/close/rename/star/hide), sidebar folders and their layout, leads and the hidden liaison, and their teams' members (stop/refresh/restart/retire, closeMember, the one teardown forgetChat)",
@@ -1357,11 +1370,40 @@
           ]
         },
         {
+          "name": "A project's account (one-tap switch from the project, Home's pick)",
+          "files": [
+            "server/handlers/projects.ts",
+            "server/handlers/projects.test.ts"
+          ]
+        },
+        {
+          "name": "Reasoning effort per chat and project (follows the default until picked; the default's changes reach running sessions)",
+          "files": [
+            "server/projects.ts",
+            "server/handlers/projects.test.ts"
+          ]
+        },
+        {
+          "name": "Model stars and the default (a star follows a model to the id it is listed under)",
+          "files": [
+            "server/projects.ts",
+            "shared/modelLine.ts",
+            "server/projects.catalog.test.ts"
+          ]
+        },
+        {
           "name": "Finding a project by name (find_project) and Home's use of it",
           "files": [
             "server/finder.ts",
             "server/projects.ts",
             "server/finder.test.ts"
+          ]
+        },
+        {
+          "name": "Recent import of sessions ruri did not start",
+          "files": [
+            "server/recent.ts",
+            "server/handlers/projects.ts"
           ]
         },
         {
@@ -1373,56 +1415,11 @@
           ]
         },
         {
-          "name": "Checkpoints and rewind",
+          "name": "Clearing a chat with /clear (fresh session, no carried brief, old conversation folded to history)",
           "files": [
-            "server/checkpoints.ts",
-            "server/gitState.ts",
-            "scripts/checkpoint.ts",
-            "scripts/rewind-compaction.ts"
-          ]
-        },
-        {
-          "name": "Compaction, digests, auto-compact, self-compaction and carried delegations",
-          "files": [
-            "server/compaction.ts",
             "server/handoff.ts",
-            "server/selfCompaction.ts",
-            "server/digestFold.ts"
-          ]
-        },
-        {
-          "name": "Memory log, folds and the check against the code",
-          "files": [
-            "server/memoryLog.ts",
-            "server/memoryFold.ts",
-            "server/memoryQueue.ts",
-            "server/memoryCheck.ts"
-          ]
-        },
-        {
-          "name": "Recall across the project",
-          "files": [
-            "server/projectSearch.ts",
-            "server/retrieval.ts",
-            "server/recall.ts",
-            "server/embeddings.ts"
-          ]
-        },
-        {
-          "name": "Project brief / architecture sheet and lead/liaison briefings",
-          "files": [
-            "server/brief.ts",
-            "server/catchupBrief.ts",
-            "server/briefing.ts",
-            "server/sheetBudget.ts"
-          ]
-        },
-        {
-          "name": "Catchup from existing repo",
-          "files": [
-            "server/catchup.ts",
-            "server/catchupBrief.ts",
-            "scripts/history.ts"
+            "server/archive.ts",
+            "server/compaction.ts"
           ]
         }
       ],
@@ -1439,52 +1436,47 @@
           ]
         },
         {
+          "name": "Clear",
+          "steps": [
+            "user types /clear at the head of a prompt line (a /clear mid-sentence is ordinary text)",
+            "server/archive.ts folds the live conversation into history JSONL as with compaction, marking it cleared",
+            "server/handoff.ts builds no brief, so the next prompt starts a fresh session with no summary and no resumed session",
+            "text after /clear in the same line is sent to the fresh session"
+          ]
+        },
+        {
           "name": "Checkpoint and rewind",
           "steps": [
             "server/checkpoints.ts captures whole working tree into git via private index under refs/ruri/ once per prompt send and once per turn end",
             "ref named for prompt; user branch, staging area and git log untouched",
             "rewind reads refs to undo what a chat's turns did, reported as RewindReport"
           ]
-        },
-        {
-          "name": "Remember and recall",
-          "steps": [
-            "turn end",
-            "enqueueFold (server/memoryQueue.ts)",
-            "memory model returns ADD/UPDATE/SUPERSEDE/RETIRE/NOOP ops (server/memoryFold.ts)",
-            "MemoryBook.apply (server/memoryLog.ts) appends events, writes current lines to briefs.json",
-            "server/memoryCheck.ts checks anchors (server/grounding.ts); a verifier confirms, supersedes or retires",
-            "ruri recall and the brief's pick fuse BM25, trigram and embeddings by RRF across the project (server/projectSearch.ts, server/retrieval.ts)"
-          ]
         }
       ],
       "files": [
         "server/projects.ts — ProjectStore over projects.json plus per-chat session settings; a project's lead first and its members with duty and layers, plus the hidden liaison session (formTeams at launch, addMember, setMember)",
-        "server/handlers/projects.ts — socket moves for projects, sidebar folder moves, a member off its team (closeMember), an outside chat brought in as a teammate",
+        "server/handlers/projects.ts — socket moves for projects, sidebar folder moves, a member off its team (closeMember), an outside chat brought in as a teammate, and a project's account pick",
+        "server/recent.ts — lists Codex rollouts from one account's home for recent import",
         "server/finder.ts — find_project lookup of projects by name, the fallback Home uses when a project is hard to locate",
         "server/archive.ts — live sessions/<id>.json plus append-only history/<id>.jsonl and turn summaries",
         "server/checkpoints.ts — per-prompt hidden git commits and rewind",
         "server/compaction.ts — briefs within the token budget, state lines, anchored digest sections",
-        "server/selfCompaction.ts — agent self-compact notes, threshold checks and continuation into the fresh session",
-        "server/memoryLog.ts — the memory event log: actor rules, caps that archive, undo, reconcile with briefs.json; fed by server/memoryQueue.ts, checked by server/memoryCheck.ts",
-        "server/projectSearch.ts — project-wide hybrid search over exchanges and memory lines (BM25 in server/recall.ts)"
+        "server/handoff.ts — builds the brief carried across compaction and decides when /clear carries none"
       ],
       "rules": [
-        "Nothing except compaction appends to history/<id>.jsonl; live session file is the only rewritten transcript.",
+        "Nothing except compaction and /clear appends to history/<id>.jsonl; live session file is the only rewritten transcript.",
+        "/clear must carry no brief, summary or resumed session into the next prompt, and it must not delete history.",
         "Checkpoints must use a private index file and refs/ruri/ refs; never touch the user's staging area, branch, or pushed refs.",
         "The memory changes only through MemoryBook.apply (server/memoryLog.ts), never by writing briefs.json: a line a fold leaves out stays; the model edits only its own lines; agent lines go only with a reason and evidence; user and pinned lines are never touched by the model; cap overflow archives.",
         "Building and sending a brief calls no model and never waits on one (embeddings count only if already warmed; the digest folds in the background), and the system-prompt briefing stays byte-stable so the prompt cache holds — anything dynamic (<state>, <memory-update>) rides in the prompt.",
-        "Only sessions ruri did not start are offered by recent import, and one brought in joins the team as a named member (addMember) — never re-import one of ruri's own chats. A project's chats change only through its team: no new, close or rename moves, and a lead goes only with its project.",
-        "Exchange numbers are stable (seqs/nextSeq in server/archive.ts); refs and turn files use them, never a position.",
-        "The compact tool only stores the note and tells the model to end its turn; it never stops the turn itself. Compaction runs at that turn's result: ok compacts with the continuation, stopped drops the note and settles the letter as today, failed keeps the note for the next ok turn."
+        "Only sessions ruri did not start are offered by recent import, and one brought in joins the team as a named member (addMember) — never re-import one of ruri's own chats. A project's chats change only through its team: no new, close or rename moves, and a lead goes only with its project."
       ],
       "edges": [
         "Chat runs and queue — supplies prompts, turns, events and rewind entry points this layer archives and checkpoints",
         "Protocol — TranscriptEvent, TurnSummary, MemoryLine, Project/Session and brief sheet types in shared/protocol.ts; the sidebar folder messages and layout in the snapshot also live there",
         "Server runtime and transport — routing, auth, uploads and stores hosting projects/handlers endpoints",
         "Sidebar UI — folder layout computed by shared/sidebar.ts and shown in web/src/components/Sidebar.tsx; folder moves reach server/handlers/projects.ts over the socket",
-        "Agent harnesses — session ids resumed; the memory model's lane (completeMemory in server/smallmodel.ts); Claude's PreCompact/SessionStart hooks and the PostToolBatch hook that tells it its context mid-turn (SessionExtras.contextNotice, server/sessions.ts)",
-        "Library, skills and sweeps — sweep/describe candidates feed catchup; library owns skill removal on teardown"
+        "Accounts — a project's account is set over the socket in server/handlers/projects.ts; recent import reads Codex rollouts from the chosen account's home (server/recent.ts)"
       ]
     },
     "library-skills-sweeps": {
@@ -1594,6 +1586,15 @@
             "server/handlers/skills.ts pushes list and serves bodies",
             "toggle moves folder to skills-off/, install/remove/update shell out to bmo"
           ]
+        },
+        {
+          "name": "A library travelling with its repo",
+          "steps": [
+            "syncIndexFile (launch, after each turn, every pushComponents) reads .ruri/components.md back (readIndexFile)",
+            "takeIn adds entries the install lacks, takes the file's words for one changed there and untouched here (LibraryFile.listed is the base)",
+            "the file is written from the library",
+            "listedAs records the new base"
+          ]
         }
       ],
       "files": [
@@ -1615,7 +1616,7 @@
         "Do not delete on skill disable: park to skills-off/ so bmo metadata and updates survive.",
         "Shots cannot cover login-gated, state-dependent, or non-web UI — route those to photographer agent flow, not shots.ts.",
         "Every path a session gives (files, shots, --dir) resolves against its checkout (checkoutFor), never project.path directly — teammates work in worktrees, and copies or reads in the main checkout were the bug.",
-        ".ruri/components.md is committed: it holds only what lasts (no picture paths, no out-of-date lines, line refs by anchor text) and is written only when it changes — volatile detail goes to the skill, ruri show and the prompt block.",
+        ".ruri/components.md is committed and is how the library travels: it holds only what lasts (no picture paths, no out-of-date lines, line refs by anchor text). Never write it with writeIndexFile alone: syncIndexFile takes in what the file lists first (ComponentStore.takeIn), or an install lacking entries cuts the file down to its own.",
         "Whether live components is on is asked per project, never read from the setting alone: myceliumOn(ctx, project) in server/mycelium.ts — the project's own word (set_mycelium: on / off / default) over the setting in Settings. Turning it off for a project stops its play server."
       ],
       "edges": [
@@ -1691,7 +1692,7 @@
           ]
         },
         {
-          "name": "Settings changes (model, permissions, folders, art)",
+          "name": "Settings changes (default model, default effort, permissions, folders, art)",
           "files": [
             "server/handlers/settings.ts",
             "server/prefs.ts"
@@ -1777,12 +1778,11 @@
         "server/scripts.ts — a background script's page: its command, then the tail of its output file as timed stretches (stretches), or one untimed block when there are no marks",
         "server/integrations.ts — MCP/plugin/marketplace read and CLI-mediated changes",
         "server/handlers/integrations.ts — Integrations settings handlers; retires warm sessions on change",
-        "server/handlers/settings.ts — settings socket handlers for model, folders, art, and the Passwords page",
+        "server/handlers/settings.ts — settings socket handlers for model, effort, folders, art, and the Passwords page",
         "server/music.ts — folder-as-playlist music library scan and same-origin track serving",
         "server/prefs.ts — machine-scoped untyped window preference bag",
         "server/projectHooks.ts — HookCenter (hooks.json config with on/off, midna default, deliveries, retries, midna receipts) and the payload builder; projectBusy/fireProjectEvent/sendTestEvent for the rest of the server",
-        "server/handlers/hooks.ts — hooks_get / hooks_set / hooks_test socket handlers",
-        "server/scriptWatch.ts — watchScript: watches a running script's output file, keeps the in-memory marks of when it grew, tells the newest printed line (ANSI stripped, \\r redraws collapsed)"
+        "server/handlers/hooks.ts — hooks_get / hooks_set / hooks_test socket handlers"
       ],
       "rules": [
         "Never write a harness config format by hand; every integration change goes through that CLI's own command.",
@@ -1794,7 +1794,8 @@
         "A hook's bearer token never leaves the server: hooks.json is 0600 and windows see hasToken only — not prefs, the project record or the vault, all of which reach windows or every agent.",
         "Event data reaches a hook command through RURI_EVENT_*/RURI_PROJECT_* env vars, never spliced into the command line. Tests: RURI_MIDNA=\"\" or a stub, MIDNA_URL/MIDNA_TOKEN at a stand-in for the real CLI, RURI_HOOK_RETRY_MS to shorten the backoff.",
         "Script stretch times are in-memory marks, never written: after a restart an old script's page is one untimed block. RURI_SCRIPT_LOOK_MS / RURI_SCRIPT_TELL_MS shorten the watch in tests.",
-        "Only Terminals.list() mints a first tab; add() and close() read this.tabs directly so a channel can stay empty."
+        "Only Terminals.list() mints a first tab; add() and close() read this.tabs directly so a channel can stay empty.",
+        "Changing a default effort must not stamp existing projects or Home with the old value; levels nobody picked follow the default, and only a pick stored on a chat is kept."
       ],
       "edges": [
         "Agent harnesses — integration changes take effect only when a harness next starts; warm sessions retired idle",
@@ -1807,7 +1808,7 @@
       ]
     },
     "server-runtime-transport": {
-      "summary": "This layer is the Node HTTP + WebSocket transport everything else rides on: one port serving the UI, uploads, and the socket every window talks over, assembled once around a shared ServerContext (server/context.ts) in server/server.ts. It moves bytes and enforces origin/token gates, while domain logic lives in handlers and other layers. It also carries each agent's context-usage line and self-compaction with CARRY_ON continuations (the agent decides; ruri compacts by itself only at the top of the window), session-to-session messaging (talk), the team status page, the sidebar layout, the model catalog, and the secret store, which holds ghostly's items in memory beside its own file. A window only sleeps when it cannot be seen at all; a visible-but-unfocused window stays live and keeps receiving streams.",
+      "summary": "The Node HTTP + WebSocket transport everything rides on: one port serves the UI, uploads and the socket every window talks over, assembled around a shared ServerContext in server/server.ts. It enforces origin and token gates and routes domain work to handlers. It also carries shared chat, phone, sidebar, agent, model, account, and secret state across devices.",
       "map": [
         {
           "name": "Server assembly and startup",
@@ -1843,61 +1844,46 @@
           ]
         },
         {
-          "name": "Prompt attachment uploads",
+          "name": "Prompt attachment uploads and HEIC conversion",
           "files": [
             "server/uploads.ts",
+            "server/heic.ts",
             "server/mime.ts",
             "scripts/uploads-sweep.ts"
           ]
         },
         {
-          "name": "Chats messaging chats over HTTP (POST /talk/<chat>; the rest is the chat-runs-queue layer's)",
+          "name": "Prompt-box attachments shared between phone and desktop",
           "files": [
-            "server/routes.ts",
-            "server/handlers/talk.ts"
-          ]
-        },
-        {
-          "name": "Secrets vault and placeholders",
-          "files": [
-            "server/secrets.ts",
-            "server/vault.ts",
-            "server/atomic.ts"
-          ]
-        },
-        {
-          "name": "Ghostly password source (Passwords page)",
-          "files": [
-            "server/ghostly.ts",
-            "server/vault.ts",
-            "server/secrets.ts",
-            "server/vault.test.ts",
-            "server/vault.ghostly.test.ts"
-          ]
-        },
-        {
-          "name": "Usage and machine meters",
-          "files": [
-            "server/usage.ts",
-            "server/gauges.ts",
-            "server/resources.ts"
-          ]
-        },
-        {
-          "name": "Self-compaction and context tools",
-          "files": [
-            "server/selfCompaction.ts",
-            "server/chats.ts",
-            "server/routes.ts",
+            "server/drafts.ts",
+            "server/handlers/prompts.ts",
+            "server/phoneChat.ts",
             "shared/protocol.ts"
           ]
         },
         {
-          "name": "Sidebar order and folders, one value",
+          "name": "Pictures a session shows, sent to the phone under its replies",
+          "files": [
+            "server/phoneChat.ts",
+            "server/sharing.ts",
+            "server/routes.ts"
+          ]
+        },
+        {
+          "name": "Nested folders in the sidebar layout",
           "files": [
             "shared/sidebar.ts",
+            "server/handlers/projects.ts",
+            "server/projects.ts"
+          ]
+        },
+        {
+          "name": "Folder agents (a chat per folder that watches its projects)",
+          "files": [
+            "server/folderAgents.ts",
+            "server/handlers/projects.ts",
             "server/projects.ts",
-            "server/handlers/projects.ts"
+            "server/projectWatch.ts"
           ]
         }
       ],
@@ -1905,87 +1891,88 @@
         {
           "name": "Window connects and stays live",
           "steps": [
-            "HTTP server from server/routes.ts and socket from server/socket.ts listen on one claimed port (server/port.ts)",
-            "Socket upgrade checked for page origin and token (server/auth.ts), rejected otherwise",
-            "New client registered with its on-screen view (server/clients.ts)",
-            "Snapshot of everything sent on connect, including the sidebar layout, then per-chat transcript only to windows showing it",
-            "A window reports live:false only when unseen (minimized, another Space, fully covered) and then its chat streams are gated off and other updates held latest-only; a visible-but-unfocused window stays live; on wake it catches up in one redraw plus per-chat missed content",
-            "Each incoming message schema-checked and handed to server/handlers/index.ts"
+            "one claimed port serves HTTP and the socket",
+            "upgrade checked for origin and token",
+            "client registered with its view",
+            "snapshot on connect, then per-chat transcript only to windows showing it",
+            "unseen windows have chat streams gated and catch up on wake",
+            "each message schema-checked and handed to server/handlers/index.ts"
           ]
         },
         {
           "name": "Attachment upload and serve-back",
           "steps": [
             "Base64 upload received over HTTP or socket",
-            "Persisted under config uploads dir with sanitized unique path (server/uploads.ts)",
-            "Transcript carries small /uploads/<file> URL instead of base64",
-            "Served back via serveUpload with MIME from server/mime.ts",
+            "HEIC/HEIF photos converted to JPEG before storage",
+            "Persisted under config uploads dir with sanitized unique path",
+            "Transcript carries a small /uploads/<file> URL instead of base64",
+            "Served back with MIME from server/mime.ts; old HEIC files are served as JPEG",
             "Stale files reaped by scripts/uploads-sweep.ts"
           ]
         },
         {
-          "name": "Passwords and ghostly",
+          "name": "Prompt-box attachment sync",
           "steps": [
-            "Vault (server/vault.ts) asks the ghostly command (server/ghostly.ts) at launch, on Refresh, on page open (once a minute at most) and every 15 min",
-            "items go to SecretStore (server/secrets.ts), in memory beside its own secrets.json",
-            "the page gets names and where each is kept, never a value",
-            "save, Forget and Move go back through Vault, the secret on stdin"
+            "A phone or desktop window adds or removes an attachment against the Mac's draft",
+            "The Mac sends the box's files to every window and the phone over the socket",
+            "A sent prompt carries all the box's attachments",
+            "The box empties on every device once the prompt is sent"
           ]
         },
         {
-          "name": "Mutating request gate",
+          "name": "Phone answers a waiting card",
           "steps": [
-            "Route or socket handler asks server/auth.ts for originAllowed and tokenMatches",
-            "GETs stay open; POSTs need token plus permitted origin",
-            "Token file written 0600 and removed on close (scripts/auth.ts, scripts/lib/server.ts)",
-            "Failed checks rejected before any store or handler runs"
+            "A chat waiting on a permission card or question shows it above the phone's prompt box",
+            "The phone sends the answer over POST /chat/answer",
+            "The Mac's handlers apply it",
+            "The turn continues on the Mac, which writes the result back to the phone's view"
           ]
         },
         {
-          "name": "Agent self-compaction",
+          "name": "Session pictures reach the phone",
           "steps": [
-            "every prompt carries a usage line (contextLine, server/selfCompaction.ts), repeated mid-turn, with a notice near 500k and at 4/5 of the window; the agent decides",
-            "it calls mcp__ruri__compact or {\"do\":\"compact\"} on /talk/<id>: the note is stored, the turn not stopped",
-            "at that turn's result selfCompactDue returns the note; carryLetter runs before talkTurnEnded",
-            "the continuation is queued at the head, compactChannel runs, its drain sends it into the fresh session",
-            "it opens with CARRY_ON, recognised by that text plus handoffNote(); a carried one keeps its letter id"
+            "Phone chat state includes the session's image references",
+            "The Mac serves the image through its upload route",
+            "The phone fetches the image URL, including any query parameters",
+            "Decoded pictures are cached for display, including GIFs",
+            "Picture names retain their file extension so Quick Look can open them"
           ]
         }
       ],
       "files": [
         "server/server.ts — assembles stores, managers, timers, routes and socket on one port",
         "server/context.ts — the shared ServerContext object every part takes first",
-        "server/modelCatalog.ts — model list, highest-version picks and the default reasoning effort",
-        "server/routes.ts — HTTP side: health, uploads, static UI, origin/token-gated mutations",
-        "server/socket.ts — WebSocket upgrade gate, snapshot on connect, schema-checked dispatch",
-        "server/clients.ts — per-window views and targeted transcript/status broadcast",
-        "server/auth.ts — origin and token checks for HTTP and socket",
-        "server/secrets.ts — secret store; hands out only names and placeholders",
-        "server/vault.ts — Vault: when ghostly is asked, its state for the page, and save / remove / move through it",
-        "server/ghostly.ts — runs the ghostly command (RURI_GHOSTLY, PATH or ~/.local/bin): one at a time, timed out, secrets on stdin"
+        "shared/sidebar.ts — the sidebar layout, including folders nested to any depth",
+        "server/folderAgents.ts — each folder's agent chat and its own workspace",
+        "server/projectWatch.ts — notices a project finishing or getting stuck",
+        "server/uploads.ts — stores prompt attachments under the uploads dir with safe unique names",
+        "server/heic.ts — converts HEIC/HEIF photos to JPEG, capped at 4096px a side",
+        "server/readable.ts — serves uploads back to windows, HEIC as JPEG",
+        "server/drafts.ts — prompt-box text and attachments, held on the Mac",
+        "server/phoneChat.ts — builds phone chat state and preserves session picture names and extensions",
+        "server/usage.ts — account usage limits and the sign-in renewal behind them"
       ],
       "rules": [
         "Never put domain logic in routes/socket — dispatch to server/handlers/index.ts; what each message does lives per-domain.",
         "Never weaken the gate: mutating HTTP needs token + permitted origin, socket needs both at upgrade; GETs stay open.",
         "The port is identity (origin for stored prefs) — claim it via server/port.ts, never silently fall to an ephemeral port.",
-        "Transcript fan-out is scoped: live per-chat events go only to windows showing that chat (server/clients.ts); the snapshot and the projects page carry only Home's and the leads' tails (ProjectStore.leadIds) — a team's members are never sent whole, though a window (or a test script) may still view one by id",
-        "Persist carefully: uploads as URL-backed files, never inline base64 in transcript events; every store fixes its config folder when it is made, so a put-off write lands where the store was read — and bun test preloads a folder of its own (bunfig.toml, scripts/test-config.ts), so a test run never touches ~/.config/ruri.",
-        "Secrets must never enter model context, logs, or transcripts — only names/placeholders leave server/secrets.ts and server/vault.ts.",
-        "Ghostly items are held in memory only; never write them to the secrets file, logs or transcripts.",
-        "Tests and scripts keep RURI_GHOSTLY=\"\" (scripts/test-config.ts, scripts/lib/server.ts) or they reach the user's real vault."
+        "Transcript fan-out is scoped: live per-chat events go only to windows showing that chat; the snapshot and projects page carry only Home's and leads' tails.",
+        "Persist carefully: uploads as URL-backed files, never inline base64 in transcript events; stores keep their config folder fixed when created.",
+        "HEIC/HEIF is converted to JPEG on upload and again when served; a HEIC file must never reach a window as-is.",
+        "Saved sidebar layouts from before folder nesting must still load unchanged.",
+        "Session picture names must retain their file extensions so the phone's Quick Look can identify the image format."
       ],
       "edges": [
-        "Protocol — every socket message is typed/validated in shared/protocol.ts and shared/clientSchema.ts",
-        "Chat runs and queue — handlers under server/handlers/* implement prompt/turn/rewind semantics on top of ServerContext",
-        "Agent harnesses — session managers and usage/resource sources (agents, sessions, providers) plug into server.ts assembly",
-        "Bridge — HTTP routes proxy bridge pictures/calls via bridge state, not directly; native-app driving needs X11 plus AT-SPI and must refuse on Wayland",
+        "Protocol — every socket message is typed and validated in shared/protocol.ts and shared/clientSchema.ts",
+        "Chat runs and queue — handlers under server/handlers/* implement prompt/turn/rewind semantics on ServerContext",
+        "Agent harnesses — session managers and usage/resource sources plug into server.ts assembly",
+        "Bridge — HTTP routes proxy bridge pictures/calls via bridge state",
         "Desktop shell — single-instance lock and served UI origin depend on the claimed port",
-        "Terminals, agents and integrations — project hooks wire types live in shared/protocol.ts and are validated in shared/clientSchema.ts; the hook logic itself lives in server/projectHooks.ts and server/handlers/hooks.ts",
-        "Settings — the default model and reasoning effort chosen in Settings reach every new chat through server/handlers/settings.ts"
+        "Terminal app — reads the nested sidebar layout from shared/sidebar.ts"
       ]
     },
     "harnesses": {
-      "summary": "This layer drives installed coding CLIs (claude/codex/opencode/gemini/ACP) through yagami's AgentSession/ProviderSession, translating harness events into ruri transcript events. It is built around server/sessions.ts (SessionManager, ~3474 lines) with a provider registry, a model catalog, the Home manager agent, persistent team subagents with idle sleep/wake and budget gating, an auto-updater, and a cheap small-model client. Newcomers must grasp that ruri never talks to models directly: every prompt goes through a session object owned here, and transcript, usage and permission shapes are normalized here.",
+      "summary": "This layer drives installed coding CLIs (claude/codex/opencode/gemini/ACP) through yagami's AgentSession/ProviderSession, translating harness events into ruri transcript events. It is built around server/sessions.ts (SessionManager) with a provider registry, a model catalog, the Home manager agent, persistent team subagents, an auto-updater, a small-model client, and accounts: named Claude or Codex config dirs that a session launches under. Newcomers must grasp that ruri never talks to models directly: every prompt goes through a session object owned here, and transcript, usage and permission shapes are normalized here.",
       "map": [
         {
           "name": "Harness sessions and prompt turns",
@@ -1993,6 +1980,13 @@
             "server/sessions.ts",
             "server/providers.ts",
             "server/blocked.ts"
+          ]
+        },
+        {
+          "name": "Accounts: per-account config dirs and sign-in",
+          "files": [
+            "server/accounts.ts",
+            "server/accountStatus.ts"
           ]
         },
         {
@@ -2073,6 +2067,15 @@
             "scripts/subagents-live.ts",
             "server/agents.ts"
           ]
+        },
+        {
+          "name": "Local models (Ollama): the catalog's local tag, the copy with room, the short briefing",
+          "files": [
+            "server/ollama.ts",
+            "server/providers.ts",
+            "server/briefing.ts",
+            "scripts/local-models.ts"
+          ]
         }
       ],
       "flows": [
@@ -2080,10 +2083,19 @@
           "name": "Prompt turn through a harness",
           "steps": [
             "SessionManager builds/resumes provider session in server/sessions.ts",
+            "Session's account (project or Home pick) supplies the CLI config dir",
             "ProviderRegistry resolves harness via server/providers.ts",
             "yagami CLI session streams AgentEvents",
             "sessions.ts normalizes to TranscriptEvents (text, tool chips, patches, questions)",
             "Usage/limits recorded, reply finalized"
+          ]
+        },
+        {
+          "name": "Account sign-in",
+          "steps": [
+            "Settings → Accounts Sign in opens a shell tab running the CLI's own login command",
+            "accountStatus.ts reads the CLI's sign-in state (claude auth status --json, parsed from stdout even on exit 1)",
+            "Shell closes once signed in; the account row shows identity and plan"
           ]
         },
         {
@@ -2115,6 +2127,8 @@
         }
       ],
       "files": [
+        "server/accounts.ts — account store in accounts.json with built-in work and personal accounts and their config dirs",
+        "server/accountStatus.ts — per-CLI sign-in status reader and sign-in/sign-out commands",
         "server/sessions.ts — SessionManager: owns AgentSession lifecycle, event-to-transcript translation, permissions, usage",
         "server/providers.ts — ProviderRegistry: creates/loads yagami providers, parses model refs, capability mapping",
         "server/models.ts — Models: startup-probed Claude + harness model picker, live-session replacement",
@@ -2125,7 +2139,8 @@
         "server/updater.ts — hourly CLI self-update via native updater/bun/npm/brew, never under a running turn",
         "scripts/provider-events.ts — harness-free fake-provider transcript parity check",
         "scripts/provider-session.ts — real-harness tool-chip/patch/gauge/rewind parity check",
-        "scripts/acp-start.ts — ACP restart on closed-pipe/locked-DB startup death"
+        "scripts/acp-start.ts — ACP restart on closed-pipe/locked-DB startup death",
+        "server/ollama.ts — what Ollama holds and each model's <name>-ruri copy with a 32k window (num_ctx), made on first use"
       ],
       "rules": [
         "Never bypass SessionManager to call a CLI directly; session resume, permissions and usage accounting live there.",
@@ -2134,14 +2149,19 @@
         "Never replace a harness binary mid-turn; updater defers when a chat is active.",
         "Subagent transcript text must never leak into the parent chat — only the card carries SubagentState.",
         "Small-model calls are one per sent prompt and per finished reply, honor RURI_NO_MEMORY=1, and each runs through client.engine.stream with an AbortSignal and a deadline (smallmodel.ts ask) — never messages.create, which takes no signal, so a harness that never answers would keep its process and its place in line for good.",
-        "ACP startup failures (locked SQLite, dead warm process) are retried, not surfaced as turn failures."
+        "ACP startup failures (locked SQLite, dead warm process) are retried, not surfaced as turn failures.",
+        "The account's CLAUDE_CONFIG_DIR or CODEX_HOME is set last in the launch env so nothing else can override it.",
+        "The built-in work account leaves its dir unset so it keeps Claude's default ~/.claude; personal and other accounts always keep their own dir.",
+        "Claude's signed-out auth status still prints JSON with exit code 1, so the status parser reads stdout regardless of exit code.",
+        "A local model is opencode:ollama/<name>; ProviderRegistry.parse answers its native id as the -ruri copy. Never run one on the plain name: Ollama's 4096 default hides the tools. No reasoning level is passed to one."
       ],
       "edges": [
         "Chat runs and queue — consumes SessionManager turns and TranscriptEvents over the socket",
         "Projects, memory and history — supplies checkpoints/rewind files and receives small-model summaries, titles, folds",
+        "Projects and chats — a project's or chat's account is passed into session launch to set the CLI config dir",
         "Protocol — every transcript, question, model-choice and subagent message is typed in shared/protocol.ts",
         "Library, skills and sweeps — skills/sweeps feed harness session context and tools",
-        "Terminals, agents and integrations — Home manager agent drives app actions via MCP or .ruri/open.jsonl drop file"
+        "Terminals, agents and integrations — Home manager agent drives app actions via MCP or .ruri/open.jsonl drop file; Sign in opens a shell tab running the CLI's own login"
       ]
     },
     "bridge": {
@@ -2264,6 +2284,296 @@
         "Library, skills and sweeps — server/shots.ts starts dev servers and wraps desktop/capture.ts",
         "Agent harnesses — expose server/bridge.ts tools in-process (Claude bridge MCP server) so every harness gets the same verbs",
         "Management: agents, skills and tracking — Bridge preview UI beside the composer and takeover button"
+      ]
+    },
+    "iphone-companion-app": {
+      "summary": "A SwiftUI phone client paired with one or more ruri computers over certificate-pinned lines, one shown at a time and switched from home. Home mirrors the shown computer's sidebar, including nested folders, with live status and usage limits; chats can be sent, queued, sent now or stopped, and history loads in pages as the reader scrolls up. Replies can include pictures and animated GIFs, and decoded images are cached to avoid repeated work during redraws. Drafts, attachments, sidebar moves and accounts go back to the Mac, which owns all state.",
+      "map": [
+        {
+          "name": "Pairing and the Mac's door",
+          "files": [
+            "ios/Ruri/Connection/MacClient.swift",
+            "ios/Ruri/Model/Pairing.swift",
+            "ios/Ruri/Views/PairView.swift",
+            "ios/Ruri/Views/QRScanner.swift"
+          ]
+        },
+        {
+          "name": "Live status, home and projects",
+          "files": [
+            "ios/Ruri/RuriModel.swift",
+            "ios/Ruri/Views/HomeView.swift",
+            "ios/Ruri/Views/ProjectView.swift",
+            "ios/Ruri/Views/Rows.swift"
+          ]
+        },
+        {
+          "name": "Working indicator: the dragon head on rows and in replies",
+          "files": [
+            "ios/Ruri/Views/DragonHead.swift",
+            "ios/Ruri/Views/Rows.swift",
+            "ios/Ruri/Views/WorkingSpinner.swift"
+          ]
+        },
+        {
+          "name": "Usage limits card, account menus and a chat's model menu",
+          "files": [
+            "ios/Ruri/Views/AccountMenu.swift",
+            "ios/Ruri/Views/ModelMenu.swift",
+            "ios/Ruri/Model/Status.swift",
+            "ios/Ruri/RuriModel.swift"
+          ]
+        },
+        {
+          "name": "Sidebar layout: nested folders, stars, reordering and folds",
+          "files": [
+            "ios/Ruri/Views/SidebarList.swift",
+            "ios/Ruri/Model/Status.swift",
+            "ios/Ruri/Views/Rows.swift",
+            "ios/Ruri/Views/HomeView.swift"
+          ]
+        },
+        {
+          "name": "A chat's conversation, history paging and live stream",
+          "files": [
+            "ios/Ruri/ChatSession.swift",
+            "ios/Ruri/Views/ChatView.swift",
+            "ios/Ruri/Connection/MacClient.swift",
+            "ios/Ruri/Model/Chat.swift"
+          ]
+        },
+        {
+          "name": "Pictures in replies and attachments: inline display, animated GIFs, and full-size view",
+          "files": [
+            "ios/Ruri/Views/AttachmentViews.swift",
+            "ios/Ruri/ChatSession.swift",
+            "ios/Ruri/Views/ChatView.swift",
+            "ios/RuriTests/RuriTests.swift"
+          ]
+        },
+        {
+          "name": "Question cards asked by a chat, with their Back button",
+          "files": [
+            "ios/Ruri/Views/AskCards.swift",
+            "ios/Ruri/Views/Theme.swift"
+          ]
+        },
+        {
+          "name": "Markdown in replies, including tables",
+          "files": [
+            "ios/Ruri/Views/Markdown.swift",
+            "ios/RuriTests/RuriTests.swift",
+            "ios/demo/mac/DevMac.swift"
+          ]
+        },
+        {
+          "name": "Home chat entry",
+          "files": [
+            "ios/Ruri/Views/HomeView.swift",
+            "ios/Ruri/Views/Rows.swift"
+          ]
+        }
+      ],
+      "flows": [
+        {
+          "name": "Pairing a computer",
+          "steps": [
+            "a ruri://pair link is opened, scanned or pasted — first launch, or Pair Another Computer… (PairSheet)",
+            "PairingLink parses it and refuses an expired one",
+            "MacClient connects pinned to the fingerprint and trades the ticket for this phone's key, kept in Keychain by device id",
+            "PairedMacs adds it (same fingerprint replaces the old entry) and RuriModel shows it"
+          ]
+        },
+        {
+          "name": "Live status to screen",
+          "steps": [
+            "RuriModel opens the status stream while in front",
+            "each StatusReport replaces the picture, sidebar, limits and heard time",
+            "a chat whose turn ended but whose scripts or agents still run shows as working, with 'A script running in the background'",
+            "a dropped line reopens at once after a live one, then after longer waits; unreachable, the last picture shows with its age",
+            "HomeView renders Working now, Limits, Needs you, then SidebarList: zzz idle, dragon head working, blue dot needs-you, red mark stopped"
+          ]
+        },
+        {
+          "name": "Showing a picture in a reply",
+          "steps": [
+            "the Mac pulls each picture a reply draws, or a tool opens, and sends it with that reply",
+            "ChatSession keeps it as an attachment on the reply; a tool's picture goes with the next text the session says, or shows alone if nothing follows",
+            "MacClient fetches the picture from the Mac and AttachmentViews decodes and caches it",
+            "ChatView places it under the reply's text; GIFs animate frame by frame",
+            "a tap opens it full size"
+          ]
+        },
+        {
+          "name": "Watching a background script",
+          "steps": [
+            "ChatSession gets the Mac's running list for the open chat",
+            "RunningViews shows a pill row per script or agent above the prompt box: what it is for, its newest line, and 'printing' or 'quiet' with time",
+            "a tap opens its page: the status under the title, then the command and output with times, or an agent's own conversation",
+            "the open page refreshes every two seconds while it runs"
+          ]
+        }
+      ],
+      "files": [
+        "ios/Ruri/Connection/MacClient.swift — the one door to the Mac's sharing port, pinned and key-bearing",
+        "ios/Ruri/RuriModel.swift — the app's picture of the Mac: link state, status report, pairing",
+        "ios/Ruri/Views/SidebarList.swift — the phone's sidebar list with nested folders, stars, handle drags and folds",
+        "ios/Ruri/Model/Status.swift — the shown-layout filter that turns the Mac's sidebar into the phone's list",
+        "ios/Ruri/ChatSession.swift — one chat's live conversation, history pages, outgoing prompts, draft, attachments and reply pictures",
+        "ios/Ruri/Views/ChatView.swift — the conversation screen with queue, field, earlier-messages button, reply pictures and the chat's account menu",
+        "ios/Ruri/Views/AttachmentViews.swift — picture and attachment views, animated GIF decoding and caching, and the full-size view",
+        "ios/Ruri/Views/RunningViews.swift — the running pill rows above the prompt box and a script's or agent's page",
+        "ios/Ruri/Views/DragonHead.swift — the chomping dragon head drawn for working rows and replies being written",
+        "ios/Ruri/Views/MadeScreens.swift — debug screens on made-up data, opened at launch by RURI_TEST_SCREEN for UI tests needing no Mac (RuriUITests/PictureTests taps a chat's pictures)"
+      ],
+      "rules": [
+        "The phone must only read and send what its key allows; a readOnly key shows status only and cannot send chats",
+        "Connections must stay pinned to the Mac's certificate fingerprint; never connect to an unpinned endpoint",
+        "Live lines are closed in the background (iOS ends those sockets anyway) and reopen in front; only the shown computer's line is open, and answers from one switched away from are dropped",
+        "The Mac owns conversation state, sidebar order, accounts, the prompt box's attachments and the running list; the phone shows what the Mac sent and must not invent turn or script state",
+        "A phone attachment is held by the Mac's prompt box; the phone's strip mirrors it and a removal is sent to the Mac, never kept only on the phone",
+        "A prompt sent from the phone carries the attached pictures without the region boxes drawn on them at the desktop",
+        "Sidebar moves start only from the ≡ handle, so scrolling or tapping never reorders rows"
+      ],
+      "edges": [
+        "Mac sharing port — MacClient talks HTTP and the live status stream over a line pinned to the Mac's certificate; pictures from the Mac are fetched through it, and only those a session actually showed",
+        "Wire contract — the Mac's status, sidebar, usage, running list, chat messages and reply pictures are read as its own types, typed in shared/protocol.ts; the phone must match them",
+        "Mac sidebar — folds and moves are sent to the Mac's own sidebar handlers, and the sidebar returns in the status report, nested folders included",
+        "Mac usage gauges — the limits shown on the Limits card are the Mac's own numbers, carried in the status report",
+        "Mac accounts — a project's account goes to POST /project/account and a chat's own account to POST /chat/account; the Mac decides which account runs",
+        "Chat runs and queue — the Mac runs the turns, queues prompts, answers send-now and Stop, reports background scripts and agents as running, and takes a card's answer through its own card handlers"
+      ]
+    },
+    "terminal-window-ruri-tui": {
+      "summary": "ruri tui: the desktop window drawn in a terminal, as a client of the running server like the web window and the phone. It opens the server's WebSocket with the config folder's token and speaks shared/protocol.ts; it runs no turn and holds nothing the server doesn't. Written with Ink (React for terminals), pinned at 7.1.1 because Ink 8 needs React 19.3. Everything on screen is a pure function returning lines; App.tsx sizes the parts, decides which has the keys and maps keys to store actions. Newcomers must grasp three things: state.ts reduce mirrors the web store's message rules and reuses web/src/lib helpers; the store redraws at once for a key and at most 30 times a second for server messages; and key handlers read the prompt box from store.get(), never from the render's copy.",
+      "map": [
+        {
+          "name": "Entry, flags, token, socket dial",
+          "files": [
+            "tui/src/main.tsx",
+            "tui/src/client.ts"
+          ]
+        },
+        {
+          "name": "What it knows and every server message applied",
+          "files": [
+            "tui/src/state.ts"
+          ]
+        },
+        {
+          "name": "What the keys ask of the server (prompts, drafts, cards, picks, queue)",
+          "files": [
+            "tui/src/store.ts"
+          ]
+        },
+        {
+          "name": "Layout, focus and every key",
+          "files": [
+            "tui/src/App.tsx"
+          ]
+        },
+        {
+          "name": "A chat as lines: events, tool steps, patches, results",
+          "files": [
+            "tui/src/rows.ts",
+            "tui/src/markdown.ts"
+          ]
+        },
+        {
+          "name": "Permission, question, message and naming cards",
+          "files": [
+            "tui/src/cards.ts"
+          ]
+        },
+        {
+          "name": "Sidebar with nested folders, gauges, working line, queue, pickers, menus, switcher, help",
+          "files": [
+            "tui/src/view.ts",
+            "tui/src/state.ts"
+          ]
+        },
+        {
+          "name": "The prompt box: text, caret, wrapping",
+          "files": [
+            "tui/src/editor.ts"
+          ]
+        },
+        {
+          "name": "Colours and spinner",
+          "files": [
+            "tui/src/theme.ts"
+          ]
+        },
+        {
+          "name": "How ruri tui is found and bundled",
+          "files": [
+            "server/library.ts",
+            "scripts/build-main.ts",
+            "desktop/serverProcess.ts"
+          ]
+        }
+      ],
+      "flows": [
+        {
+          "name": "Start",
+          "steps": [
+            "ruri tui (the ruri command's tui branch, server/library.ts tuiCommand)",
+            "app's Electron as plain Node runs dist-electron/tui.mjs, or bun runs tui/src/main.tsx",
+            "token from <config>/token",
+            "WebSocket with x-ruri-token and no Origin",
+            "snapshot",
+            "view + transcript_get for the chat on screen"
+          ]
+        },
+        {
+          "name": "A prompt",
+          "steps": [
+            "App.tsx Enter",
+            "store.prompt sends send with a clientId and clears the draft everywhere",
+            "server answers sent, then event / queued",
+            "reduce",
+            "rows.ts lays out only the events that changed"
+          ]
+        },
+        {
+          "name": "A draft",
+          "steps": [
+            "store.edit saves draft 400 ms after the last key, with no attachments field so the server keeps a desktop draft's files",
+            "composer_draft from another device lands in the box unless it was typed in within 2 s"
+          ]
+        },
+        {
+          "name": "A card",
+          "steps": [
+            "permission_request",
+            "cardsOf picks the chat's oldest",
+            "it takes the keys from an empty prompt box",
+            "cards.ts cardKey returns a Verdict",
+            "store answers permission_response / question_response / component_named"
+          ]
+        }
+      ],
+      "files": [
+        "tui/src/App.tsx — the one component: sizes, focus order (sidebar, chat, card, queue, prompt, pickers), overlays, key map, screen assembly, cursor",
+        "tui/src/state.ts — State, reduce, sidebarRows, controlsOf (the desktop's SessionControls rules), markOf",
+        "tui/src/store.ts — Ruri: subscribe/get for React, the line, actions, throttled redraw",
+        "tui/src/test/fixtures.ts — a small snapshot and FakeWire, the socket stand-in every test uses",
+        "tui/src/app.test.tsx — the whole app under ink-testing-library, keys written to stdin"
+      ],
+      "rules": [
+        "Tests never touch a real ruri: FakeWire in unit tests; by hand, a scratch server with its own RURI_PORT and RURI_CONFIG_DIR.",
+        "Driving it by hand needs a real pty: tmux send-keys stopped delivering keys with no client attached (tmux 3.8). A Python pty plus pyte reads the screen reliably.",
+        "Lines handed to Ink must already fit: use fit/pad (rows.ts), which are colour-safe and count CJK as two columns; an empty line is drawn as a space or the row collapses.",
+        "No Date.now() in render (react-hooks/purity): useNow for what is drawn, timeNow() inside handlers.",
+        "A card must not be answerable by a stray key: letters and space do nothing, and keys are ignored for 600 ms after it appears.",
+        "The sidebar never sorts: order and folders are the server's layout (shared/sidebar.ts); folding sends folder_set."
+      ],
+      "edges": [
+        "Protocol — every message typed by shared/protocol.ts; a new client message also needs shared/clientSchema.ts",
+        "Server runtime and transport — the local door in server/socket.ts and server/auth.ts lets in a socket with no Origin and the token in a header",
+        "App shell and Navigation — pure helpers imported from web/src/lib (transcript, outgoing, accounts, models, fuzzy); they must stay free of DOM code",
+        "Chat runs and queue — server/handlers/prompts.ts draft keeps held files when attachments is absent",
+        "Library, skills and sweeps — server/library.ts writes the ruri command, whose tui branch starts this"
       ]
     }
   },

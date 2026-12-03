@@ -1,26 +1,25 @@
 # ruri — App shell, state and tooling
 
-One layer of ruri's stack, owning `web/src/, web/index.html, eslint.config.js, scripts/run-tests.ts, vite.config.ts, scripts/session-settings.ts, scripts/sharing.ts, Makefile, package.json, scripts/build-main.ts, scripts/make-icon.sh, build/`. The whole stack, and how the layers connect, is in `.ruri/architecture.md`.
+One layer of ruri's stack, owning `web/src/, web/index.html, eslint.config.js, scripts/run-tests.ts, vite.config.ts, scripts/session-settings.ts, scripts/sharing.ts, Makefile, package.json, scripts/build-main.ts, scripts/make-icon.sh, build/, scripts/notarize.sh`. The whole stack, and how the layers connect, is in `.ruri/architecture.md`.
 Don't edit this file: ruri writes it. `ruri layer app-shell` prints it with every line numbered, what git says changed in this layer lately and what sessions learned working here; once you have read it that way, put right what your work changed — `ruri layer app-shell add|set|drop <section> …`. Where it and the code disagree, the code is right.
 
-This layer is the web app shell: entry HTML, React root, global zustand store with socket wiring, local-first prefs, and global manga-theme styles. It freezes a window nobody can see (minimised, hidden, another Space, or fully covered, not merely unfocused): inbound updates are held with only the latest kept and applied in one redraw on wake, while agents and terminals keep running. It also carries the Linux shell adaptations: Permissions settings renders a no-grants message instead of macOS calls and shortcuts use Ctrl on Linux. Newcomers must grasp that store.ts is the single state/socket hub all feature layers read, that held.ts owns the asleep hold-and-catch-up, and that styles.css plus the beat/awake/spin clocks define how anything may look or move.
+This layer is the web app shell: entry HTML, React root, global zustand store with socket wiring, local-first prefs, and global theme styles. It freezes a window nobody can see (minimised, hidden, another Space, or fully covered, not merely unfocused): inbound updates are held with only the latest kept and applied in one redraw on wake, while agents and terminals keep running. styles.css carries the manga theme tokens and the glass shapes (capsule buttons, rounder corners, a floating sidebar panel), and the beat/awake/spin clocks define how anything may move.
 
 ## Where to change what
 
 - **App root and page routing:** web/src/App.tsx, web/src/main.tsx, web/index.html
 - **Global store, socket and prefs:** web/src/store.ts, web/src/prefs.ts
 - **Asleep frozen hold and catch-up:** web/src/lib/held.ts, web/src/store.ts
-- **Global manga theme styles:** web/src/styles.css
+- **Global manga theme and glass styles:** web/src/styles.css
+- **Glass sidebar, top bar and prompt box shapes:** web/src/styles.css
+- **Empty-chat prompt box width:** web/src/styles.css
 - **Animation clocks:** web/src/lib/beat.ts, web/src/lib/spin.ts, web/src/lib/awake.ts
+- **Queued message hold-to-send and glass queue cards:** web/src/components/Queue.tsx, web/src/styles.css
 - **Fixture eyeball mode:** web/src/fixture.ts, web/src/store.ts
 - **Art tuner dev tool:** vite.config.ts
 - **Shared chat card pieces:** web/src/components/chat/AgentCard.tsx, web/src/components/chat/Icon.tsx, web/src/components/chat/empty.ts
 - **Script progress on agent cards and Agents page:** web/src/components/chat/AgentCard.tsx, web/src/lib/quiet.ts, web/src/components/AgentsPage.tsx, web/src/styles.css
-- **Build, lint and script tests:** vite.config.ts, eslint.config.js, scripts/run-tests.ts
-- **Settings pages (Linux permissions, Passwords, Accounts) and the account chip:** web/src/components/Settings.tsx, web/src/components/VaultDevices.tsx, web/src/components/Accounts.tsx, web/src/components/AccountPicker.tsx, web/src/lib/accounts.ts
-- **Terminal and composer Linux keys:** web/src/components/Terminal.tsx, web/src/components/Composer.tsx, web/src/components/Switcher.tsx, web/src/components/Sketch.tsx
-- **Team page roster:** web/src/components/TeamPage.tsx, web/src/components/ChatPane.tsx, web/src/store.ts, web/src/styles.css
-- **Chat pane and continuation display:** web/src/components/ChatPane.tsx, web/src/components/PermissionBanner.tsx, web/src/components/Exchange.tsx, web/src/store.ts
+- **Build, lint and script tests:** package.json, vite.config.ts, eslint.config.js, scripts/run-tests.ts
 
 ## How it works
 
@@ -35,17 +34,15 @@ This layer is the web app shell: entry HTML, React root, global zustand store wi
 - web/src/lib/held.ts — asleep hold queue keeping latest per kind with single-redraw catch-up
 - web/src/App.tsx — root component, page switch, connect-once and transcript prewarm
 - web/src/main.tsx — boot entry, pref-first paint, copy installer, fixture switch
-- web/src/styles.css — whole manga theme tokens, surfaces, motion-layer rules
+- web/src/styles.css — manga theme tokens, glass capsules and rounded surfaces, motion-layer rules
 - web/src/prefs.ts — localStorage-first pref cache in front of server prefs
+- web/src/components/Queue.tsx — queued prompt card with the hold-to-send fill
 - web/src/fixture.ts — canned ?fixture state for UI eyeballing without server
 - web/src/tuner.tsx — dev-only peek-band and hero-frame art placer
 - web/src/lib/beat.ts — slow shared tick clock for self-moving elements
 - web/src/lib/quiet.ts — newest script line and quiet-time readout for running scripts
 - vite.config.ts — dev server plus tuner-save endpoint with dev-origin check
 - web/src/components/TeamPage.tsx — team roster, Stop/Refresh controls, liaison card and unstaffed chips
-- web/src/components/Exchange.tsx — chat exchange rendering with continuation and handoff note
-- web/src/components/ChatPane.tsx — chat pane driving store team actions
-- web/src/components/Sidebar.tsx — project rows, folders, drag and row menu, staying lit while any of its chats is open
 
 ## Rules and traps
 
@@ -53,6 +50,7 @@ This layer is the web app shell: entry HTML, React root, global zustand store wi
 - Never touch the DOM when a tick changes nothing, and never move anything while asleep, out of view, or under prefers-reduced-motion. Asleep means unseen (document.hidden), never merely unfocused — a visible window that slept on blur froze chats mid-reply; focus only sets the peek band's drag region (data-unfocused).
 - A pref set this session wins over an arriving server snapshot — do not let hydrate overwrite touched keys.
 - Surfaces differ by shade, never by line or shadow: keep --edge invisible and use --rim for genuine frames.
+- Menus opened from the prompt box must stay nearly solid — a see-through menu let the conversation show sharp under every row.
 - Tuner page and tuner-save endpoint are dev-only and must never enter the app bundle or production build.
 - Fixture mode is screenshots and timing only — it never talks to a server or spends tokens.
 - Zip a .app with ditto -c -k --norsrc --noextattr --noacl --keepParent: plain ditto -c -k stores com.apple.provenance as ._ entries, and Finder's Archive Utility unpacks those as real ._ files inside Electron Framework.framework, breaking the signature (unsealed contents in an embedded framework).
@@ -70,4 +68,5 @@ This layer is the web app shell: entry HTML, React root, global zustand store wi
 - Terminals, agents and integrations — prefs.ts cache fronts server/prefs.ts over the socket
 - Project hooks — store.ts and styles.css carry the hooks UI state and styling; the hook logic itself lives in the integrations layer
 - Passwords vault — store.ts carries vault state the server sends over the socket for the Passwords page in Settings
-- Test scripts: composer, windows and previews — ?fixture and ?awake flags exist to be driven by shot/chips scripts
+- Accounts — store.ts sends a chat's own and a project's account picks over the protocol typed in shared/protocol.ts, and server/accounts.ts resolves which account a chat runs on
+- Trusted agents — store.ts and PermissionBanner.tsx show handed cards with their 'asked of' line and deadline, and TrustedAgents.tsx sends the trust choice over the protocol typed in shared/protocol.ts; the handoff decision itself lives on the server in server/trusted.ts

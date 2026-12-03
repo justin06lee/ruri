@@ -12,7 +12,7 @@ ruri maintains this file. Don't edit it by hand; it is rewritten whenever
 the library changes.
 
 ## sidebar-folders — the sidebar folders
-Folders in the left sidebar: a row with a chevron, a name and a count over the projects kept in it; click folds it, double-click renames, drag carries a project or a whole folder to another place. The order and the folders are one value the server keeps (shared/sidebar.ts) — change it only through those functions.
+Folders in the left sidebar, nested to any depth: a row with a chevron, a name, a count of the projects inside (at any depth) and a speech mark that opens the folder's agent; click folds, double-click renames, right-click for a folder inside or the agent's options, drag carries a project or a whole folder — into another folder too. The layout is one value the server keeps (shared/sidebar.ts).
 Its files: web/src/components/Sidebar.tsx, shared/sidebar.ts
 Reaches into: web/src/styles.css, web/src/store.ts
 Tags: nav, sidebar, drag, folders
@@ -83,6 +83,30 @@ The card a chat waits at, over the iPhone's prompt field (AskDock): leave to use
 Its files: ios/Ruri/Views/AskCards.swift
 Reaches into: ios/Ruri/Views/Composer.swift, ios/Ruri/ChatSession.swift, server/phoneChat.ts
 Tags: iphone, card, permission, question
+
+## trusted-agents-page — the trusted agents page
+Settings → Trusted agents: the projects whose chats answer cards and decide in the user's place; add from a dropdown, remove from the row, each with a second click. Only this page registers one (trusted_set).
+Its files: web/src/components/TrustedAgents.tsx
+Reaches into: web/src/components/Settings.tsx, web/src/components/FoldList.tsx, web/src/components/Dropdown.tsx
+Tags: settings, agents, trust
+
+## queued-prompt-cards — the queued prompt cards
+Desktop queue: prompts waiting behind a turn as cards you edit, remove, drag to reorder or fold together; hold one and it fills from the left (600ms, as on the phone) and is sent now. Pictured mid-hold.
+Its files: web/src/components/Queue.tsx
+Reaches into: web/src/styles.css, web/src/components/Composer.tsx
+Tags: queue, composer, hold
+
+## phone-model-menu — the phone's model menu
+In the iPhone chat's prompt box, beside the +: a glass capsule naming the chat's model and reasoning level; its menu lists the models the Mac's picker offers, grouped by who serves them (local ones under the Mac's name), then the model's levels. Fed by StatusReport.models; picks go to POST /chat/model.
+Its files: ios/Ruri/Views/ModelMenu.swift
+Reaches into: ios/Ruri/Views/Composer.swift, ios/Ruri/Model/Status.swift, ios/Ruri/RuriModel.swift
+Tags: iphone, composer, models, menu
+
+## models-catalog — the models catalog
+Settings → Models (ModelCatalog in Settings.tsx): every harness's models with a maker's mark, a star (what the composer offers) and draggable role tags; a model running on this machine carries a quiet "local" tag and Ollama's llama. Search matches name, id, harness and "local". Pictured searched for local.
+Its files: web/src/components/Settings.tsx
+Reaches into: web/src/components/Marks.tsx, web/src/lib/marks.ts, web/src/styles.css
+Tags: settings, models, local, catalog
 
 ## terminal-tabs — terminal tabs
 The numbered row across the top of the composer's terminal mode — one tab per shell, plus button and cmd-T for another, cmd-1..9 to switch. The row belongs to the server and is written to ~/.config/ruri/terminals.json, so it outlives the app; the shell processes don't.
@@ -200,7 +224,7 @@ On screen: .band-stage
 
 ## working-line — the working line
 The caption beside the thinking doodle while a turn runs: a rotating word, then elapsed time, output tokens streamed back, the reasoning effort, and — when nothing has come back for 90s — how long it has been quiet. Fed by a throttled `turn` message the server keeps per channel, so it survives a reload.
-Reaches into: web/src/components/Thinking.tsx:60, web/src/components/ChatPane.tsx:1789, web/src/styles.css:2497, server/server.ts:473
+Reaches into: web/src/components/Thinking.tsx:60, web/src/components/ChatPane.tsx:1789, web/src/styles.css (at `height: 15px;`), server/server.ts (at `ctx.crewManager.disposeAll();`)
 
 ## native-question-box — native question box
 Provider questions and typed forms with masked secret answers, defaults and validation.
@@ -212,7 +236,7 @@ Reaches into: web/src/components/ChatPane.tsx (at `? requestIdleCallback(grow, {
 
 ## model-effort-picker — model effort picker
 Reasoning choices come from the selected model’s own capability catalog.
-Reaches into: web/src/components/ChatPane.tsx:486, server/providers.ts:23
+Reaches into: web/src/components/ChatPane.tsx (at `* Half the scroll events in a session are nobody's doing: turns land above`), server/providers.ts:23
 
 ## home-tabs — the home tabs
 The chat | statistics strip at the top of Home, now over a track (HomeDeck): its inked pill is one element that glides to the tab picked, and the two pages slide past each other under it. Only the page showing stays mounted; the other goes up for the slide and comes down after.
@@ -240,7 +264,7 @@ Reaches into: web/src/components/ChatPane.tsx:1355, web/src/components/ChatPane.
 
 ## folded-composer-bar — the folded composer bar
 What the bottom of the composer becomes when the box is too narrow for three pickers and four buttons: one model menu with "Effort level" and "Permissions" rows opening flyouts beside it, and a ⋯ holding shell, draw and split. Folds on a real measurement of the bar's needs (Composer's `compact`), not a fixed breakpoint.
-Reaches into: web/src/components/ChatPane.tsx (at `useLayoutEffect(() => {`), web/src/components/ChatPane.tsx (at `// reading back, not following: nothing may re-bottom the view now`), web/src/components/Dropdown.tsx (at `* The composer's three pickers as one, for a box too narrow to hold them`), web/src/styles.css (at `/* ── the patch under a Write or Edit ──────────────────────────────── */`), web/src/styles.css:6848
+Reaches into: web/src/components/ChatPane.tsx (at `useLayoutEffect(() => {`), web/src/components/ChatPane.tsx (at `// reading back, not following: nothing may re-bottom the view now`), web/src/components/Dropdown.tsx (at `* The composer's three pickers as one, for a box too narrow to hold them`), web/src/styles.css (at `/* ── the patch under a Write or Edit ──────────────────────────────── */`), web/src/styles.css (at `color: var(--ink-soft);`)
 
 ## sidebar-rename-box — the sidebar rename box
 Double-click a project's row in the sidebar and its name becomes a box with the old name selected. Enter keeps, Escape drops, clicking away keeps. Renaming a project never touches its folder on disk. (Sessions are no longer in the sidebar: a project is its lead.)
@@ -287,7 +311,7 @@ Reaches into: web/src/styles.css (at `/* ── ruri — manga theme: warm paper
 
 ## fold-reply-pill — the fold reply pill
 Replaces the rail down an open reply's left edge: a "fold reply" pill heading the reply, held at the top of the view the whole way down a long one, dimming the reply under the pointer. Folded from halfway down, the view goes back up to the note it folded to.
-Reaches into: web/src/components/Exchange.tsx (at `<div className={`exchange-half${folds ? " folds" : ""}`} data-half="reply">`), web/src/styles.css:2993, web/src/components/ChatPane.tsx (at `// changes when the events do — not on every keystroke into the composer,`)
+Reaches into: web/src/components/Exchange.tsx (at `<div className={`exchange-half${folds ? " folds" : ""}`} data-half="reply">`), web/src/styles.css (at `left: -30px;`), web/src/components/ChatPane.tsx (at `// changes when the events do — not on every keystroke into the composer,`)
 
 ## statistics-page — the statistics page
 Home's second tab, where the projects board used to be: what it has cost (the ledger's three spans, then a row per project), what is running (each chat's live harness process with its memory, cpu and pid, off one `ps` — sampled only while this page is open), and what is left of each provider's usage windows.
@@ -413,3 +437,20 @@ Its files: web/src/components/ChatPane.tsx
 ## hooks-settings — the hooks settings
 Settings → Integrations, Hooks: under the page's For picker — everywhere edits the global hook (an On/Off switch that keeps everything as it is; command, webhook URL, write-only bearer token shown as '••••••• set' with Replace/Clear; 'midna found at …' and midna's default command, with a way back to it), a project its own (global hooks used here / kept off, its own On/Off once it has its own, plus its own command, URL and token). Send test event, what a hook is given (env, stdin JSON, retries), and recent deliveries (delivered / sending / retrying with tries and next try / failed, with the result). Fed by hooks_get / hooks (server/projectHooks.ts).
 Its files: web/src/components/Hooks.tsx
+
+## terminal-window — the terminal window
+ruri tui: the desktop window drawn in a terminal (Ink). Sidebar in the user's order with each chat's mark, the open chat streaming, the queue, cards answered from the keys, the prompt box with model/account/effort/permission pickers, gauges on the top line, Ctrl+K switcher. Every part is a pure function returning lines (view.ts, rows.ts, cards.ts); App.tsx sizes them and maps keys.
+Its files: tui/src/App.tsx, tui/src/view.ts, tui/src/rows.ts, tui/src/markdown.ts, tui/src/cards.ts, tui/src/editor.ts, tui/src/theme.ts
+Reaches into: tui/src/state.ts, tui/src/store.ts, tui/src/main.tsx, web/src/lib/accounts.ts, web/src/lib/fuzzy.ts
+Tags: terminal, tui, ink, cli
+
+## phone-running-dock — the phone's running scripts
+Over the iPhone chat's prompt field: each script the model left running and each agent at work, with its newest line and "printing" / "quiet 1m 35s". A tap opens its page (command and timed output, re-read every 2s). Fed by the frame's `running`; the page by GET /chat/running.
+Its files: ios/Ruri/Views/RunningViews.swift
+Reaches into: ios/Ruri/Views/Composer.swift, ios/Ruri/Model/Chat.swift, server/phoneChat.ts
+Tags: phone, scripts, agents, dock
+
+## liquid-glass — the liquid glass
+The iPhone app's glass on the desktop window: --glass-* tokens (translucent fill, blur, a lit top edge and rim, a soft lift) worn by what floats: the sidebar and Settings column as rounded panels off the window's edge, the top bar's round buttons, the Home strip, the jump pill, queued cards. Push buttons and segmented controls are capsules; the prompt box's pickers and tools are capsules and circles on its glass. Cards in a conversation stay rimless. A menu inside a glass box must be near-solid: the box is its backdrop root, so it has nothing to blur.
+Reaches into: web/src/styles.css (at `/* ── glass, as the iPhone app wears it (2026-11-25) ──────────────────`)
+Tags: theme, glass, look, styles

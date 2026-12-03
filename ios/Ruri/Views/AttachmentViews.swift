@@ -266,8 +266,8 @@ struct AttachmentStrip: View {
 }
 
 /// One file in the strip. A tap on its corner takes it off; held, it shows
-/// itself large, with a way to open it whole (Quick Look zooms, plays and
-/// shares) or take it off.
+/// itself large, with a way to open it whole — a picture in the viewer,
+/// anything else in Quick Look — or take it off.
 private struct Pending: View {
     static let side: CGFloat = 64
 
@@ -278,6 +278,7 @@ private struct Pending: View {
     /// One clipped on at another device, fetched from the Mac.
     @State private var fetched: Data?
     @State private var opened: URL?
+    @State private var viewing: ViewedPicture?
 
     private var data: Data? { attachment.data ?? fetched }
 
@@ -294,6 +295,7 @@ private struct Pending: View {
             }
             .accessibilityIdentifier("chat.pending")
             .quickLookPreview($opened)
+            .pictureViewer($viewing)
             .task(id: attachment.id) {
                 guard attachment.data == nil, attachment.kind == .image else { return }
                 fetched = try? await session.file(attachment.shown)
@@ -312,12 +314,12 @@ private struct Pending: View {
             }
     }
 
-    /// Its bytes — in hand, or from the Mac — where Quick Look can open them.
+    /// Its bytes — in hand, or from the Mac — opened.
     private func open() async {
         let bytes: Data?
         if let data { bytes = data } else { bytes = try? await session.file(attachment.shown) }
         guard let bytes else { return }
-        opened = Attaching.opened(bytes, id: attachment.id, name: attachment.name)
+        Attaching.open(bytes, of: attachment.shown, picture: $viewing, file: $opened)
     }
 }
 
@@ -459,13 +461,15 @@ struct Picture: UIViewRepresentable {
 }
 
 /// An attachment in a bubble: a picture as itself, anything else by its
-/// name. A tap opens it in Quick Look, which zooms, plays and shares.
+/// name. A tap opens it: a picture in the viewer (PictureViewer), where it
+/// zooms and a drag down puts it away; anything else in Quick Look.
 struct SentAttachment: View {
     var attachment: ChatAttachment
     var session: ChatSession
 
     @State private var data: Data?
     @State private var opened: URL?
+    @State private var viewing: ViewedPicture?
     @State private var opening = false
 
     /// A picture at its own shape — a wide GIF wide, a tall shot tall —
@@ -492,6 +496,7 @@ struct SentAttachment: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier("chat.attachment")
         .quickLookPreview($opened)
+        .pictureViewer($viewing)
         .task(id: attachment.id) {
             guard attachment.kind == .image else { return }
             data = try? await session.file(attachment)
@@ -502,6 +507,22 @@ struct SentAttachment: View {
         opening = true
         defer { opening = false }
         guard let bytes = try? await session.file(attachment) else { return }
-        opened = Attaching.opened(bytes, id: attachment.id, name: attachment.name)
+        Attaching.open(bytes, of: attachment, picture: $viewing, file: $opened)
+    }
+}
+
+extension Attaching {
+    /// Open an attachment's bytes: a picture in the viewer, with its file
+    /// beside it to share; anything else — or a picture that won't read —
+    /// in Quick Look, which plays and pages.
+    @MainActor
+    static func open(_ bytes: Data, of attachment: ChatAttachment, picture: Binding<ViewedPicture?>, file: Binding<URL?>) {
+        let written = opened(bytes, id: attachment.id, name: attachment.name)
+        if attachment.kind == .image, let image = Picture.image(bytes) {
+            PictureViewer.show(
+                ViewedPicture(id: attachment.id, image: image, name: attachment.name, file: written), in: picture)
+        } else {
+            file.wrappedValue = written
+        }
     }
 }

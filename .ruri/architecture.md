@@ -47,7 +47,7 @@ A desktop app for macOS and Linux for managing projects — each one lead agent 
 - scripts/ — capability smoke/dev scripts and Mac notarization
 - docs/, assets/ — feature and capability docs, app art
 - tui/ — Ink terminal client of the same server
-- ios/ — SwiftUI iPhone companion app; MacClient fetches chat attachments and AttachmentViews renders previews and animations
+- ios/ — SwiftUI iPhone companion app; MacClient fetches chat attachments; AttachmentViews previews and animations; PictureViewer swipe-to-close picture viewer
 - ios/RuriTests/, ios/RuriUITests/ — phone unit and UI tests
 
 ## How to run it

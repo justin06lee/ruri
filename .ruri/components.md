@@ -454,3 +454,9 @@ Tags: phone, scripts, agents, dock
 The iPhone app's glass on the desktop window: --glass-* tokens (translucent fill, blur, a lit top edge and rim, a soft lift) worn by what floats: the sidebar and Settings column as rounded panels off the window's edge, the top bar's round buttons, the Home strip, the jump pill, queued cards. Push buttons and segmented controls are capsules; the prompt box's pickers and tools are capsules and circles on its glass. Cards in a conversation stay rimless. A menu inside a glass box must be near-solid: the box is its backdrop root, so it has nothing to blur.
 Reaches into: web/src/styles.css (at `/* ── glass, as the iPhone app wears it (2026-11-25) ──────────────────`)
 Tags: theme, glass, look, styles
+
+## phone-picture-viewer — the phone's picture viewer
+The iPhone's full-screen picture preview: a tapped chat picture whole on black, pinch or double-tap to zoom, share and close in the corners (a tap hides them), and a drag down pulls it over the conversation and closes it. Hang it with .pictureViewer($viewed) and open with PictureViewer.show; the dismiss pan only begins while the picture isn't zoomed.
+Its files: ios/Ruri/Views/PictureViewer.swift
+Reaches into: ios/Ruri/Views/AttachmentViews.swift
+Tags: iphone, viewer, zoom, preview, image

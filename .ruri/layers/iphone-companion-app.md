@@ -16,7 +16,6 @@ A SwiftUI phone client paired with one or more ruri computers over certificate-p
 - **Pictures in replies and attachments: inline display, animated GIFs, and full-size view:** ios/Ruri/Views/AttachmentViews.swift, ios/Ruri/ChatSession.swift, ios/Ruri/Views/ChatView.swift, ios/RuriTests/RuriTests.swift
 - **Question cards asked by a chat, with their Back button:** ios/Ruri/Views/AskCards.swift, ios/Ruri/Views/Theme.swift
 - **Markdown in replies, including tables:** ios/Ruri/Views/Markdown.swift, ios/RuriTests/RuriTests.swift, ios/demo/mac/DevMac.swift
-- **Home chat entry:** ios/Ruri/Views/HomeView.swift, ios/Ruri/Views/Rows.swift
 
 ## How it works
 
@@ -24,6 +23,7 @@ A SwiftUI phone client paired with one or more ruri computers over certificate-p
 - **Live status to screen:** RuriModel opens the status stream while in front → each StatusReport replaces the picture, sidebar, limits and heard time → a chat whose turn ended but whose scripts or agents still run shows as working, with 'A script running in the background' → a dropped line reopens at once after a live one, then after longer waits; unreachable, the last picture shows with its age → HomeView renders Working now, Limits, Needs you, then SidebarList: zzz idle, dragon head working, blue dot needs-you, red mark stopped
 - **Showing a picture in a reply:** the Mac pulls each picture a reply draws, or a tool opens, and sends it with that reply → ChatSession keeps it as an attachment on the reply; a tool's picture goes with the next text the session says, or shows alone if nothing follows → MacClient fetches the picture from the Mac and AttachmentViews decodes and caches it → ChatView places it under the reply's text; GIFs animate frame by frame → a tap opens it full size
 - **Watching a background script:** ChatSession gets the Mac's running list for the open chat → RunningViews shows a pill row per script or agent above the prompt box: what it is for, its newest line, and 'printing' or 'quiet' with time → a tap opens its page: the status under the title, then the command and output with times, or an agent's own conversation → the open page refreshes every two seconds while it runs
+- **Shipping a TestFlight build:** make testflight archives the app → the export reads ios/ExportOptions.plist and signs with the Apple Distribution certificate and the local App Store profile → the signed archive is uploaded to App Store Connect → Apple processes the build before it appears in TestFlight
 
 ## Key files
 
@@ -36,7 +36,6 @@ A SwiftUI phone client paired with one or more ruri computers over certificate-p
 - ios/Ruri/Views/AttachmentViews.swift — picture and attachment views, animated GIF decoding and caching, and the full-size view
 - ios/Ruri/Views/RunningViews.swift — the running pill rows above the prompt box and a script's or agent's page
 - ios/Ruri/Views/DragonHead.swift — the chomping dragon head drawn for working rows and replies being written
-- ios/Ruri/Views/MadeScreens.swift — debug screens on made-up data, opened at launch by RURI_TEST_SCREEN for UI tests needing no Mac (RuriUITests/PictureTests taps a chat's pictures)
 
 ## Rules and traps
 

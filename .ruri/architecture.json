@@ -2365,13 +2365,6 @@
             "ios/RuriTests/RuriTests.swift",
             "ios/demo/mac/DevMac.swift"
           ]
-        },
-        {
-          "name": "Home chat entry",
-          "files": [
-            "ios/Ruri/Views/HomeView.swift",
-            "ios/Ruri/Views/Rows.swift"
-          ]
         }
       ],
       "flows": [
@@ -2412,6 +2405,15 @@
             "a tap opens its page: the status under the title, then the command and output with times, or an agent's own conversation",
             "the open page refreshes every two seconds while it runs"
           ]
+        },
+        {
+          "name": "Shipping a TestFlight build",
+          "steps": [
+            "make testflight archives the app",
+            "the export reads ios/ExportOptions.plist and signs with the Apple Distribution certificate and the local App Store profile",
+            "the signed archive is uploaded to App Store Connect",
+            "Apple processes the build before it appears in TestFlight"
+          ]
         }
       ],
       "files": [
@@ -2423,8 +2425,7 @@
         "ios/Ruri/Views/ChatView.swift — the conversation screen with queue, field, earlier-messages button, reply pictures and the chat's account menu",
         "ios/Ruri/Views/AttachmentViews.swift — picture and attachment views, animated GIF decoding and caching, and the full-size view",
         "ios/Ruri/Views/RunningViews.swift — the running pill rows above the prompt box and a script's or agent's page",
-        "ios/Ruri/Views/DragonHead.swift — the chomping dragon head drawn for working rows and replies being written",
-        "ios/Ruri/Views/MadeScreens.swift — debug screens on made-up data, opened at launch by RURI_TEST_SCREEN for UI tests needing no Mac (RuriUITests/PictureTests taps a chat's pictures)"
+        "ios/Ruri/Views/DragonHead.swift — the chomping dragon head drawn for working rows and replies being written"
       ],
       "rules": [
         "The phone must only read and send what its key allows; a readOnly key shows status only and cannot send chats",

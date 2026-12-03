@@ -2343,12 +2343,12 @@
           ]
         },
         {
-          "name": "Pictures in replies and attachments: inline display, animated GIFs, and full-size view",
+          "name": "Pictures in replies and attachments, GIFs, and the viewer a tap opens",
           "files": [
             "ios/Ruri/Views/AttachmentViews.swift",
+            "ios/Ruri/Views/PictureViewer.swift",
             "ios/Ruri/ChatSession.swift",
-            "ios/Ruri/Views/ChatView.swift",
-            "ios/RuriTests/RuriTests.swift"
+            "ios/RuriUITests/PictureTests.swift"
           ]
         },
         {

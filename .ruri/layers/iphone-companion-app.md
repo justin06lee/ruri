@@ -13,7 +13,7 @@ A SwiftUI phone client paired with one or more ruri computers over certificate-p
 - **Usage limits card, account menus and a chat's model menu:** ios/Ruri/Views/AccountMenu.swift, ios/Ruri/Views/ModelMenu.swift, ios/Ruri/Model/Status.swift, ios/Ruri/RuriModel.swift
 - **Sidebar layout: nested folders, stars, reordering and folds:** ios/Ruri/Views/SidebarList.swift, ios/Ruri/Model/Status.swift, ios/Ruri/Views/Rows.swift, ios/Ruri/Views/HomeView.swift
 - **A chat's conversation, history paging and live stream:** ios/Ruri/ChatSession.swift, ios/Ruri/Views/ChatView.swift, ios/Ruri/Connection/MacClient.swift, ios/Ruri/Model/Chat.swift
-- **Pictures in replies and attachments: inline display, animated GIFs, and full-size view:** ios/Ruri/Views/AttachmentViews.swift, ios/Ruri/ChatSession.swift, ios/Ruri/Views/ChatView.swift, ios/RuriTests/RuriTests.swift
+- **Pictures in replies and attachments, GIFs, and the viewer a tap opens:** ios/Ruri/Views/AttachmentViews.swift, ios/Ruri/Views/PictureViewer.swift, ios/Ruri/ChatSession.swift, ios/RuriUITests/PictureTests.swift
 - **Question cards asked by a chat, with their Back button:** ios/Ruri/Views/AskCards.swift, ios/Ruri/Views/Theme.swift
 - **Markdown in replies, including tables:** ios/Ruri/Views/Markdown.swift, ios/RuriTests/RuriTests.swift, ios/demo/mac/DevMac.swift
 

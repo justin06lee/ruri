@@ -530,6 +530,63 @@ export function ideaDraftKey(projectId: string): string {
  * that names one. Interface only: screens, panels, controls — never the
  * backend. Keyed by PROJECT id; every project has its own library.
  */
+/* ── the design sheet (mycelium's: `myc sheet --json`, /api/sheet) ──── */
+
+/** What the user says of an item on the design sheet. */
+export type DesignVerdict = "approve" | "change" | "discuss";
+/** The sheet's levels, smallest first; an item with none is unsorted. */
+export const DESIGN_LEVELS = ["atom", "molecule", "organism", "template", "page"] as const;
+export type DesignLevel = (typeof DESIGN_LEVELS)[number];
+
+/** One message in an item's thread: the user's ("you") or an agent's.
+ *  `images` are data URLs, or names the playground serves at
+ *  /api/design/shot?name=. */
+export interface DesignNote {
+  author: string;
+  text: string;
+  at: string;
+  images?: string[];
+}
+
+/** A component on the sheet, as mycelium hands it over. */
+export interface DesignItem {
+  slug: string;
+  name: string;
+  note: string;
+  level: DesignLevel | null;
+  kind?: string;
+  status: string;
+  /** Where the playground renders it (`/c/<slug>`), when a browser can. */
+  render?: string;
+  /** Why it doesn't render, when it doesn't. */
+  why?: string;
+  examples: string[];
+  verdict: DesignVerdict | null;
+  thread: DesignNote[];
+  /** The version the user last approved. */
+  approved?: { snapshot: string; at: string };
+  /** What changed since then, and where the approved version renders. */
+  changed?: { own: string[]; other: string[]; before?: string };
+}
+
+/** One group of the project's design tokens. */
+export interface DesignTokenGroup {
+  id: string;
+  title: string;
+  tokens: Array<{ name: string; value: string }>;
+  verdict: DesignVerdict | null;
+  thread: DesignNote[];
+}
+
+export interface DesignSheet {
+  name: string;
+  levels: Array<{ level: DesignLevel; title: string }>;
+  tokens: DesignTokenGroup[];
+  items: DesignItem[];
+  /** Components in the code that aren't on the sheet yet. */
+  inbox: Array<{ file: string; symbol: string; kind: string; suggested: string }>;
+}
+
 export interface NamedComponent {
   id: string;
   /** What the user calls it. */
@@ -2641,6 +2698,21 @@ export type ClientMessage =
    *  answered as `component_play`. Asked again while a render is on
    *  screen: the playground stops some minutes after the last ask. */
   | { type: "component_play"; projectId: string }
+  /** The project's design sheet (server/designSheet.ts), answered as
+   *  `design_sheet`; asked again while the page is open. */
+  | { type: "design_sheet_get"; projectId: string }
+  /** What the user says of an item: a verdict (null takes it back), a
+   *  note, pictures (data URLs). An approval keeps that version. */
+  | {
+      type: "design_review";
+      projectId: string;
+      id: string;
+      verdict?: DesignVerdict | null;
+      text?: string;
+      images?: string[];
+    }
+  /** A changed item: keep what it is now, or put its own files back. */
+  | { type: "design_keep"; projectId: string; id: string; keep: "new" | "old" }
   /** Whether mycelium is on this machine and, with a project, how its
    *  library stands against the code; answered as `mycelium`. `link`
    *  ties what can be tied first (a scan of the code). */
@@ -3127,6 +3199,16 @@ export type ServerMessage =
   | { type: "mycelium"; found: string | null; projectId?: string; unnamed?: number }
   /** Where a project's components render live, or why they can't. */
   | { type: "component_play"; projectId: string; url?: string; error?: string }
+  /** A project's design sheet and where its frames render — or why not;
+   *  `said`, what the last action came back with when it didn't go. */
+  | {
+      type: "design_sheet";
+      projectId: string;
+      url?: string;
+      sheet?: DesignSheet;
+      error?: string;
+      said?: string;
+    }
   /** Who may message whom, and the latest messages between agents. */
   | { type: "talk"; policy: TalkPolicy; letters: TalkLetter[] }
   /** The agents the user trusts to decide in their place. */

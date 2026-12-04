@@ -243,6 +243,16 @@ const samples: { [K in ClientMessage["type"]]: Extract<ClientMessage, { type: K 
   taste_get: { type: "taste_get" },
   mycelium_get: { type: "mycelium_get", projectId: "p1", link: true },
   component_play: { type: "component_play", projectId: "p1" },
+  design_sheet_get: { type: "design_sheet_get", projectId: "p1" },
+  design_review: {
+    type: "design_review",
+    projectId: "p1",
+    id: "button",
+    verdict: "change",
+    text: "a bit less padding",
+    images: ["data:image/png;base64,AAAA"],
+  },
+  design_keep: { type: "design_keep", projectId: "p1", id: "button", keep: "old" },
   taste_learn: { type: "taste_learn", projectId: "p" },
   mcp_add: {
     type: "mcp_add",

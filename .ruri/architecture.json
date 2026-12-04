@@ -14,7 +14,7 @@
     "MCP servers, plugins, marketplaces, and secrets via Settings",
     "Audited project memory, semantic recall, git state, architecture sheets, session notes, and catchup",
     "Arranged sidebar and split shell pane",
-    "Frontend component library with freshness stamps, auto-refresh, picture capture, and per-project mycelium toggle",
+    "Component library and design-sheet review: verdicts, pictures, Keep new/old, freshness stamps",
     "Model-decided self-compaction with context notices and handoff notes",
     "/clear starts a zero-context session while folding old chat as history"
   ],
@@ -246,7 +246,8 @@
         "server/handlers/components.ts",
         "server/handlers/skills.ts",
         "server/checkouts.ts",
-        "shared/librarySearch.ts"
+        "shared/librarySearch.ts",
+        "server/designSheet.ts"
       ]
     },
     {
@@ -397,13 +398,13 @@
     }
   ],
   "layout": [
-    "server/ — Node backend: sessions, chats, queue, checkpoints, memory, bridge, vault, accounts, routes, slash commands",
+    "server/ — Node backend: sessions, chats, queue, checkpoints, memory, bridge, vault, accounts, routes, slash commands, design-sheet relay",
     "server/phoneChat.ts, server/drafts.ts — phone chat stream, prompt-box attachments synced between Mac and phone, waiting-card answers",
     "server/handlers/ — WebSocket/HTTP handlers per surface",
     "server/heic.ts — HEIC to JPEG conversion at upload and when serving images",
     "server/projectHooks.ts, server/projectWatch.ts, server/handlers/hooks.ts — project hooks and delivery handlers",
     "web/src/ — React UI: ChatPane, Composer, Queue, Sidebar, Settings, theming",
-    "web/src/components/ — chat, attachments, bridge, agents, architecture, ideas, tracker, accounts views",
+    "web/src/components/ — chat, attachments, bridge, agents, architecture, ideas, tracker, accounts, design-sheet views (DesignSheet.tsx)",
     "web/src/components/Hooks.tsx, Terminal.tsx — hook settings and bottom shell pane",
     "web/src/lib/ — markdown, markers, models, transcript, effects, peek band helpers, accounts",
     "shared/ — wire contract, client schema, question input, sidebar layout",
@@ -1044,6 +1045,15 @@
           ]
         },
         {
+          "name": "Design sheet view",
+          "files": [
+            "web/src/components/DesignSheet.tsx",
+            "web/src/store.ts",
+            "web/src/components/ChatPane.tsx",
+            "web/src/styles.css"
+          ]
+        },
+        {
           "name": "Asleep frozen hold and catch-up",
           "files": [
             "web/src/lib/held.ts",
@@ -1103,24 +1113,6 @@
             "web/src/components/chat/Icon.tsx",
             "web/src/components/chat/empty.ts"
           ]
-        },
-        {
-          "name": "Script progress on agent cards and Agents page",
-          "files": [
-            "web/src/components/chat/AgentCard.tsx",
-            "web/src/lib/quiet.ts",
-            "web/src/components/AgentsPage.tsx",
-            "web/src/styles.css"
-          ]
-        },
-        {
-          "name": "Build, lint and script tests",
-          "files": [
-            "package.json",
-            "vite.config.ts",
-            "eslint.config.js",
-            "scripts/run-tests.ts"
-          ]
         }
       ],
       "flows": [
@@ -1145,6 +1137,16 @@
           ]
         },
         {
+          "name": "Design sheet review",
+          "steps": [
+            "project page menu in web/src/components/ChatPane.tsx opens Design sheet beside Components",
+            "web/src/store.ts requests the project's sheet over the protocol",
+            "web/src/components/DesignSheet.tsx groups items by layer with the inbox of unsorted components",
+            "a verdict and note are saved per item, with pictures pasted or dropped into the note",
+            "a changed item shows Approved and Now side by side with Keep new / Keep old"
+          ]
+        },
+        {
           "name": "Fixture screenshot pass",
           "steps": [
             "open ?fixture to run web/src/fixture.ts installFixture",
@@ -1165,6 +1167,7 @@
       ],
       "files": [
         "web/src/store.ts — global zustand store, socket send/watchers, drafts and transcripts",
+        "web/src/components/DesignSheet.tsx — design sheet page: layers, verdicts, notes and Keep new/old",
         "web/src/lib/held.ts — asleep hold queue keeping latest per kind with single-redraw catch-up",
         "web/src/App.tsx — root component, page switch, connect-once and transcript prewarm",
         "web/src/main.tsx — boot entry, pref-first paint, copy installer, fixture switch",
@@ -1175,8 +1178,7 @@
         "web/src/tuner.tsx — dev-only peek-band and hero-frame art placer",
         "web/src/lib/beat.ts — slow shared tick clock for self-moving elements",
         "web/src/lib/quiet.ts — newest script line and quiet-time readout for running scripts",
-        "vite.config.ts — dev server plus tuner-save endpoint with dev-origin check",
-        "web/src/components/TeamPage.tsx — team roster, Stop/Refresh controls, liaison card and unstaffed chips"
+        "web/src/components/ChatPane.tsx — chat pane and the project page menu that opens pages"
       ],
       "rules": [
         "No CSS animations for ambient motion — drive steps from lib/beat.ts or lib/spin.ts so Chromium composites one layer instead of repainting at display rate.",
@@ -1186,10 +1188,10 @@
         "Menus opened from the prompt box must stay nearly solid — a see-through menu let the conversation show sharp under every row.",
         "Tuner page and tuner-save endpoint are dev-only and must never enter the app bundle or production build.",
         "Fixture mode is screenshots and timing only — it never talks to a server or spends tokens.",
-        "Zip a .app with ditto -c -k --norsrc --noextattr --noacl --keepParent: plain ditto -c -k stores com.apple.provenance as ._ entries, and Finder's Archive Utility unpacks those as real ._ files inside Electron Framework.framework, breaking the signature (unsealed contents in an embedded framework).",
-        "Never launch a second ruri build (a release copy, a test bundle) with only RURI_USER_DATA set: it claims port 7776 and SIGTERMs the running ruri's server (server/port.ts reclaim). Set RURI_PORT, RURI_CONFIG_DIR and RURI_USER_DATA, and open -n.",
-        "electronLanguages keeps both en (macOS en.lproj) and en-US (Linux locales/en-US.pak): with en alone the Linux build ships an empty locales/. Smoke-test Linux tarballs with ruri-release-cache/v0.77.0/linux-smoke.sh, which must see ruri stay up, not just answer once.",
-        "Every release also bumps Casks/ruri.rb in justin06lee/homebrew-tap (version and both sha256s; check with brew style, brew audit --cask --strict --online, brew fetch --cask) and ruri.codes' src/release.ts VERSION. Its links use releases/latest/download/<name>, so the asset names never change."
+        "Leaving cards in the design sheet keep their fade timer across re-renders — clearing it on every render leaves a card stuck half-faded.",
+        "Keep the design sheet's thread length as plain state set at mount — reading a ref during render fails lint.",
+        "A scratch ruri window connects only from dev origin port 5173 — start vite there or the window stays on reconnecting with no projects.",
+        "Zip a .app with ditto -c -k --norsrc --noextattr --noacl --keepParent: plain ditto -c -k stores com.apple.provenance as ._ entries, and Finder's Archive Utility unpacks those as real ._ files inside Electron Framework.framework, breaking the signature (unsealed contents in an embedded framework)."
       ],
       "edges": [
         "Protocol — store.ts types every client/server message from shared/protocol.ts",
@@ -1197,11 +1199,11 @@
         "Appearance — tuner.tsx writes src/peek.ts and styles.css carries theme tokens theme.ts paints into",
         "Chat runs and queue — store watchers deliver server transcripts, queue, progress and permissions",
         "Background scripts — the newest script line and quiet time arrive from the server over the protocol typed in shared/protocol.ts, and AgentCard and AgentsPage render them",
+        "Design sheet — store.ts requests a project's sheet and review/keep actions over the protocol typed in shared/protocol.ts, and server/designSheet.ts relays them from the project's mycelium playground",
         "Terminals, agents and integrations — prefs.ts cache fronts server/prefs.ts over the socket",
         "Project hooks — store.ts and styles.css carry the hooks UI state and styling; the hook logic itself lives in the integrations layer",
         "Passwords vault — store.ts carries vault state the server sends over the socket for the Passwords page in Settings",
-        "Accounts — store.ts sends a chat's own and a project's account picks over the protocol typed in shared/protocol.ts, and server/accounts.ts resolves which account a chat runs on",
-        "Trusted agents — store.ts and PermissionBanner.tsx show handed cards with their 'asked of' line and deadline, and TrustedAgents.tsx sends the trust choice over the protocol typed in shared/protocol.ts; the handoff decision itself lives on the server in server/trusted.ts"
+        "Accounts — store.ts sends a chat's own and a project's account picks over the protocol typed in shared/protocol.ts, and server/accounts.ts resolves which account a chat runs on"
       ]
     },
     "chat-runs-queue": {
@@ -1231,11 +1233,12 @@
           ]
         },
         {
-          "name": "default model, reasoning level and account for each chat (a chat's own account wins over its project's)",
+          "name": "each chat's model, reasoning level and account (its own account over its project's), and agents switching them (set_chat_model, list_accounts, limit-failure words)",
           "files": [
             "server/chats.ts",
             "server/channel.ts",
-            "server/dispatch.ts"
+            "server/chatSwitch.ts",
+            "server/handlers/talk.ts"
           ]
         },
         {
@@ -1481,7 +1484,7 @@
       ]
     },
     "library-skills-sweeps": {
-      "summary": "This layer keeps each project's component library — user names, handles, code refs, and screenshots — plus repo-wide naming sweeps and harness skills. The store is server/components.ts with the agent CLI in server/library.ts; handlers, refresh, screenshots, sweeps, and skills orbit it. Newcomer idea: the filesystem and git are truth — this layer indexes, names, and photographs what exists, never renders it.",
+      "summary": "This layer keeps each project's component library (user names, handles, code refs, and screenshots), plus repo-wide naming sweeps and harness skills. The store is server/components.ts with the agent CLI in server/library.ts; handlers, refresh, screenshots, sweeps, and skills orbit it. Newcomer idea: the filesystem and git are truth. This layer indexes, names, and photographs what exists, and never renders it.",
       "map": [
         {
           "name": "Component store and naming tools",
@@ -1553,9 +1556,10 @@
           ]
         },
         {
-          "name": "Live components (mycelium), on or off per project",
+          "name": "Live components (mycelium) and the design sheet, on or off per project",
           "files": [
             "server/mycelium.ts",
+            "server/designSheet.ts",
             "server/handlers/components.ts",
             "server/handlers/projects.ts"
           ]
@@ -1601,7 +1605,7 @@
       "files": [
         "server/components.ts — per-project component index, store, mention detection, model tools",
         "server/library.ts — agent ruri CLI: search/show/add/register, copy planning, arg parsing",
-        "server/handlers/components.ts — app-side host, naming tools, refresh orchestration, library endpoint",
+        "server/handlers/components.ts — app-side host, naming tools, refresh orchestration, library endpoint, shared playground start",
         "server/sweep.ts — repo skim naming pass for unnamed UI files",
         "server/libraryRefresh.ts — files followed through git's renames (staged too) and the project's worktrees, line refs found again by anchor text or the component's own classes, commit history for the review",
         "server/shots.ts — dev-server boot and selector screenshot capture via CaptureHost",
@@ -1609,7 +1613,8 @@
         "server/photographer.ts — prompt for agent-driven photos of unpictured/changed entries",
         "server/handlers/skills.ts — skills page messages, command menu data, pushSkills",
         "server/checkouts.ts — which checkout a session's shell is in (a git worktree counts), the project's worktrees, a component's code signature (codeSig) and the text of lines it reaches (anchorsAt)",
-        "shared/librarySearch.ts — the one search the ruri command and the Components page share (stems, prefixes, UI synonyms, typos, partial matches ranked), and searchTerms/wordMatches for marking what matched"
+        "shared/librarySearch.ts — the one search the ruri command and the Components page share (stems, prefixes, UI synonyms, typos, partial matches ranked), and searchTerms/wordMatches for marking what matched",
+        "server/designSheet.ts — the design sheet's data path: relays sheet, verdicts, notes and keep new/old between the window and the project's playground"
       ],
       "rules": [
         "Never invent components or screenshots: files, selectors, and pictures must be observed from source or a running app.",
@@ -1625,7 +1630,8 @@
         "Server runtime and transport — uploads storedFilePath, config/ruri dirs, dispatch, channel project resolution",
         "Bridge / Desktop shell — CaptureHost loads URLs in hidden window and captures element rectangles",
         "Agent harnesses — smallmodel naming pass feeds sweep; harnesses consume skills and library via ruri CLI",
-        "Appearance (Components page) — imports shared/librarySearch.ts; reads NamedComponent confirmed/missing; sends component_current and component_update found:false"
+        "Appearance (Components page) — imports shared/librarySearch.ts; reads NamedComponent confirmed/missing; sends component_current and component_update found:false",
+        "Design sheet view (window) — handlers/components.ts exposes the shared playground start its data path uses; server/designSheet.ts relays mycelium's sheet to the window"
       ]
     },
     "terminals-agents-integrations": {
@@ -1672,6 +1678,12 @@
           ]
         },
         {
+          "name": "Agent tools for listing accounts and switching a chat's model (the switch logic is the chat-runs-queue layer's)",
+          "files": [
+            "scripts/talk.ts"
+          ]
+        },
+        {
           "name": "MCP servers / plugins / marketplaces",
           "files": [
             "server/integrations.ts",
@@ -1709,14 +1721,6 @@
           "name": "Desktop host bridge (picker, permissions, windows)",
           "files": [
             "server/handlers/host.ts"
-          ]
-        },
-        {
-          "name": "Project hooks (idle/blocked/test events to midna, commands, webhooks)",
-          "files": [
-            "server/projectHooks.ts",
-            "server/handlers/hooks.ts",
-            "scripts/project-hooks.ts"
           ]
         }
       ],
@@ -1782,8 +1786,7 @@
         "server/handlers/settings.ts — settings socket handlers for model, effort, folders, art, and the Passwords page",
         "server/music.ts — folder-as-playlist music library scan and same-origin track serving",
         "server/prefs.ts — machine-scoped untyped window preference bag",
-        "server/projectHooks.ts — HookCenter (hooks.json config with on/off, midna default, deliveries, retries, midna receipts) and the payload builder; projectBusy/fireProjectEvent/sendTestEvent for the rest of the server",
-        "server/handlers/hooks.ts — hooks_get / hooks_set / hooks_test socket handlers"
+        "server/projectHooks.ts — HookCenter (hooks.json config with on/off, midna default, deliveries, retries, midna receipts) and the payload builder; projectBusy/fireProjectEvent/sendTestEvent for the rest of the server"
       ],
       "rules": [
         "Never write a harness config format by hand; every integration change goes through that CLI's own command.",
@@ -1795,8 +1798,7 @@
         "A hook's bearer token never leaves the server: hooks.json is 0600 and windows see hasToken only — not prefs, the project record or the vault, all of which reach windows or every agent.",
         "Event data reaches a hook command through RURI_EVENT_*/RURI_PROJECT_* env vars, never spliced into the command line. Tests: RURI_MIDNA=\"\" or a stub, MIDNA_URL/MIDNA_TOKEN at a stand-in for the real CLI, RURI_HOOK_RETRY_MS to shorten the backoff.",
         "Script stretch times are in-memory marks, never written: after a restart an old script's page is one untimed block. RURI_SCRIPT_LOOK_MS / RURI_SCRIPT_TELL_MS shorten the watch in tests.",
-        "Only Terminals.list() mints a first tab; add() and close() read this.tabs directly so a channel can stay empty.",
-        "Changing a default effort must not stamp existing projects or Home with the old value; levels nobody picked follow the default, and only a pick stored on a chat is kept."
+        "Only Terminals.list() mints a first tab; add() and close() read this.tabs directly so a channel can stay empty."
       ],
       "edges": [
         "Agent harnesses — integration changes take effect only when a harness next starts; warm sessions retired idle",
@@ -1805,11 +1807,12 @@
         "Server runtime and transport — music served over /music/* same-origin; prefs/config live machine-side",
         "Chat runs and queue — server/projectWatch.ts decides idle/blocked and calls projectBusy/fireProjectEvent; delivery and the payload are this layer's",
         "Chat runs and queue — agent-to-agent talk messages are routed through server/dispatch.ts",
+        "Chat runs and queue — scripts/talk.ts exposes list_accounts and set_chat_model to agents; a switch applies from the chat's next turn, and an account change restarts its idle process",
         "Vault — the Passwords page in Settings reads vault-held secrets through server/handlers/settings.ts; the vault layer owns the secret store"
       ]
     },
     "server-runtime-transport": {
-      "summary": "The Node HTTP + WebSocket transport everything rides on: one port serves the UI, uploads and the socket every window talks over, assembled around a shared ServerContext in server/server.ts. It enforces origin and token gates and routes domain work to handlers. It also carries shared chat, phone, sidebar, agent, model, account, and secret state across devices.",
+      "summary": "The Node HTTP + WebSocket transport everything rides on: one port serves the UI, uploads and the socket every window talks over, assembled around a shared ServerContext in server/server.ts. It enforces origin and token gates and routes domain work to handlers. It also carries shared chat, phone, sidebar, agent, model, account, and secret state across devices, and lets agents switch a chat's model or account when a usage limit is hit.",
       "map": [
         {
           "name": "Server assembly and startup",
@@ -1886,6 +1889,24 @@
             "server/projects.ts",
             "server/projectWatch.ts"
           ]
+        },
+        {
+          "name": "Agent switching a chat's model or account (list_accounts, set_chat_model) and limit failures",
+          "files": [
+            "server/chatSwitch.ts",
+            "server/handlers/talk.ts",
+            "server/talk.ts",
+            "server/sessions.ts"
+          ]
+        },
+        {
+          "name": "Design sheet (playground sheet, verdicts, keep new/old)",
+          "files": [
+            "server/designSheet.ts",
+            "server/handlers/components.ts",
+            "shared/protocol.ts",
+            "shared/clientSchema.ts"
+          ]
         }
       ],
       "flows": [
@@ -1951,7 +1972,12 @@
         "server/readable.ts — serves uploads back to windows, HEIC as JPEG",
         "server/drafts.ts — prompt-box text and attachments, held on the Mac",
         "server/phoneChat.ts — builds phone chat state and preserves session picture names and extensions",
-        "server/usage.ts — account usage limits and the sign-in renewal behind them"
+        "server/usage.ts — account usage limits and the sign-in renewal behind them",
+        "server/chatSwitch.ts — applies an agent's model, effort or account change to a chat from its next turn",
+        "server/handlers/talk.ts — the agent talk tools, including the switch and limit-failure answers",
+        "server/talk.ts — which chats an agent may reach, per the talk settings",
+        "server/designSheet.ts — relays a project's design sheet and review/keep actions from its playground",
+        "server/handlers/components.ts — component handlers, including the shared start-playground helper"
       ],
       "rules": [
         "Never put domain logic in routes/socket — dispatch to server/handlers/index.ts; what each message does lives per-domain.",
@@ -1961,15 +1987,18 @@
         "Persist carefully: uploads as URL-backed files, never inline base64 in transcript events; stores keep their config folder fixed when created.",
         "HEIC/HEIF is converted to JPEG on upload and again when served; a HEIC file must never reach a window as-is.",
         "Saved sidebar layouts from before folder nesting must still load unchanged.",
-        "Session picture names must retain their file extensions so the phone's Quick Look can identify the image format."
+        "Session picture names must retain their file extensions so the phone's Quick Look can identify the image format.",
+        "A chat's account or model change must restart its idle process; otherwise the old account keeps serving turns and can hit the same limit again.",
+        "The socket origin check admits only the dev origin on port 5173; a window served from any other port is turned away, so a scratch server must be reached from 5173."
       ],
       "edges": [
         "Protocol — every socket message is typed and validated in shared/protocol.ts and shared/clientSchema.ts",
-        "Chat runs and queue — handlers under server/handlers/* implement prompt/turn/rewind semantics on ServerContext",
+        "Chat runs and queue — handlers under server/handlers/* implement prompt/turn/rewind semantics on ServerContext; talk tools in server/handlers/talk.ts drive chat switches",
         "Agent harnesses — session managers and usage/resource sources plug into server.ts assembly",
         "Bridge — HTTP routes proxy bridge pictures/calls via bridge state",
         "Desktop shell — single-instance lock and served UI origin depend on the claimed port",
-        "Terminal app — reads the nested sidebar layout from shared/sidebar.ts"
+        "Terminal app — reads the nested sidebar layout from shared/sidebar.ts",
+        "Component library (mycelium) — design sheet handlers start each project's playground and relay its sheet API"
       ]
     },
     "harnesses": {
@@ -1987,7 +2016,16 @@
           "name": "Accounts: per-account config dirs and sign-in",
           "files": [
             "server/accounts.ts",
-            "server/accountStatus.ts"
+            "server/accountStatus.ts",
+            "server/sessions.ts"
+          ]
+        },
+        {
+          "name": "Chat model and account switching by agents (list_accounts, set_chat_model)",
+          "files": [
+            "server/sessions.ts",
+            "server/models.ts",
+            "server/accounts.ts"
           ]
         },
         {
@@ -2061,22 +2099,6 @@
             "scripts/provider-session.ts",
             "scripts/provider-check.ts"
           ]
-        },
-        {
-          "name": "Live subagent end-to-end check",
-          "files": [
-            "scripts/subagents-live.ts",
-            "server/agents.ts"
-          ]
-        },
-        {
-          "name": "Local models (Ollama): the catalog's local tag, the copy with room, the short briefing",
-          "files": [
-            "server/ollama.ts",
-            "server/providers.ts",
-            "server/briefing.ts",
-            "scripts/local-models.ts"
-          ]
         }
       ],
       "flows": [
@@ -2089,6 +2111,15 @@
             "yagami CLI session streams AgentEvents",
             "sessions.ts normalizes to TranscriptEvents (text, tool chips, patches, questions)",
             "Usage/limits recorded, reply finalized"
+          ]
+        },
+        {
+          "name": "Account or model switch on a live chat",
+          "steps": [
+            "Agent asks to switch a chat's model, effort or account (set_chat_model)",
+            "Switch is checked against listed models and signed-in accounts only",
+            "Chat's model/account is stored and applies from its next turn",
+            "An idle chat's process is restarted so the new account really takes effect; a running turn is not cut off"
           ]
         },
         {
@@ -2117,20 +2148,12 @@
             "Agent work streams to per-agent log in server/agents.ts",
             "Card updates in place; report ends it; idle teammates sleep and wake on message; dead process marked stopped"
           ]
-        },
-        {
-          "name": "Script card progress",
-          "steps": [
-            "AgentBook.watch (server/sessions.ts), called from attach() and update(), starts server/scriptWatch.ts on a running script card that has an output file",
-            "its newest printed line becomes the card's activity, with printedAt",
-            "the watch stops when the script ends"
-          ]
         }
       ],
       "files": [
+        "server/sessions.ts — SessionManager: owns AgentSession lifecycle, event-to-transcript translation, permissions, usage, and idle restart on account change",
         "server/accounts.ts — account store in accounts.json with built-in work and personal accounts and their config dirs",
         "server/accountStatus.ts — per-CLI sign-in status reader and sign-in/sign-out commands",
-        "server/sessions.ts — SessionManager: owns AgentSession lifecycle, event-to-transcript translation, permissions, usage",
         "server/providers.ts — ProviderRegistry: creates/loads yagami providers, parses model refs, capability mapping",
         "server/models.ts — Models: startup-probed Claude + harness model picker, live-session replacement",
         "server/modelCatalog.ts — model catalog whose defaults come from the newest versions, not fixed ids",
@@ -2140,11 +2163,11 @@
         "server/updater.ts — hourly CLI self-update via native updater/bun/npm/brew, never under a running turn",
         "scripts/provider-events.ts — harness-free fake-provider transcript parity check",
         "scripts/provider-session.ts — real-harness tool-chip/patch/gauge/rewind parity check",
-        "scripts/acp-start.ts — ACP restart on closed-pipe/locked-DB startup death",
-        "server/ollama.ts — what Ollama holds and each model's <name>-ruri copy with a 32k window (num_ctx), made on first use"
+        "scripts/acp-start.ts — ACP restart on closed-pipe/locked-DB startup death"
       ],
       "rules": [
         "Never bypass SessionManager to call a CLI directly; session resume, permissions and usage accounting live there.",
+        "A model or account change on a live chat takes effect from its next turn; an idle process must be restarted or the old account keeps running.",
         "A live session's Claude model report only replaces probed ids/names — never clobber display names resolved from the startup catalog.",
         "Never hard-code model ids or default effort; defaults must come from the catalog's highest versions so the picker and defaults stay current. A star or a role on a model passes to the newer model of its line (shared/modelLine.ts); smallmodel.ts names lines and aliases only, resolved to the newest listed.",
         "Never replace a harness binary mid-turn; updater defers when a chat is active.",
@@ -2153,11 +2176,11 @@
         "ACP startup failures (locked SQLite, dead warm process) are retried, not surfaced as turn failures.",
         "The account's CLAUDE_CONFIG_DIR or CODEX_HOME is set last in the launch env so nothing else can override it.",
         "The built-in work account leaves its dir unset so it keeps Claude's default ~/.claude; personal and other accounts always keep their own dir.",
-        "Claude's signed-out auth status still prints JSON with exit code 1, so the status parser reads stdout regardless of exit code.",
-        "A local model is opencode:ollama/<name>; ProviderRegistry.parse answers its native id as the -ruri copy. Never run one on the plain name: Ollama's 4096 default hides the tools. No reasoning level is passed to one."
+        "Claude's signed-out auth status still prints JSON with exit code 1, so the status parser reads stdout regardless of exit code."
       ],
       "edges": [
         "Chat runs and queue — consumes SessionManager turns and TranscriptEvents over the socket",
+        "Talk and agent switching — list_accounts and set_chat_model (server/chatSwitch.ts) change a chat's model, effort or account; limit failures reach the sender through the talk layer",
         "Projects, memory and history — supplies checkpoints/rewind files and receives small-model summaries, titles, folds",
         "Projects and chats — a project's or chat's account is passed into session launch to set the CLI config dir",
         "Protocol — every transcript, question, model-choice and subagent message is typed in shared/protocol.ts",

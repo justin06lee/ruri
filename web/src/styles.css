@@ -6718,6 +6718,386 @@ html:not([data-unfocused]) .desktop .sidebar-header {
   text-align: center;
 }
 
+/* ── the design sheet (DesignSheet.tsx) ───────────────────────────── */
+
+/* a sheet of cards wants the gallery's room */
+.board-inner.sheet-inner {
+  max-width: 1120px;
+}
+
+.sheet-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sheet-nav button {
+  border: none;
+  background: var(--fill);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  padding: 4px 12px;
+  border-radius: 999px;
+  transition: background-color var(--quick);
+}
+
+.sheet-nav button:hover {
+  background: color-mix(in srgb, var(--ink) 13%, transparent);
+}
+
+.sheet-said {
+  margin: 0 0 16px;
+  font-size: var(--fs-sm);
+  color: var(--ink-soft);
+  animation: sheet-in var(--move);
+}
+
+.sheet-section {
+  scroll-margin-top: 16px;
+}
+
+.sheet-section + .sheet-section {
+  margin-top: 32px;
+}
+
+.sheet-section h2 {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.sheet-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+/* one surface told from the page by its shade, as the library's cards are */
+.sheet-card {
+  background: var(--paper-dim);
+  border-radius: var(--radius-l);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  animation: sheet-in var(--move);
+  transition:
+    opacity var(--move),
+    transform var(--move);
+}
+
+.sheet-card.wide {
+  grid-column: 1 / -1;
+}
+
+.sheet-card.leaving {
+  opacity: 0;
+  transform: scale(0.98);
+  pointer-events: none;
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.sheet-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 12px 14px 0;
+}
+
+.sheet-card-head h3 {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.sheet-card-head code,
+.sheet-token code,
+.sheet-inbox code {
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  color: var(--ink-faint);
+}
+
+.sheet-note {
+  margin: 4px 14px 0;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.sheet-body {
+  margin: 12px 8px 0;
+  border-radius: var(--radius-m);
+  overflow: hidden;
+  background: var(--paper);
+}
+
+.sheet-stages.two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  background: var(--rim);
+}
+
+.sheet-figure {
+  margin: 0;
+  background: var(--paper);
+}
+
+.sheet-figure figcaption {
+  font-size: var(--fs-xs);
+  color: var(--ink-faint);
+  padding: 8px 12px 0;
+}
+
+/* a live render: it breathes while it builds, fades in once drawn, and
+   grows to what it drew */
+.sheet-frame {
+  position: relative;
+  height: 160px;
+  transition: height var(--move);
+}
+
+.sheet-frame:not(.ready) {
+  animation: sheet-wait 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes sheet-wait {
+  to {
+    background: var(--paper-dim);
+  }
+}
+
+.sheet-frame iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  opacity: 0;
+  transition: opacity var(--move);
+}
+
+.sheet-frame.ready iframe {
+  opacity: 1;
+}
+
+.sheet-none {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: var(--fs-sm);
+  color: var(--ink-faint);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--move);
+}
+
+.sheet-frame.empty {
+  height: 48px;
+}
+
+.sheet-frame.empty .sheet-none {
+  opacity: 1;
+}
+
+.sheet-frame.empty iframe {
+  opacity: 0;
+}
+
+.sheet-why {
+  margin: 0;
+  padding: 12px;
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  color: var(--ink-soft);
+  white-space: pre-wrap;
+}
+
+.sheet-tokens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 12px;
+}
+
+.sheet-token {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-sm);
+}
+
+.sheet-token span {
+  color: var(--ink-soft);
+}
+
+.sheet-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-xs);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+
+.sheet-bar {
+  height: 8px;
+  max-width: 120px;
+  border-radius: 4px;
+  background: var(--accent);
+}
+
+.sheet-shape {
+  width: 32px;
+  height: 32px;
+  background: var(--paper-dim);
+  box-shadow: inset 0 0 0 1px var(--rim);
+}
+
+.sheet-keep {
+  display: flex;
+  gap: 8px;
+  padding: 10px 14px 0;
+}
+
+.sheet-keep button {
+  border: none;
+  background: var(--fill);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  padding: 5px 14px;
+  border-radius: 999px;
+  transition: background-color var(--quick);
+}
+
+.sheet-keep button:hover {
+  background: color-mix(in srgb, var(--ink) 13%, transparent);
+}
+
+.sheet-review {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px 14px;
+  font-size: var(--fs-sm);
+}
+
+.sheet-verdicts {
+  align-self: flex-start;
+}
+
+.sheet-verdicts .seg-option {
+  font-size: var(--fs-sm);
+  transition:
+    background-color var(--quick),
+    box-shadow var(--quick);
+}
+
+.sheet-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  line-height: 1.45;
+}
+
+.sheet-said {
+  animation: sheet-in var(--move);
+}
+
+.sheet-said.seen {
+  animation: none;
+}
+
+.sheet-said b {
+  font-weight: 600;
+}
+
+.sheet-said.agent {
+  color: var(--ink-soft);
+}
+
+.sheet-pics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.sheet-pics button {
+  border: none;
+  padding: 0;
+  background: none;
+  border-radius: var(--radius-s);
+  overflow: hidden;
+  animation: sheet-in var(--move);
+}
+
+.sheet-pics img {
+  display: block;
+  height: 40px;
+}
+
+.sheet-box {
+  font: inherit;
+  font-size: var(--fs-md);
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--paper);
+  border: none;
+  border-radius: var(--radius-m);
+  padding: 8px 12px;
+  resize: none;
+  overflow: hidden;
+  outline: none;
+  box-shadow: inset 0 0 0 1px transparent;
+  transition:
+    box-shadow var(--quick),
+    height var(--quick);
+}
+
+.sheet-box:focus-visible,
+.sheet-box.dropping {
+  box-shadow: var(--focus-ring);
+}
+
+.sheet-inbox {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--fs-sm);
+}
+
+.sheet-inbox li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.sheet-inbox span {
+  color: var(--ink-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-card,
+  .sheet-said,
+  .sheet-pics button,
+  .sheet-frame,
+  .sheet-frame iframe {
+    animation: none;
+    transition: none;
+  }
+}
+
 /* ── attachments ──────────────────────────────────────────────────── */
 
 .att-strip {

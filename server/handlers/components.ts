@@ -863,6 +863,26 @@ async function runSweep(ctx: ServerContext, projectId: string, wantShots: boolea
   }
 }
 
+/** A project's playground (`myc play`), started if it isn't, serving
+ *  what mycelium holds — the mirror, written as it is now — or why it
+ *  can't: the Components page's live renders and the design sheet. */
+export async function projectPlay(
+  ctx: ServerContext,
+  projectId: string,
+): Promise<{ url: string } | { error: string }> {
+  const project = ctx.store.get(projectId);
+  if (!project?.path) return { error: "That project isn't open." };
+  if (!myceliumOn(ctx, project)) return { error: "Live components is off for this project." };
+  const bin = findMyc();
+  if (!bin) return { error: "myc isn't installed." };
+  writeMirror(project.path, ctx.components.items(projectId));
+  try {
+    return { url: await playUrl(bin, project.path) };
+  } catch (err) {
+    return { error: (err as Error).message };
+  }
+}
+
 export const componentHandlers = {
   component_named: (ctx, _ws, msg) => {
     const pending = ctx.pendingComponents.get(msg.requestId);
@@ -979,21 +999,10 @@ export const componentHandlers = {
     if (link || moved) void libraryMycelium(ctx, msg.projectId, { link });
   },
   component_play: (ctx, ws, msg) => {
-    const reply = (answer: { url: string } | { error: string }): void => {
+    void projectPlay(ctx, msg.projectId).then((answer) => {
       const message: ServerMessage = { type: "component_play", projectId: msg.projectId, ...answer };
       ws.send(JSON.stringify(message));
-    };
-    const project = ctx.store.get(msg.projectId);
-    if (!project?.path) return reply({ error: "That project isn't open." });
-    if (!myceliumOn(ctx, project)) return reply({ error: "Live components is off for this project." });
-    const bin = findMyc();
-    if (!bin) return reply({ error: "myc isn't installed." });
-    // what it serves is what mycelium holds: the mirror, as it is now
-    writeMirror(project.path, ctx.components.items(msg.projectId));
-    playUrl(bin, project.path).then(
-      (url) => reply({ url }),
-      (err: unknown) => reply({ error: (err as Error).message }),
-    );
+    });
   },
   component_shot: (ctx, _ws, msg) => {
     const { url } = storeUpload(msg.upload);

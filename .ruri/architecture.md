@@ -16,7 +16,7 @@ A desktop app for macOS and Linux for managing projects — each one lead agent 
 5. **App shell, state and tooling** — App entry, store, prefs, global styles, clocks, fixture and art tuner tooling (`web/src/, web/, ./ +2 · 11 files`) → `.ruri/layers/app-shell.md`
 6. **Chat runs and queue** — Live prompts, queue, turns, rewind and transcript delivery over the socket. (`server/, server/handlers/, scripts/ · 36 files`) → `.ruri/layers/chat-runs-queue.md`
 7. **Projects, memory and history** — Project sessions, checkpoints, working memory, archive, tracker and briefs. (`server/, server/handlers/, scripts/ · 41 files`) → `.ruri/layers/projects-memory-history.md`
-8. **Library, skills and sweeps** — Component library, skills, repo sweeps and their screenshots. (`server/, server/handlers/, shared/ · 11 files`) → `.ruri/layers/library-skills-sweeps.md`
+8. **Library, skills and sweeps** — Component library, skills, repo sweeps and their screenshots. (`server/, server/handlers/, shared/ · 12 files`) → `.ruri/layers/library-skills-sweeps.md`
 9. **Terminals, agents and integrations** — Composer terminals, background scripts, crew agents, music and harness integrations. (`server/, server/handlers/, scripts/ · 22 files`) → `.ruri/layers/terminals-agents-integrations.md`
 10. **Server runtime and transport** — Node HTTP+WebSocket server, routing, auth, uploads, secrets, gauges and shared stores. (`server/, scripts/, scripts/lib/ +2 · 11 files`) → `.ruri/layers/server-runtime-transport.md`
 11. **Agent harnesses** — yagami AgentSession to installed claude/Codex/OpenCode/Gemini/ACP CLIs, models, small-model layer (`server/, scripts/ · 17 files`) → `.ruri/layers/harnesses.md`
@@ -33,13 +33,13 @@ A desktop app for macOS and Linux for managing projects — each one lead agent 
 
 ## Where things are
 
-- server/ — Node backend: sessions, chats, queue, checkpoints, memory, bridge, vault, accounts, routes, slash commands
+- server/ — Node backend: sessions, chats, queue, checkpoints, memory, bridge, vault, accounts, routes, slash commands, design-sheet relay
 - server/phoneChat.ts, server/drafts.ts — phone chat stream, prompt-box attachments synced between Mac and phone, waiting-card answers
 - server/handlers/ — WebSocket/HTTP handlers per surface
 - server/heic.ts — HEIC to JPEG conversion at upload and when serving images
 - server/projectHooks.ts, server/projectWatch.ts, server/handlers/hooks.ts — project hooks and delivery handlers
 - web/src/ — React UI: ChatPane, Composer, Queue, Sidebar, Settings, theming
-- web/src/components/ — chat, attachments, bridge, agents, architecture, ideas, tracker, accounts views
+- web/src/components/ — chat, attachments, bridge, agents, architecture, ideas, tracker, accounts, design-sheet views (DesignSheet.tsx)
 - web/src/components/Hooks.tsx, Terminal.tsx — hook settings and bottom shell pane
 - web/src/lib/ — markdown, markers, models, transcript, effects, peek band helpers, accounts
 - shared/ — wire contract, client schema, question input, sidebar layout
@@ -84,6 +84,6 @@ A desktop app for macOS and Linux for managing projects — each one lead agent 
 - MCP servers, plugins, marketplaces, and secrets via Settings
 - Audited project memory, semantic recall, git state, architecture sheets, session notes, and catchup
 - Arranged sidebar and split shell pane
-- Frontend component library with freshness stamps, auto-refresh, picture capture, and per-project mycelium toggle
+- Component library and design-sheet review: verdicts, pictures, Keep new/old, freshness stamps
 - Model-decided self-compaction with context notices and handoff notes
 - /clear starts a zero-context session while folding old chat as history

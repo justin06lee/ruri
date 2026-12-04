@@ -19,6 +19,7 @@ import { BridgeStrip } from "./Bridge";
 import { Icon, TOOL_ICONS } from "./chat/Icon";
 import { NO_EARLIER, NO_EVENTS, NO_QUEUED, NO_SUMMARIES } from "./chat/empty";
 import { Components } from "./Components";
+import { DesignSheet } from "./DesignSheet";
 import { Composer } from "./Composer";
 import { EmptyTop } from "./EmptyTop";
 import { CompactionMark, EventView } from "./EventView";
@@ -74,10 +75,12 @@ function PageMenu({
   fresh,
   onSkills,
   onComponents,
+  onSheet,
 }: {
   fresh: number;
   onSkills(): void;
   onComponents(): void;
+  onSheet(): void;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -123,6 +126,9 @@ function PageMenu({
           <button className="dropdown-item" role="menuitem" onClick={pick(onComponents)}>
             Components
             {fresh > 0 && <span className="page-menu-count">{fresh} new</span>}
+          </button>
+          <button className="dropdown-item" role="menuitem" onClick={pick(onSheet)}>
+            Design sheet
           </button>
         </div>
       )}
@@ -359,7 +365,7 @@ function ChatView({
    * tracker items, but it does not yank you onto the tracker page to look
    * at them — the toggle's badge is the whole notification.
    */
-  const [page, setPage] = useState<"chat" | "components" | "skills" | "team">("chat");
+  const [page, setPage] = useState<"chat" | "components" | "sheet" | "skills" | "team">("chat");
   // One chat (the default) has no team behind the project chat, so no
   // Team page
   const oneChat = useSessionsMode();
@@ -801,9 +807,11 @@ function ChatView({
       ? "Skills"
       : page === "components"
         ? "Components"
-        : page === "team"
-          ? "Team"
-          : null;
+        : page === "sheet"
+          ? "Design sheet"
+          : page === "team"
+            ? "Team"
+            : null;
   const header = !isHome && (
     <header className="chat-header">
       {isLead && pageName ? (
@@ -897,6 +905,10 @@ function ChatView({
             if (agentsOpen) closeAgent();
             setPage("components");
           }}
+          onSheet={() => {
+            if (agentsOpen) closeAgent();
+            setPage("sheet");
+          }}
         />
       </div>
     </header>
@@ -948,6 +960,7 @@ function ChatView({
         <main className={pane("chat")}>
           {header}
           {page === "components" && boardId && <Components projectId={boardId} />}
+          {page === "sheet" && boardId && <DesignSheet projectId={boardId} />}
           {page === "skills" && <Skills {...(boardId ? { projectId: boardId } : {})} />}
           {page === "team" && <TeamPage project={project} onClose={() => setPage("chat")} />}
         </main>

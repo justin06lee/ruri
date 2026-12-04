@@ -67,6 +67,7 @@ import {
   type VaultState,
   type AccountInfo,
   type AccountProvider,
+  type DesignSheet,
 } from "../../shared/protocol";
 import { accountIn, projectOfChannel, withPick } from "./lib/accounts";
 import {
@@ -695,6 +696,12 @@ interface RuriState {
   mycelium: { found: string | null; unnamed: Record<string, number> } | null;
   /** Where each project's components render live, or why they can't. */
   componentPlay: Record<string, { url?: string; error?: string; at: number }>;
+  /** Each project's design sheet as its playground last had it
+   *  (server/designSheet.ts), with where its frames render. */
+  designSheets: Record<
+    string,
+    { url?: string; sheet?: DesignSheet; error?: string; said?: string; at: number }
+  >;
   /** Whether the host can show a native folder picker (Electron shell). */
   canPickFolder: boolean;
   canPermissions: boolean;
@@ -871,6 +878,7 @@ export const useRuri = create<RuriState>((set) => ({
   taste: null,
   mycelium: null,
   componentPlay: {},
+  designSheets: {},
   canPickFolder: false,
   canPermissions: false,
   platform: "",
@@ -2677,6 +2685,23 @@ function apply(msg: ServerMessage): void {
           unnamed: {
             ...s.mycelium?.unnamed,
             ...(msg.projectId && msg.unnamed !== undefined ? { [msg.projectId]: msg.unnamed } : {}),
+          },
+        },
+      }));
+      break;
+    }
+    case "design_sheet": {
+      setState((s) => ({
+        designSheets: {
+          ...s.designSheets,
+          [msg.projectId]: {
+            // a failed read keeps the sheet it had: the page doesn't blank
+            ...(msg.sheet ? {} : s.designSheets[msg.projectId]),
+            ...(msg.url ? { url: msg.url } : {}),
+            ...(msg.sheet ? { sheet: msg.sheet, error: undefined } : {}),
+            ...(msg.error ? { error: msg.error } : {}),
+            said: msg.said,
+            at: Date.now(),
           },
         },
       }));

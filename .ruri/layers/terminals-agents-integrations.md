@@ -12,13 +12,13 @@ This layer runs everything beside the chat turn: composer pty terminals, backgro
 - **A background script's card line and page (newest line, quiet time, timed stretches):** server/scriptWatch.ts, server/scripts.ts, server/sessions.ts, server/handlers/crew.ts
 - **Crew agents (start/send/stop/follow):** server/handlers/crew.ts, scripts/crew-live.ts
 - **Agent-to-agent talk's live checks (the feature itself is the chat-runs-queue layer's):** scripts/talk.ts, scripts/talk-replies.ts
+- **Agent tools for listing accounts and switching a chat's model (the switch logic is the chat-runs-queue layer's):** scripts/talk.ts
 - **MCP servers / plugins / marketplaces:** server/integrations.ts, server/handlers/integrations.ts
 - **Music library and track serving:** server/music.ts, server/handlers/settings.ts
 - **Window preferences:** server/prefs.ts, server/handlers/settings.ts
 - **Settings changes (default model, default effort, permissions, folders, art):** server/handlers/settings.ts, server/prefs.ts
 - **Passwords page (vault-held secrets in Settings):** server/handlers/settings.ts
 - **Desktop host bridge (picker, permissions, windows):** server/handlers/host.ts
-- **Project hooks (idle/blocked/test events to midna, commands, webhooks):** server/projectHooks.ts, server/handlers/hooks.ts, scripts/project-hooks.ts
 
 ## How it works
 
@@ -42,7 +42,6 @@ This layer runs everything beside the chat turn: composer pty terminals, backgro
 - server/music.ts — folder-as-playlist music library scan and same-origin track serving
 - server/prefs.ts — machine-scoped untyped window preference bag
 - server/projectHooks.ts — HookCenter (hooks.json config with on/off, midna default, deliveries, retries, midna receipts) and the payload builder; projectBusy/fireProjectEvent/sendTestEvent for the rest of the server
-- server/handlers/hooks.ts — hooks_get / hooks_set / hooks_test socket handlers
 
 ## Rules and traps
 
@@ -56,7 +55,6 @@ This layer runs everything beside the chat turn: composer pty terminals, backgro
 - Event data reaches a hook command through RURI_EVENT_*/RURI_PROJECT_* env vars, never spliced into the command line. Tests: RURI_MIDNA="" or a stub, MIDNA_URL/MIDNA_TOKEN at a stand-in for the real CLI, RURI_HOOK_RETRY_MS to shorten the backoff.
 - Script stretch times are in-memory marks, never written: after a restart an old script's page is one untimed block. RURI_SCRIPT_LOOK_MS / RURI_SCRIPT_TELL_MS shorten the watch in tests.
 - Only Terminals.list() mints a first tab; add() and close() read this.tabs directly so a channel can stay empty.
-- Changing a default effort must not stamp existing projects or Home with the old value; levels nobody picked follow the default, and only a pick stored on a chat is kept.
 
 ## What it talks to
 
@@ -66,4 +64,5 @@ This layer runs everything beside the chat turn: composer pty terminals, backgro
 - Server runtime and transport — music served over /music/* same-origin; prefs/config live machine-side
 - Chat runs and queue — server/projectWatch.ts decides idle/blocked and calls projectBusy/fireProjectEvent; delivery and the payload are this layer's
 - Chat runs and queue — agent-to-agent talk messages are routed through server/dispatch.ts
+- Chat runs and queue — scripts/talk.ts exposes list_accounts and set_chat_model to agents; a switch applies from the chat's next turn, and an account change restarts its idle process
 - Vault — the Passwords page in Settings reads vault-held secrets through server/handlers/settings.ts; the vault layer owns the secret store

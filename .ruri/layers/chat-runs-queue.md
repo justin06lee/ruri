@@ -10,7 +10,7 @@ This layer runs live chat turns: prompt dispatch, the app-side queue, turn progr
 - **sending a prompt (send-now waits behind another agent's job):** server/dispatch.ts, server/handlers/prompts.ts, server/queue.ts
 - **prompt queue (order, edit, rearrange, stop/hold, hold-to-send on a queued prompt):** server/queue.ts, server/handlers/prompts.ts, server/dispatch.ts
 - **unsent prompt box synced across devices (text and attachments; drafts show on the other devices; sending clears them everywhere):** server/drafts.ts, server/handlers/prompts.ts
-- **default model, reasoning level and account for each chat (a chat's own account wins over its project's):** server/chats.ts, server/channel.ts, server/dispatch.ts
+- **each chat's model, reasoning level and account (its own account over its project's), and agents switching them (set_chat_model, list_accounts, limit-failure words):** server/chats.ts, server/channel.ts, server/chatSwitch.ts, server/handlers/talk.ts
 - **turn progress and context gauge:** server/turns.ts, server/channel.ts
 - **transcript delivery and history:** server/handlers/transcript.ts, server/events.ts
 - **self-compaction (context line, compact/context tools, handoff-note continuation):** server/chats.ts, server/dispatch.ts, server/queue.ts, server/handlers/talk.ts

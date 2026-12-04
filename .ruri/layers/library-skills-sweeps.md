@@ -1,9 +1,9 @@
 # ruri — Library, skills and sweeps
 
-One layer of ruri's stack, owning `server/components.ts, server/library.ts, server/libraryRefresh.ts, server/shots.ts, server/photographer.ts, server/sweep.ts, server/skills.ts, server/handlers/components.ts, server/handlers/skills.ts, server/checkouts.ts, shared/librarySearch.ts`. The whole stack, and how the layers connect, is in `.ruri/architecture.md`.
+One layer of ruri's stack, owning `server/components.ts, server/library.ts, server/libraryRefresh.ts, server/shots.ts, server/photographer.ts, server/sweep.ts, server/skills.ts, server/handlers/components.ts, server/handlers/skills.ts, server/checkouts.ts, shared/librarySearch.ts, server/designSheet.ts`. The whole stack, and how the layers connect, is in `.ruri/architecture.md`.
 Don't edit this file: ruri writes it. `ruri layer library-skills-sweeps` prints it with every line numbered, what git says changed in this layer lately and what sessions learned working here; once you have read it that way, put right what your work changed — `ruri layer library-skills-sweeps add|set|drop <section> …`. Where it and the code disagree, the code is right.
 
-This layer keeps each project's component library — user names, handles, code refs, and screenshots — plus repo-wide naming sweeps and harness skills. The store is server/components.ts with the agent CLI in server/library.ts; handlers, refresh, screenshots, sweeps, and skills orbit it. Newcomer idea: the filesystem and git are truth — this layer indexes, names, and photographs what exists, never renders it.
+This layer keeps each project's component library (user names, handles, code refs, and screenshots), plus repo-wide naming sweeps and harness skills. The store is server/components.ts with the agent CLI in server/library.ts; handlers, refresh, screenshots, sweeps, and skills orbit it. Newcomer idea: the filesystem and git are truth. This layer indexes, names, and photographs what exists, and never renders it.
 
 ## Where to change what
 
@@ -16,7 +16,7 @@ This layer keeps each project's component library — user names, handles, code 
 - **Agent-taken photographs:** server/photographer.ts, server/handlers/components.ts, server/components.ts
 - **Skills list/toggle/install:** server/skills.ts, server/handlers/skills.ts
 - **Search shared by agents and the page:** shared/librarySearch.ts, server/library.ts
-- **Live components (mycelium), on or off per project:** server/mycelium.ts, server/handlers/components.ts, server/handlers/projects.ts
+- **Live components (mycelium) and the design sheet, on or off per project:** server/mycelium.ts, server/designSheet.ts, server/handlers/components.ts, server/handlers/projects.ts
 
 ## How it works
 
@@ -29,7 +29,7 @@ This layer keeps each project's component library — user names, handles, code 
 
 - server/components.ts — per-project component index, store, mention detection, model tools
 - server/library.ts — agent ruri CLI: search/show/add/register, copy planning, arg parsing
-- server/handlers/components.ts — app-side host, naming tools, refresh orchestration, library endpoint
+- server/handlers/components.ts — app-side host, naming tools, refresh orchestration, library endpoint, shared playground start
 - server/sweep.ts — repo skim naming pass for unnamed UI files
 - server/libraryRefresh.ts — files followed through git's renames (staged too) and the project's worktrees, line refs found again by anchor text or the component's own classes, commit history for the review
 - server/shots.ts — dev-server boot and selector screenshot capture via CaptureHost
@@ -38,6 +38,7 @@ This layer keeps each project's component library — user names, handles, code 
 - server/handlers/skills.ts — skills page messages, command menu data, pushSkills
 - server/checkouts.ts — which checkout a session's shell is in (a git worktree counts), the project's worktrees, a component's code signature (codeSig) and the text of lines it reaches (anchorsAt)
 - shared/librarySearch.ts — the one search the ruri command and the Components page share (stems, prefixes, UI synonyms, typos, partial matches ranked), and searchTerms/wordMatches for marking what matched
+- server/designSheet.ts — the design sheet's data path: relays sheet, verdicts, notes and keep new/old between the window and the project's playground
 
 ## Rules and traps
 
@@ -56,3 +57,4 @@ This layer keeps each project's component library — user names, handles, code 
 - Bridge / Desktop shell — CaptureHost loads URLs in hidden window and captures element rectangles
 - Agent harnesses — smallmodel naming pass feeds sweep; harnesses consume skills and library via ruri CLI
 - Appearance (Components page) — imports shared/librarySearch.ts; reads NamedComponent confirmed/missing; sends component_current and component_update found:false
+- Design sheet view (window) — handlers/components.ts exposes the shared playground start its data path uses; server/designSheet.ts relays mycelium's sheet to the window

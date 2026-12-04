@@ -460,3 +460,9 @@ The iPhone's full-screen picture preview: a tapped chat picture whole on black, 
 Its files: ios/Ruri/Views/PictureViewer.swift
 Reaches into: ios/Ruri/Views/AttachmentViews.swift
 Tags: iphone, viewer, zoom, preview, image
+
+## design-sheet — the design sheet
+A project's "…" → Design sheet: mycelium's sheet of its components, by level, each live with a verdict (Looks right / Change it / Discuss), its thread and a note box; a changed item shows Approved | Now with Keep new / Keep old. Data through server/designSheet.ts.
+Its files: web/src/components/DesignSheet.tsx
+Reaches into: web/src/styles.css (at `/* ── the design sheet (DesignSheet.tsx) ───────────────────────────── */`), web/src/components/ChatPane.tsx
+Tags: design sheet, review, verdict, mycelium, page

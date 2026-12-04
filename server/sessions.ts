@@ -3623,6 +3623,21 @@ export class SessionManager {
     }
   }
 
+  /** Retire one chat's live session as soon as it is idle: its account
+   *  changed, and only a new process runs on another one. The next prompt
+   *  builds it there, resuming the conversation (server/accounts.ts brings
+   *  the session to the new account's home first). */
+  retire(channelId: string): void {
+    const session = this.sessions.get(channelId);
+    if (!session || session.dead) return;
+    this.whenIdle(channelId, () => {
+      if (this.sessions.get(channelId) !== session) return;
+      this.cancelReap(channelId);
+      session.dispose();
+      this.sessions.delete(channelId);
+    });
+  }
+
   /** Whether the channel has a process up that a prompt would go to as it
    *  is — nothing to resume, so nothing to check before it goes. With a
    *  harness, only a process on that harness counts: one on another is

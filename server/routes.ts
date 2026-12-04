@@ -14,7 +14,8 @@ import { ownerProject } from "./channel.js";
 import { tasksText } from "./workers.js";
 import type { ServerContext } from "./context.js";
 import { libraryHost } from "./handlers/components.js";
-import { askProject, httpWaitFor, listSeats, sendLetter, waitAnswer } from "./handlers/talk.js";
+import { askProject, httpWaitFor, listSeats, sendLetter, switchChat, waitAnswer } from "./handlers/talk.js";
+import { accountsReport } from "./chatSwitch.js";
 import { teamHost } from "./handlers/team.js";
 import {
   answerCard,
@@ -130,7 +131,8 @@ async function serveBridgeCall(
  * POST /talk/<channelId> — talking to the other agents, for a harness that
  * cannot hold ruri's tools (server/talk.ts): {"do": "list"},
  * {"do": "send", "to", "message", "reply", "delivery"}, {"do": "project",
- * "project", "message", "reply"} or {"do": "wait", "letter"} — and the
+ * "project", "message", "reply"}, {"do": "wait", "letter"}, {"do":
+ * "accounts"} or {"do": "switch", "to", "model", "account", "effort"} — and the
  * chat's own context, {"do": "context"} and {"do": "compact", "note" or
  * "file"} (server/selfCompaction.ts) — answered {"ok", "text"} — and,
  * about a message, its "letter" id and whether "answered". A wait is held
@@ -197,6 +199,8 @@ async function serveTalkCall(
     always?: unknown;
     answers?: unknown;
     dismiss?: unknown;
+    account?: unknown;
+    effort?: unknown;
     chat?: unknown;
     last?: unknown;
     exchanges?: unknown;
@@ -361,6 +365,28 @@ async function serveTalkCall(
     reply(200, { ok: true, ...(await waitAnswer(ctx, id, body.letter, waiting)) });
     return;
   }
+  // the accounts and their limits, and a chat put on another model or
+  // account (server/chatSwitch.ts)
+  if (body?.do === "accounts") {
+    reply(200, { ok: true, text: accountsReport(ctx, id) });
+    return;
+  }
+  if (body?.do === "switch") {
+    const to = str(body.to);
+    const model = str(body.model);
+    const account = str(body.account);
+    const effort = str(body.effort);
+    reply(200, {
+      ok: true,
+      text: await switchChat(ctx, id, {
+        ...(to ? { to } : {}),
+        ...(model ? { model } : {}),
+        ...(account ? { account } : {}),
+        ...(effort ? { effort } : {}),
+      }),
+    });
+    return;
+  }
   // the answer comes back by default, the same as from the tool — held
   // for, or, for a lead, "later"
   const mode =
@@ -381,7 +407,7 @@ async function serveTalkCall(
     reply(400, {
       ok: false,
       error:
-        'send {"do": "list"}, {"do": "send", "to": "<handle>", "message": "..."}, {"do": "project", "project": "<name or path>", "message": "..."} or {"do": "wait", "letter": "<id>"} — and, for a lead or a liaison, {"do": "team"}, {"do": "add", ...}, {"do": "update", ...}, {"do": "manage", ...} or {"do": "retire", ...}',
+        'send {"do": "list"}, {"do": "send", "to": "<handle>", "message": "..."}, {"do": "project", "project": "<name or path>", "message": "..."}, {"do": "wait", "letter": "<id>"}, {"do": "accounts"} or {"do": "switch", "to"?, "model"?, "account"?, "effort"?} — and, for a lead or a liaison, {"do": "team"}, {"do": "add", ...}, {"do": "update", ...}, {"do": "manage", ...} or {"do": "retire", ...}',
     });
     return;
   }

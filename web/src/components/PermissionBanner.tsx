@@ -23,6 +23,13 @@ function permissionSummary(
       ),
     };
   }
+  // a card ruri raises itself (an agent switching a chat): said in a line
+  if (typeof input["summary"] === "string") {
+    return {
+      title: `${asker} wants to ${(input["summary"] as string).replace(/^./, (c) => c.toLowerCase())}`,
+      body: null,
+    };
+  }
   const detail =
     typeof input["command"] === "string"
       ? (input["command"] as string)
@@ -70,7 +77,10 @@ export function PermissionBanner({ request }: { request: PermissionRequest }) {
         <button className="ghost" onClick={() => respond(false)}>
           Deny
         </button>
-        <button onClick={() => respond(true, true)}>Always allow</button>
+        {/* ruri's own card has nothing to remember an "always" by */}
+        {typeof (request.input as Record<string, unknown> | undefined)?.["summary"] !== "string" && (
+          <button onClick={() => respond(true, true)}>Always allow</button>
+        )}
         <button className="primary" onClick={() => respond(true)}>
           Allow
         </button>

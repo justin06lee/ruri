@@ -163,6 +163,36 @@ const refused = await talkCall(north, { do: "list" }, "https://example.com");
 check("a browser's page is turned away", refused.status === 403, refused.status);
 const nobody = await talkCall("not-a-chat", { do: "list" });
 check("and a chat that is not one gets nothing", nobody.status === 404, nobody.status);
+
+// the accounts, and the south chat put on another model by north — the
+// way a chat that hit a usage limit is moved (server/chatSwitch.ts)
+const accounts = await talkCall(north, { do: "accounts" });
+check(
+  "over HTTP, north is shown the accounts signed in and the models",
+  Boolean(accounts.body?.ok && accounts.body.text.includes("Claude:") && accounts.body.text.includes("This chat runs")),
+  accounts.body?.text,
+);
+await until("the catalog", () => projects.length > 0, 5_000);
+let moved = await talkCall(north, { do: "switch", to: handle, model: "sonnet" });
+for (let tries = 0; tries < 20 && !moved.body?.text.startsWith("Done"); tries++) {
+  // the catalog lands a moment after the server is up
+  await settle(1000);
+  moved = await talkCall(north, { do: "switch", to: handle, model: "sonnet" });
+}
+check("north puts the south chat on another model", Boolean(moved.body?.text.startsWith("Done: south runs on")), moved.body?.text);
+await until("south's model", () => chatOf(southDir)?.sessions[0]?.model === "sonnet", 5_000);
+check("the south chat is on it", chatOf(southDir)?.sessions[0]?.model === "sonnet", chatOf(southDir)?.sessions[0]);
+await until("the line in south's chat", () => (events[south] ?? []).some((e) => e.kind === "info"), 5_000);
+const line = (events[south] ?? []).find((e) => e.kind === "info");
+check(
+  "and says so in its conversation",
+  line?.kind === "info" && line.text.startsWith("Switched to") && line.text.endsWith("by north."),
+  line,
+);
+const wrong = await talkCall(north, { do: "switch", to: handle, account: "nobody-here" });
+check("an account that isn't set up is refused", Boolean(wrong.body?.text.includes('No account "nobody-here"')), wrong.body?.text);
+// back on haiku for the turns below
+await talkCall(north, { do: "switch", to: handle, model: "haiku" });
 if (process.env["TALK_HTTP_ONLY"]) {
   console.log(failed === 0 ? "\nall good" : `\n${failed} failed`);
   cleanup(failed === 0 ? 0 : 1);

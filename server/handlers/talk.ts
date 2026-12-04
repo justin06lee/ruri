@@ -42,6 +42,17 @@ import {
   type TranscriptEvent,
 } from "../../shared/protocol.js";
 import { channelProject, running } from "../channel.js";
+import {
+  accountName,
+  accountsReport,
+  applySwitch,
+  chatAccount,
+  harnessOfModel,
+  limitsOf,
+  limitWords,
+  planSwitch,
+  roomFor,
+} from "../chatSwitch.js";
 import { sessionsMode } from "../sessionsMode.js";
 import type { ServerContext } from "../context.js";
 import { cutInWith, dispatch } from "../dispatch.js";
@@ -235,6 +246,17 @@ export function doing(ctx: ServerContext, chat: string): string {
   return `${parts.join(" — ")}${behind}`;
 }
 
+/** A chat's model as list_agents says it: the model, the account it runs
+ *  on, and — when that account's limit is spent for it — that it is. */
+function runsOn(ctx: ServerContext, chat: string): string {
+  const model = channelProject(ctx, chat)?.model || ctx.store.defaultModel();
+  const harness = harnessOfModel(ctx, model);
+  const account = chatAccount(ctx, chat, harness);
+  if (!account || (harness !== "claude" && harness !== "codex")) return model;
+  const full = !roomFor(limitsOf(ctx, harness, account), model);
+  return `${model} on ${accountName(account)}${full ? " (that account's limit is spent for it: list_accounts)" : ""}`;
+}
+
 /** Who a chat may message, as its model reads it. */
 export function listSeats(ctx: ServerContext, channelId: string): string {
   const me = ctx.store.findSession(channelId);
@@ -272,7 +294,7 @@ export function listSeats(ctx: ServerContext, channelId: string): string {
     const midnas =
       open.some((seat) => namedMidna(seat.project)) && midnaPromptOf(ctx, channelId) !== undefined;
     for (const seat of open) {
-      const model = channelProject(ctx, seat.session.id)?.model || ctx.store.defaultModel();
+      const model = runsOn(ctx, seat.session.id);
       lines.push(
         `  ${ctx.talk.handleOf(seat.session.id)}  ${seat.project.name}${midnas && namedMidna(seat.project) ? MIDNA_PROJECT_NOTE : ""} — ${seat.project.path} · ${model} — ${doing(ctx, seat.session.id)}`,
       );
@@ -299,7 +321,7 @@ export function listSeats(ctx: ServerContext, channelId: string): string {
       } — ${project.path}`,
     );
     for (const seat of here) {
-      const model = channelProject(ctx, seat.session.id)?.model || ctx.store.defaultModel();
+      const model = runsOn(ctx, seat.session.id);
       if (seat.door) {
         // its liaison, or — not made yet — the lead's handle standing in
         const made = seat.session.liaison === true;
@@ -349,6 +371,106 @@ function askUser(ctx: ServerContext, channelId: string, ask: TalkAsk): Promise<b
     ctx.permissions.set(requestId, request);
     ctx.clients.broadcast({ type: "permission_request", request });
   });
+}
+
+/** Put a switch up for the user in the asking chat's card list, and wait:
+ *  the plain allow/deny card every window, the phone and the terminal
+ *  draw, saying what it is in `summary`. */
+function askSwitch(
+  ctx: ServerContext,
+  channelId: string,
+  input: { summary: string; to: string; model?: string; account?: string; effort?: string },
+): Promise<boolean> {
+  return new Promise((answer) => {
+    const requestId = randomUUID();
+    ctx.talk.asks.set(requestId, { from: channelId, answer });
+    const request = routeCard(ctx, {
+      requestId,
+      projectId: channelId,
+      toolName: "set_chat_model",
+      kind: "permission",
+      input,
+      ts: Date.now(),
+    });
+    ctx.permissions.set(requestId, request);
+    ctx.clients.broadcast({ type: "permission_request", request });
+  });
+}
+
+/**
+ * set_chat_model, or {"do": "switch"}: put a chat — this one, or one this
+ * chat may message — on another model, effort or account. The rule is
+ * messaging's: the user's talk settings say whom, a chat the user trusts
+ * goes ahead, and outside bypass mode the user is asked first, on a card.
+ * Only models the catalog lists and accounts already signed in. The
+ * switched chat says so in its conversation.
+ */
+export async function switchChat(
+  ctx: ServerContext,
+  channelId: string,
+  args: { to?: string; model?: string; account?: string; effort?: string },
+): Promise<string> {
+  const me = ctx.store.findSession(channelId);
+  if (!me) return "Only a chat in a project can switch a chat.";
+  const to = args.to?.trim().replace(/^@/, "") ?? "";
+  const self = to === "" || to.toLowerCase() === ctx.talk.handleOf(channelId);
+  let target = channelId;
+  let name = "this chat";
+  const trusted = isTrusted(ctx, channelId);
+  if (!self) {
+    const found = findSeat(ctx, to, channelId);
+    if (typeof found === "string") return found;
+    target = found.session.id;
+    name = nameOf(ctx, found);
+    if (
+      !trusted &&
+      !mayMessage(
+        ctx.talk.policy(),
+        { chat: channelId, project: me.project.id },
+        { chat: target, project: found.project.id },
+      )
+    )
+      return `The user has not let you reach ${name}: their talk settings say whom you may message, and so whom you may switch. list_agents shows who you can.`;
+  }
+  const plan = planSwitch(
+    ctx,
+    target,
+    {
+      ...(args.model ? { model: args.model } : {}),
+      ...(args.account ? { account: args.account } : {}),
+      ...(args.effort ? { effort: args.effort } : {}),
+    },
+    (asked) => modelFor(ctx, asked),
+  );
+  if (typeof plan === "string") return plan;
+  const mode = channelProject(ctx, channelId)?.permissionMode ?? DEFAULT_PERMISSION_MODE;
+  if (mode !== "bypassPermissions" && !trusted) {
+    const allowed = await askSwitch(ctx, channelId, {
+      summary: `Switch ${self ? "this chat" : name} to ${plan.words}`,
+      to: target,
+      ...(plan.model ? { model: plan.model } : {}),
+      ...(plan.account ? { account: plan.account.id } : {}),
+      ...(plan.effort ? { effort: plan.effort } : {}),
+    });
+    if (!allowed) return `The user did not let you switch ${name}.`;
+    if (!ctx.store.findSession(target)) return `${name} was closed before it could be switched.`;
+  }
+  const failed = applySwitch(ctx, target, plan);
+  if (failed) return failed;
+  // said where it happened, for whoever reads that chat
+  const by = self ? "itself" : seatName(me.project.name, titleOf(ctx, me.project, me.session));
+  const said: TranscriptEvent = {
+    kind: "info",
+    id: randomUUID(),
+    text: `Switched to ${plan.words} by ${by}.`,
+    ts: Date.now(),
+  };
+  ctx.archive.append(target, said);
+  ctx.clients.pushEvent(target, said);
+  const busy = running(ctx, target);
+  return `Done: ${name} runs on ${plan.words} from its next turn${
+    busy ? " — the turn it is on now finishes on what it started with" : ""
+  }.${self ? "" : " A message to it that failed on a limit can be sent again now."}`;
 }
 
 /** The user answered a message card. False when the card is not one. */
@@ -1254,7 +1376,9 @@ export function talkTurnEnded(
         ctx,
         letter,
         "failed",
-        `${who}'s turn on your message failed: ${event.error ?? "no reason given"}.`,
+        event.blocked === "limit"
+          ? limitWords(ctx, channelId, who, event.error, event.resetsAt, overHttp(ctx, letter.from) ? "http" : "tool")
+          : `${who}'s turn on your message failed: ${event.error ?? "no reason given"}.`,
       );
   }
   let released = false;
@@ -1415,6 +1539,12 @@ export function httpWaitFor(ctx: ServerContext, channelId: string): number {
   return httpWaitMs(ctx.models.registry.parse(model).providerId);
 }
 
+/** Whether a chat talks to ruri over HTTP rather than holding its tools:
+ *  every harness but Claude's. */
+function overHttp(ctx: ServerContext, chat: string): boolean {
+  return harnessOfModel(ctx, channelProject(ctx, chat)?.model || ctx.store.defaultModel()) !== "claude";
+}
+
 /** The tools' way into all of this. */
 export function talkHost(ctx: ServerContext): TalkHost {
   return {
@@ -1425,6 +1555,8 @@ export function talkHost(ctx: ServerContext): TalkHost {
       (await waitAnswer(ctx, channelId, letter, { via: "tool", ...(signal ? { signal } : {}) })).text,
     ask: async (channelId, args, signal) =>
       (await askProject(ctx, channelId, args, { via: "tool", ...(signal ? { signal } : {}) })).text,
+    accounts: (channelId) => accountsReport(ctx, channelId),
+    switch: (channelId, args) => switchChat(ctx, channelId, args),
   };
 }
 

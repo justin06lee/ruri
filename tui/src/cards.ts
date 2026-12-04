@@ -204,8 +204,11 @@ function detail(request: PermissionRequest, width: number): string[] {
   if (request.toolName === "ExitPlanMode" && typeof input["plan"] === "string") {
     return markdownLines(input["plan"], width);
   }
+  // a card ruri raises itself (an agent switching a chat) says what it is
   const said =
-    typeof input["command"] === "string"
+    typeof input["summary"] === "string"
+      ? input["summary"]
+      : typeof input["command"] === "string"
       ? input["command"]
       : typeof input["file_path"] === "string"
         ? input["file_path"]

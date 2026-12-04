@@ -91,12 +91,12 @@ import {
 import { plainMarkers } from "../shared/markerText.js";
 import { questionError } from "../shared/questionInput.js";
 import { channelProject } from "./channel.js";
+import { setChatModel } from "./chatSwitch.js";
 import type { ClientConn, ServerContext } from "./context.js";
 import { freshFiles, sameFiles } from "./drafts.js";
 import { setChatAccount, setProjectAccount } from "./handlers/accounts.js";
 import { projectHandlers } from "./handlers/projects.js";
 import { promptHandlers } from "./handlers/prompts.js";
-import { settingHandlers } from "./handlers/settings.js";
 import { warn } from "./log.js";
 import { IMAGE_MIME, mimeOf } from "./mime.js";
 import type { QueueEntry } from "./queue.js";
@@ -244,45 +244,15 @@ export function phoneAccount(ctx: ServerContext, projectId: string, account: str
 
 /**
  * The phone's model menu: one chat put on a model the catalog lists, or
- * told a reasoning level, the way the prompt box's pickers do it — the
- * chat's own pick, every window seeing it at once, a running turn left to
- * finish on what it started with.
- *
- * A level is only one the model takes. And a chat moved onto a model that
- * does not take the level it was on goes to that model's own: the window
- * does the same the moment it shows the chat, and a chat the phone moved
- * may run before any window has.
+ * told a reasoning level, the way the prompt box's pickers do it
+ * (server/chatSwitch.ts, which agents switch a chat with too).
  */
 export function phoneModel(
   ctx: ServerContext,
   chat: string,
   pick: { model?: string; effort?: string },
 ): { ok: true } | { ok: false; error: string } {
-  const catalog = ctx.models.allModels();
-  const settings = ctx.store.effectiveSettings(chat);
-  if (!settings) return { ok: false, error: "That chat is gone." };
-  const model = catalog.find((m) => m.value === (pick.model ?? settings.model));
-  if (pick.model !== undefined && !model)
-    return { ok: false, error: "This computer doesn't list that model." };
-  const levels = model?.reasoningEfforts?.map((effort) => effort.value) ?? [];
-  if (pick.effort !== undefined && !levels.includes(pick.effort)) {
-    return {
-      ok: false,
-      error: levels.length ? "That model doesn't take that level." : "That model has no reasoning levels.",
-    };
-  }
-  if (pick.model !== undefined) {
-    void settingHandlers.set_model(ctx, nobody, { type: "set_model", projectId: chat, model: pick.model });
-  }
-  const effort =
-    pick.effort ??
-    (pick.model !== undefined && levels.length > 0 && !levels.includes(settings.effort)
-      ? (model?.defaultEffort ?? levels[0])
-      : undefined);
-  if (effort !== undefined) {
-    void settingHandlers.set_effort(ctx, nobody, { type: "set_effort", projectId: chat, effort });
-  }
-  return { ok: true };
+  return setChatModel(ctx, chat, pick);
 }
 
 const CHAT_PATHS = new Set([
@@ -715,7 +685,9 @@ export function phoneAsk(request: PermissionRequest): PhoneAsk {
   const said =
     typeof input["plan"] === "string"
       ? input["plan"]
-      : typeof input["command"] === "string"
+      : typeof input["summary"] === "string"
+        ? input["summary"]
+        : typeof input["command"] === "string"
         ? input["command"]
         : typeof input["file_path"] === "string"
           ? input["file_path"]

@@ -60,6 +60,8 @@ export const TALK_TOOLS = [
   "mcp__ruri__message_agent",
   "mcp__ruri__wait_for_answer",
   "mcp__ruri__ask_project",
+  "mcp__ruri__list_accounts",
+  "mcp__ruri__set_chat_model",
 ];
 
 /**
@@ -652,6 +654,15 @@ export interface TalkHost {
   ask(channelId: string, args: ProjectAsk, signal?: AbortSignal): Promise<string>;
   /** Wait on the answer to a message this chat sent, by its letter id. */
   wait(channelId: string, letter: string, signal?: AbortSignal): Promise<string>;
+  /** Every account signed in, its limits, and the models on offer
+   *  (server/chatSwitch.ts). */
+  accounts(channelId: string): string;
+  /** Put a chat — this one, or one it may message — on another model,
+   *  effort or account (switchChat in server/handlers/talk.ts). */
+  switch(
+    channelId: string,
+    args: { to?: string; model?: string; account?: string; effort?: string },
+  ): Promise<string>;
 }
 
 /** The cancellation an MCP tool call's handler is handed, if any. */
@@ -788,6 +799,47 @@ export function talkTools(host: TalkHost, channelId: string, head = false, plain
       }),
     ),
     tool(
+      "list_accounts",
+      "List the accounts signed in on this computer, by harness (Claude, Codex): who each is, how full each of its usage-limit windows is (5-hour, weekly, and the weekly window of one model family where the plan has one) and when each resets, and the models the user offers on that harness — then the model and account this chat runs on. Use it to pick an account and model with room before set_chat_model.",
+      {},
+      async () => ({ content: [{ type: "text", text: host.accounts(channelId) }] }),
+    ),
+    tool(
+      "set_chat_model",
+      "Put a chat on another model, reasoning effort or account: one you may message (by its handle from list_agents), or this chat when you leave `to` out. For when a chat has hit a usage limit — a message to it failed saying so — or when a job needs a stronger or cheaper model. Only models ruri's catalog lists and accounts already signed in (list_accounts shows them, with how full each is); an account goes with a model of its own harness. It takes effect from the chat's next turn — a turn running now finishes on what it started with — and the chat says so in its conversation. Send a message that failed on a limit again afterwards. Outside bypass mode the user is asked first, on a card.",
+      {
+        to: z
+          .string()
+          .optional()
+          .describe("The chat's handle from list_agents, or its project's name. Leave out to switch this chat."),
+        model: z
+          .string()
+          .optional()
+          .describe('A model by its id or its name ("claude-opus-5-5", "Opus 5.5"). Leave out to keep its model.'),
+        account: z
+          .string()
+          .optional()
+          .describe("An account by its id or name, from list_accounts, for the harness the model runs on. Leave out to keep its account."),
+        effort: z
+          .string()
+          .optional()
+          .describe('A reasoning effort the model takes ("low", "medium", "high"…). Leave out to keep its own.'),
+      },
+      async (args) => ({
+        content: [
+          {
+            type: "text",
+            text: await host.switch(channelId, {
+              ...(args.to ? { to: args.to } : {}),
+              ...(args.model ? { model: args.model } : {}),
+              ...(args.account ? { account: args.account } : {}),
+              ...(args.effort ? { effort: args.effort } : {}),
+            }),
+          },
+        ],
+      }),
+    ),
+    tool(
       "wait_for_answer",
       'Keep waiting on the answer to a message you sent with message_agent, by the letter id it gave you — when a wait returned before the answer came, or you sent it with reply "later" and now need it. Returns the answer as soon as it comes, or after ten minutes says it is not in yet: call this again to keep waiting, or carry on — the answer then comes to this chat as a message when it is ready.',
       { letter: z.string().describe("The letter id message_agent gave you") },
@@ -808,6 +860,7 @@ export function talkToolBriefing(head = false): string {
     head
       ? 'The answer comes back unless you ask for none. You are a lead, so message_agent and ask_project return at once and the answer comes to this chat as a message when it is ready ("later") — you stay free; reply "none" is only for work the other agent should just get on with in the background, with nothing sent back.'
       : 'The answer comes back unless you ask for none: by default message_agent waits for it (a long job returns first with a letter id — mcp__ruri__wait_for_answer keeps waiting); reply "later" keeps you working and brings the answer to this chat as a message; reply "none" is only for work the other agent should just get on with in the background, with nothing sent back.',
+    "A chat that hits a usage limit can be moved rather than waited out: mcp__ruri__list_accounts shows every account signed in, how full its limits are and when they reset; mcp__ruri__set_chat_model puts a chat — another, or this one — on another model or account. A message whose answer says the chat hit a limit can be sent again once it is moved.",
     "For the chats in ruri use these tools, not ListAgents or SendMessage: those reach Claude sessions on this machine behind ruri's back — a message waits on another user's approval there, and no answer comes back through ruri.",
     "Reach for it when another agent holds what you need — how its side of an API works, what it just changed, a job that belongs in its project — rather than guessing or doing its work for it. A message arriving from another agent shows up as <ruri:message>: answer it by ending your turn with what it needs.",
     "</ruri:talk>",
@@ -841,6 +894,8 @@ export function talkHttpBriefing(
       ? '  {"do": "project", "project": "<open project name, or a folder path>", "message": "...", "reply": "wait"} — the same by the project\'s name; a folder path is opened as a project first'
       : '  {"do": "project", "project": "<open project name, or a folder path>", "message": "...", "reply": "wait"} — hand a job or a question to another project, through its liaison (a folder is opened as a project first)',
     '  {"do": "wait", "letter": "<id>"} — keep waiting on the answer to a message you sent',
+    '  {"do": "accounts"} — the accounts signed in, how full each one\'s usage limits are and when they reset, and the models on offer',
+    '  {"do": "switch", "to": "<handle; leave out for this chat>", "model": "...", "account": "...", "effort": "..."} — put a chat on another model, effort or account (any of them), from its next turn: for one that hit a usage limit, then send your message again',
     '"delivery": "interrupt" (the default) stops the turn a busy chat is running so it reads yours now, and sends it back to that work after; "queue" waits in its line instead — for when it is deep in something your message can wait for.',
     call('{"do":"list"}'),
     `"reply" is what you get back. ${head ? 'You are a lead: what you send always comes back "later" (a "wait" is taken as "later"), so you stay free — see below. For a message someone else sent you, "wait"' : '"wait" (the default)'} waits for the answer — the other agent's last message when it has finished the turn your message starts. One call waits at most ${slice} seconds: if the answer is not in by then it returns "answered": false with the message's "letter" id, and you run {"do": "wait", "letter": "<id>"} — again and again, as long as it takes — to keep waiting. Let every call run ${allow} seconds before your shell gives up on it (set the command's timeout, or yield time, to at least ${allow * 1000} ms), and read what it prints.`,

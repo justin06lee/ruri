@@ -11,6 +11,7 @@ import type {
 } from "../shared/protocol.js";
 import { addAccount, claudeSessionEnv } from "./accounts.js";
 import { channelProject } from "./channel.js";
+import { accountsReport } from "./chatSwitch.js";
 import type { ServerContext } from "./context.js";
 import {
   answerTalk,
@@ -18,6 +19,7 @@ import {
   listSeats,
   restoreTalk,
   sendLetter,
+  switchChat,
   askProject,
   talkChatsClosed,
   talkDropped,
@@ -1361,5 +1363,190 @@ describe("a folder's agent", () => {
     expect(read).not.toContain("old job");
     expect(readProject(ctx, "work-agent", "air")).toContain('No project called "air" is in your folder');
     expect(readProject(ctx, "web-chat", "api")).toContain("is for a folder's agent");
+  });
+});
+
+/* ── a chat switched by an agent: model, effort, account ─────────── */
+
+describe("a chat switched by an agent", () => {
+  const FULL_AT = Date.now() + 2 * 3600_000;
+
+  /** Two projects of one chat each — nova and gusteau, both on Claude's
+   *  Work account — with the stand-ins a switch reaches for: the catalog,
+   *  the chat's settings, the accounts' limits, its live process. */
+  function switchWorld(modes: Record<string, PermissionMode> = {}) {
+    const w = world(modes, {}, [
+      { id: "n", name: "nova", path: "/tmp/nova", sessions: [{ id: "nova-chat", title: "Lead", lead: true }] },
+      { id: "g", name: "gusteau", path: "/tmp/gusteau", sessions: [{ id: "gus-chat", title: "Lead", lead: true }] },
+    ]);
+    const real = (id: string) => w.projects.flatMap((p) => p.sessions).find((x) => x.id === id)!;
+    const retired: string[] = [];
+    const pushed: Array<{ chat: string; event: TranscriptEvent }> = [];
+    const catalog = [
+      { value: "claude-fable-5-2", displayName: "Fable 5.2", reasoningEfforts: [{ value: "high" }, { value: "xhigh" }] },
+      { value: "claude-opus-5-5", displayName: "Opus 5.5", reasoningEfforts: [{ value: "medium" }, { value: "high" }] },
+      { value: "codex:gpt-6", displayName: "GPT-6", provider: "codex" },
+    ];
+    const ctx = w.ctx as unknown as Record<string, Record<string, unknown>>;
+    Object.assign(ctx["store"]!, {
+      defaultModel: () => "claude-fable-5-2",
+      starredModels: () => ["claude-fable-5-2", "claude-opus-5-5"],
+      effectiveSettings: (id: string) => {
+        const session = real(id);
+        return session ? { model: session.model || "claude-fable-5-2", effort: session.effort || "high" } : undefined;
+      },
+      setSessionSettings: (id: string, patch: { model?: string; effort?: string }) => Object.assign(real(id), patch),
+      setSessionAccount: (id: string, provider: "claude" | "codex", account: string | undefined) => {
+        const session = real(id);
+        session.accounts = { ...session.accounts, ...(account ? { [provider]: account } : {}) };
+        return true;
+      },
+    });
+    ctx["models"] = {
+      allModels: () => catalog,
+      registry: {
+        prepare: () => {},
+        parse: (model: string) => (model.startsWith("codex:") ? { providerId: "codex" } : {}),
+      },
+    };
+    Object.assign(ctx["manager"]!, {
+      setModel: () => {},
+      setEffort: () => {},
+      retire: (id: string) => retired.push(id),
+    });
+    Object.assign(ctx["archive"]!, { append: () => {}, contextTokens: () => undefined });
+    Object.assign(ctx["clients"]!, { pushEvent: (chat: string, event: TranscriptEvent) => pushed.push({ chat, event }) });
+    ctx["turns"] = { ...ctx["turns"], contexts: new Map() };
+    // Work is spent for every model; Personal has room, but for Fable
+    ctx["usage"] = {
+      limits: {
+        claude: { fiveHour: 100, weekly: 60, resets: { fiveHour: FULL_AT } },
+        "claude-personal": { fiveHour: 10, weekly: 20, scoped: { label: "Fable", percent: 100 } },
+      },
+    };
+    return { ...w, real, retired, pushed };
+  }
+
+  test("list_accounts says each account, how full each window is and when it resets, and the models", () => {
+    const { ctx } = switchWorld();
+    const said = accountsReport(ctx, "nova-chat");
+    expect(said).toContain('Work (account: "work")');
+    expect(said).toContain("5-hour 100% — FULL, resets in 2h");
+    expect(said).toContain('Personal (account: "personal")');
+    expect(said).toContain("weekly Fable only 100% — FULL");
+    expect(said).toContain('Opus 5.5 ("claude-opus-5-5"; effort medium/high)');
+    expect(said).toContain('This chat runs Fable 5.2 ("claude-fable-5-2") on Work.');
+  });
+
+  test("list_agents says which account each chat runs on, and that its limit is spent", () => {
+    const { ctx } = switchWorld();
+    expect(listSeats(ctx, "nova-chat")).toContain(
+      "claude-fable-5-2 on Work (that account's limit is spent for it: list_accounts)",
+    );
+  });
+
+  test("in bypass mode another chat is switched at once, says so there, and starts a new process on the account", async () => {
+    const { ctx, real, retired, pushed } = switchWorld();
+    const said = await switchChat(ctx, "nova-chat", { to: "gusteau", model: "Opus 5.5", account: "Personal" });
+    expect(said).toContain("Done: gusteau runs on Opus 5.5, on the Personal account from its next turn");
+    // it is busy at a card (the fixture's every chat): that turn keeps what it started with
+    expect(said).toContain("the turn it is on now finishes on what it started with");
+    expect(real("gus-chat")).toMatchObject({ model: "claude-opus-5-5", accounts: { claude: "personal" } });
+    // the old process was on Work: it goes, and the next prompt starts on Personal
+    expect(retired).toEqual(["gus-chat"]);
+    expect(pushed).toEqual([
+      {
+        chat: "gus-chat",
+        event: expect.objectContaining({ kind: "info", text: "Switched to Opus 5.5, on the Personal account by nova." }),
+      },
+    ]);
+    // no card in bypass mode
+    expect(ctx.permissions.size).toBe(0);
+  });
+
+  test("a chat switches itself when it names no one", async () => {
+    const { ctx, real, retired } = switchWorld();
+    expect(await switchChat(ctx, "nova-chat", { effort: "xhigh" })).toContain("Done: this chat runs on xhigh effort");
+    expect(real("nova-chat").effort).toBe("xhigh");
+    // the same account: no process to replace
+    expect(retired).toEqual([]);
+  });
+
+  test("outside bypass mode the user is asked on a card that says what it is; refused, nothing moves", async () => {
+    const { ctx, said, real } = switchWorld({ "nova-chat": "default" });
+    const going = switchChat(ctx, "nova-chat", { to: "gusteau", account: "personal" });
+    const card = said.find((m) => m.type === "permission_request");
+    const request = card?.type === "permission_request" ? card.request : undefined;
+    expect(request).toMatchObject({
+      kind: "permission",
+      toolName: "set_chat_model",
+      input: { summary: "Switch gusteau to the Personal account", to: "gus-chat", account: "personal" },
+    });
+    expect(answerTalk(ctx, request!.requestId, false)).toBe(true);
+    expect(await going).toBe("The user did not let you switch gusteau.");
+    expect(real("gus-chat").accounts).toBeUndefined();
+
+    const again = switchChat(ctx, "nova-chat", { to: "gusteau", account: "personal" });
+    const second = said.filter((m) => m.type === "permission_request").at(-1);
+    answerTalk(ctx, second?.type === "permission_request" ? second.request.requestId : "", true);
+    expect(await again).toContain("Done");
+    expect(real("gus-chat").accounts).toEqual({ claude: "personal" });
+  });
+
+  test("what can't run is refused, saying why", async () => {
+    const { ctx, real } = switchWorld();
+    const tries: Array<[Parameters<typeof switchChat>[2], string]> = [
+      [{ to: "gusteau" }, "Say what to switch"],
+      [{ to: "gusteau", account: "nobody" }, 'No account "nobody"'],
+      [{ to: "gusteau", account: "codex" }, "Codex is a Codex account, and Fable 5.2 runs on Claude"],
+      [{ to: "gusteau", model: "GPT-6", account: "work" }, "Work is a Claude account, and GPT-6 runs on Codex"],
+      [{ to: "gusteau", effort: "ludicrous" }, "Fable 5.2 takes effort high, xhigh"],
+      [{ to: "gusteau", model: "claude-made-up" }, 'No model "claude-made-up"'],
+      [{ to: "nobody", model: "Opus 5.5" }, 'No agent answers to "nobody"'],
+    ];
+    for (const [args, why] of tries) expect(await switchChat(ctx, "nova-chat", args)).toContain(why);
+    expect(real("gus-chat").model).toBeUndefined();
+  });
+
+  test("the user's talk settings say whom an agent may switch, as whom it may message", async () => {
+    const { ctx, real } = switchWorld();
+    ctx.talk.setPolicy({ everyone: { to: "nobody", projects: [] }, projects: {} });
+    expect(await switchChat(ctx, "nova-chat", { to: "gusteau", model: "Opus 5.5" })).toContain(
+      "The user has not let you reach gusteau",
+    );
+    expect(real("gus-chat").model).toBeUndefined();
+    // its own chat is its own
+    expect(await switchChat(ctx, "nova-chat", { model: "Opus 5.5" })).toContain("Done");
+    ctx.talk.setPolicy(defaultPolicy());
+  });
+
+  test("a message whose turn hit a usage limit comes back saying so: which account, when it lifts, which have room, how to switch", async () => {
+    const { ctx, arrive } = switchWorld();
+    const going = sendLetter(ctx, "nova-chat", { to: "gusteau", message: "a long brief" });
+    arrive("gus-chat");
+    talkTurnEnded(ctx, "gus-chat", {
+      kind: "result",
+      id: "r",
+      ok: false,
+      error: "You've hit your limit · resets 6pm (Asia/Seoul)",
+      blocked: "limit",
+      resetsAt: FULL_AT,
+      ts: 3,
+    });
+    const back = (await going).text;
+    expect(back).toContain("gusteau's turn on your message failed: it hit a usage limit");
+    expect(back).toContain('It runs Fable 5.2 ("claude-fable-5-2") on the Work account ("work"); that limit lifts in 2h');
+    // Personal's Fable window is spent too: none has room for Fable
+    expect(back).toContain("No other Claude account has room for it");
+    expect(back).toContain(`set_chat_model with to "${ctx.talk.handleOf("gus-chat")}"`);
+    expect(ctx.talk.letters()[0]!.status).toBe("failed");
+  });
+
+  test("any other failure comes back as it did", async () => {
+    const { ctx, arrive } = switchWorld();
+    const going = sendLetter(ctx, "nova-chat", { to: "gusteau", message: "x" });
+    arrive("gus-chat");
+    talkTurnEnded(ctx, "gus-chat", { kind: "result", id: "r", ok: false, error: "it broke", ts: 3 });
+    expect((await going).text).toBe("gusteau's turn on your message failed: it broke.");
   });
 });

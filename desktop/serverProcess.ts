@@ -8,7 +8,8 @@
  * bridge's windows stay where they were, and the next prompt picks each chat
  * up. A crash in the server used to be a crash in the app.
  */
-import { utilityProcess, type UtilityProcess } from "electron";
+import * as path from "node:path";
+import { app, utilityProcess, type UtilityProcess } from "electron";
 import type { BridgeHost } from "../server/bridge.js";
 import type { ShellCalls, ShellMethod, ShellStart, ToServer, ToShell } from "../server/hostLink.js";
 import { errorMessage, warn } from "../server/log.js";
@@ -93,7 +94,13 @@ export class ServerProcess {
         stdio: "inherit",
         // the app's own binary: what `ruri tui` runs the terminal window
         // with, as plain Node (server/library.ts tuiCommand)
-        env: { ...process.env, RURI_APP_EXE: process.execPath },
+        // and the screen helper the app carries (scripts/build-desk.ts,
+        // server/desks.ts) — a build from source finds its own in desk/build
+        env: {
+          ...process.env,
+          RURI_APP_EXE: process.execPath,
+          ...(app.isPackaged ? { RURI_DESK: path.join(process.resourcesPath, "bin", "ruri-desk") } : {}),
+        },
       });
       this.child = child;
       this.startedAt = Date.now();

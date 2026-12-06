@@ -45,6 +45,8 @@ import type { ConnectionWatch } from "./blocked.js";
 import type { Retries } from "./retry.js";
 import type { SecretStore } from "./secrets.js";
 import type { SessionManager } from "./sessions.js";
+import type { Desks } from "./desks.js";
+import type { PortWatch } from "./ports.js";
 import type { Sharing } from "./sharing.js";
 import type { CaptureHost } from "./shots.js";
 import type { TurnTracker } from "./smallmodel.js";
@@ -218,6 +220,11 @@ export interface ServerContext {
   /** Other devices using this computer: the door they come in by, and who
    *  has been let in (server/sharing.ts). */
   readonly sharing: Sharing;
+  /** What projects are serving on this computer's ports (server/ports.ts). */
+  ports: PortWatch;
+  /** Screens: this computer's own for another device, hollow's desks for
+   *  agents (server/desks.ts). */
+  readonly desks: Desks;
 
   /* ── the live state, by what it is for ──────────────────────────── */
   readonly clients: Clients;

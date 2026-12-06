@@ -23,6 +23,8 @@ import { HEADLESS, HEADLESS_WINDOW } from "./headless.js";
 import { movingPage, offlinePage } from "./offline.js";
 import { askAgainIfNewBuild, permissions } from "./permissions.js";
 import { discover, type Peer } from "./peers.js";
+import { Forwards } from "./forwards.js";
+import { localSide, moveProject, remoteSide, type Side } from "./move.js";
 import { computerName, Remote, Unreachable, type Host, type Spot } from "./remote.js";
 import { ServerProcess, type ServerUp } from "./serverProcess.js";
 import { setUpOverSsh } from "./sshSetup.js";
@@ -473,6 +475,8 @@ async function main(): Promise<void> {
   // any, the window is onto (desktop/remote.ts) — their certificates are
   // theirs alone, and Chromium is told so
   const remote = new Remote();
+  // the other computer's ports, as this device's localhost (desktop/forwards.ts)
+  const forwards = new Forwards();
   remote.pin(session.defaultSession);
 
   // This computer's server: running while the window is onto this
@@ -588,6 +592,7 @@ async function main(): Promise<void> {
     running = undefined;
     if (!stopping) return;
     const deadline = new Promise<void>((resolve) => setTimeout(resolve, QUIT_TIMEOUT_MS).unref?.());
+    forwards.closeAll();
     await Promise.race([Promise.allSettled([bridge.closeAll(), stopping.close()]), deadline]);
   };
 
@@ -668,6 +673,7 @@ async function main(): Promise<void> {
   /** The window onto this computer again. */
   const useLocal = async (): Promise<void> => {
     stopWatching();
+    forwards.closeAll();
     away = undefined;
     remote.use(undefined);
     if (await startLocal()) show(localTarget());
@@ -675,6 +681,7 @@ async function main(): Promise<void> {
 
   /** The window onto another computer — and this one's server stopped. */
   const useHost = async (host: Host): Promise<void> => {
+    forwards.closeAll();
     remote.use(host.id);
     away = { host, address: "" };
     // off this computer's page first: it is about to have no server
@@ -778,6 +785,67 @@ async function main(): Promise<void> {
     remote.forget(id);
     if (inUse) void useLocal();
     return shellState();
+  });
+  /** A port a project is serving, opened in the user's browser: as it is
+   *  on this computer, or — the window onto another — carried here first,
+   *  as this device's own localhost. */
+  ipcMain.handle("ruri:open-port", async (event, raw: unknown) => {
+    const port = typeof raw === "number" && Number.isInteger(raw) && raw > 0 && raw < 65536 ? raw : 0;
+    if (!fromWindow(event) || !port) return { ok: false, error: "No such port." };
+    try {
+      if (away && !away.address) return { ok: false, error: `Can't reach ${away.host.name}.` };
+      const local = away ? await forwards.forward(away.host, away.address, port) : port;
+      const url = `http://localhost:${local}/`;
+      void shell.openExternal(url);
+      return { ok: true, url, port: local };
+    } catch (err) {
+      return { ok: false, error: errorMessage(err) };
+    }
+  });
+  /** A project moved from the computer the window is onto to another —
+   *  this one (`to` null) or a paired one — and the window after it. Each
+   *  step goes to the page as it starts (desktop/move.ts). */
+  let moving = false;
+  ipcMain.handle("ruri:move-project", async (event, raw: unknown) => {
+    if (!fromWindow(event) || !raw || typeof raw !== "object")
+      return { ok: false, error: "Not from this window." };
+    const ask = raw as { project?: unknown; to?: unknown };
+    if (typeof ask.project !== "string" || (ask.to !== null && typeof ask.to !== "string"))
+      return { ok: false, error: "Say which project, and where to." };
+    if (moving) return { ok: false, error: "A move is already under way." };
+    const toHost = ask.to === null ? undefined : remote.hosts().find((h) => h.id === ask.to);
+    if (ask.to !== null && !toHost) return { ok: false, error: "That computer isn't paired with this one." };
+    const fromHost = away?.host;
+    if ((fromHost?.id ?? null) === (toHost?.id ?? null)) return { ok: false, error: "It's there already." };
+    moving = true;
+    const startedHere = !running;
+    const step = (line: string) => {
+      if (!event.sender.isDestroyed()) event.sender.send("ruri:move-step", line);
+    };
+    const sideOf = async (host: Host | undefined): Promise<Side> => {
+      if (!host) {
+        // the window onto another computer: this one's server is down,
+        // and the project needs it to land in
+        if (!(await startLocal())) throw new Error("ruri on this computer could not start.");
+        return localSide(computerName(), running!.port, token);
+      }
+      const address = away?.host.id === host.id && away.address ? away.address : await remote.reach(host);
+      return remoteSide(host, address);
+    };
+    try {
+      const from = await sideOf(fromHost);
+      const to = await sideOf(toHost);
+      const moved = await moveProject(from, to, ask.project, step);
+      // answered first, then the window goes where the project went
+      setTimeout(() => void (toHost ? useHost(toHost) : useLocal()), 600);
+      return { ok: true, name: moved.name, path: moved.path, to: to.name };
+    } catch (err) {
+      // started only for this: down again, as it was
+      if (startedHere && away && !sharingOn()) void stopLocal();
+      return { ok: false, error: errorMessage(err) };
+    } finally {
+      moving = false;
+    }
   });
   ipcMain.handle("ruri:retry", (event) => {
     if (fromWindow(event) && away) void goRemote(away.host);

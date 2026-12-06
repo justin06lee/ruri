@@ -1896,6 +1896,16 @@ export interface SharedDevice {
  * Whether other devices may use this computer — run their chats here, on
  * its processor and memory — and who has been let in (server/sharing.ts).
  */
+/** A port something started in a project is listening on, on the computer
+ *  ruri runs on — a dev server, a preview (server/ports.ts). A window on
+ *  another device opens it as its own localhost, through the tunnel. */
+export interface OpenPort {
+  port: number;
+  projectId: string;
+  /** The program listening, as the system names it ("node", "bun"). */
+  command: string;
+}
+
 export interface SharingInfo {
   on: boolean;
   /** This computer's name, as the others see it. */
@@ -2713,6 +2723,9 @@ export type ClientMessage =
     }
   /** A changed item: keep what it is now, or put its own files back. */
   | { type: "design_keep"; projectId: string; id: string; keep: "new" | "old" }
+  /** A screen to see and drive: this computer's own unless said
+   *  (server/desks.ts); answered as `desk`. */
+  | { type: "desk_open"; desk?: string }
   /** Whether mycelium is on this machine and, with a project, how its
    *  library stands against the code; answered as `mycelium`. `link`
    *  ties what can be tied first (a scan of the code). */
@@ -3116,6 +3129,8 @@ export type ServerMessage =
       /** Set when this window is on another device, come in through
        *  sharing: which device this computer knows it as. */
       remoteDevice?: { id: string; name: string };
+      /** What projects are serving on this computer's ports. */
+      ports?: OpenPort[];
     }
   | { type: "projects"; projects: Project[] }
   | { type: "accounts"; accounts: AccountInfo[] }
@@ -3129,6 +3144,9 @@ export type ServerMessage =
   | { type: "folder_picked"; path: string | null; target?: PickTarget }
   /** Sharing changed: turned on or off, a device paired, came or went. */
   | { type: "sharing"; sharing: SharingInfo }
+  /** What projects are serving on this computer's ports changed
+   *  (server/ports.ts). */
+  | { type: "ports"; ports: OpenPort[] }
   /** The invite a window asked for: six words that pair one device, once,
    *  until `expires` (server/invite.ts). */
   | { type: "sharing_invite"; words: string[]; expires: number }
@@ -3201,6 +3219,9 @@ export type ServerMessage =
   | { type: "component_play"; projectId: string; url?: string; error?: string }
   /** A project's design sheet and where its frames render — or why not;
    *  `said`, what the last action came back with when it didn't go. */
+  /** A screen a window asked for: the desk and a token good for it alone,
+   *  loaded from this server under /desk/ — or why it can't be. */
+  | { type: "desk"; desk?: string; token?: string; error?: string }
   | {
       type: "design_sheet";
       projectId: string;

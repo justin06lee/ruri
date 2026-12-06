@@ -35,7 +35,7 @@ TCC_SERVICES := Accessibility ScreenCapture AppleEvents SystemPolicyAllFiles \
 # ruri was never running.
 RUNNING = ps -Ao pid=,comm= | awk '$$2 ~ /\/MacOS\/$(APP)$$/ {print $$1}'
 
-.PHONY: all build install update self-update launch stop icon identity reset-permissions sweep-superseded tidy tenet
+.PHONY: all build install update self-update launch stop icon identity reset-permissions sweep-superseded tidy tenet desk
 
 all: build reset-permissions install tidy launch
 
@@ -186,7 +186,7 @@ RUNNING = for p in $$(pgrep -x $(APP) 2>/dev/null); do \
   tr '\0' ' ' < /proc/$$p/cmdline 2>/dev/null | grep -q -- '--type=' || echo $$p; \
 done
 
-.PHONY: all build install update launch stop sandbox apparmor-profile desktop-entry linux-deps sweep-superseded tidy tenet
+.PHONY: all build install update launch stop sandbox apparmor-profile desktop-entry linux-deps sweep-superseded tidy tenet desk
 
 all: build install tidy launch
 
@@ -281,6 +281,12 @@ sweep-superseded:
 	done
 
 endif
+
+# The screen helper alone (scripts/build-desk.ts): bangboo and hollow as
+# libraries, built into desk/build/ruri-desk. `make build` builds it too,
+# as part of `bun run build`, and the app carries it in its resources.
+desk:
+	bun scripts/build-desk.ts
 
 # A heavy step on tenet instead of this machine: this checkout as it stands
 # (its commit and changes to tracked files) is sent there over ssh, never to

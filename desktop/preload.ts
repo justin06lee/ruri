@@ -27,6 +27,16 @@ contextBridge.exposeInMainWorld("ruriShell", {
   use: (hostId: string | null) => ipcRenderer.invoke("ruri:use", hostId),
   forget: (hostId: string) => ipcRenderer.invoke("ruri:forget", hostId),
   retry: () => ipcRenderer.invoke("ruri:retry"),
+  openPort: (port: number) => ipcRenderer.invoke("ruri:open-port", port),
+  /** Move a project from the computer the window is onto to another —
+   *  null for this one — and the window with it. */
+  moveProject: (ask: unknown) => ipcRenderer.invoke("ruri:move-project", ask),
+  /** Each step of a move as it starts; returns the way to stop listening. */
+  onMoveStep: (listener: (step: string) => void) => {
+    const heard = (_event: unknown, step: string) => listener(step);
+    ipcRenderer.on("ruri:move-step", heard);
+    return () => ipcRenderer.off("ruri:move-step", heard);
+  },
   windowDrag: (phase: string) => ipcRenderer.send("ruri:drag", phase),
   /** The page's theme changed: the Dock's icon follows it. */
   setTheme: (theme: string) => ipcRenderer.send("ruri:theme", theme),

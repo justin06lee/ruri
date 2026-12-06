@@ -38,6 +38,7 @@ import { isPhoneChatPath, servePhoneChat } from "./phoneChat.js";
 import { isStatusPath, serveStatus } from "./status.js";
 import { readProject } from "./folderAgents.js";
 import { serveUpload } from "./uploads.js";
+import { isMovePath, serveMove } from "./moveProject.js";
 
 /** A request body, whole, or an error past `limit` bytes. */
 function readBody(req: http.IncomingMessage, limit: number): Promise<string> {
@@ -638,6 +639,28 @@ export function createRequestHandler(
           res.writeHead(400, { "content-type": "application/json" });
           res.end(JSON.stringify({ ok: false, error: `bad request: ${errorMessage(err)}` }));
         });
+      return;
+    }
+    // a project handed to or from another computer (server/moveProject.ts):
+    // the token on this port, a paired computer's own key through sharing —
+    // its reads as much as its writes, since they are the whole project
+    if (isMovePath((req.url ?? "/").split("?")[0] ?? "/")) {
+      if (
+        !admitted &&
+        (!originAllowed(req.headers.origin, ctx.listeningPort, !options.staticDir) ||
+          !tokenMatches(presentedToken(req), options.token))
+      ) {
+        res.writeHead(401);
+        res.end();
+        return;
+      }
+      serveMove(ctx, req, res);
+      return;
+    }
+    // a screen's element and stream, passed to the screen helper
+    // (server/desks.ts) — only those, and the stream needs its own token
+    if (req.url?.startsWith("/desk/")) {
+      ctx.desks.serve(req, res);
       return;
     }
     if (options.staticDir && (req.method === "GET" || req.method === "HEAD")) {

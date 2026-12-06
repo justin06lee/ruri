@@ -60,6 +60,9 @@ import { Retries } from "./retry.js";
 import { createHttpServer, createRequestHandler } from "./routes.js";
 import { SecretStore } from "./secrets.js";
 import { phonePushOf, servePhonePush, startPhonePush } from "./phonePush.js";
+import { Desks, passedPath } from "./desks.js";
+import { PortWatch } from "./ports.js";
+import { serveTunnel } from "./tunnel.js";
 import { Sharing } from "./sharing.js";
 import { foldDigest } from "./digestFold.js";
 import { setModelCatalog } from "./modelCatalog.js";
@@ -67,7 +70,7 @@ import { onAccount, setMemoryModel, setSmallModel } from "./smallmodel.js";
 import { accountFor } from "./accounts.js";
 import { refreshAccounts, SIGN_IN_CHANNEL } from "./accountStatus.js";
 import { broadcastAccounts, signInEnded } from "./handlers/accounts.js";
-import { createSocketServer } from "./socket.js";
+import { createSocketServer, refuseUpgrade } from "./socket.js";
 import { TalkBook } from "./talk.js";
 import { TeamGovernor } from "./team.js";
 import { Terminals } from "./terminal.js";
@@ -223,6 +226,7 @@ export async function startServer(options: StartServerOptions): Promise<RuriServ
     // an old rule naming a chat reads as that chat's project
     talk: new TalkBook((chat) => store.findSession(chat)?.project.id),
     sharing: new Sharing(),
+    desks: new Desks(),
     sweeping: new Set<string>(),
     photographers: new Map<string, string>(),
     catchingUp: new Set<string>(),
@@ -355,6 +359,24 @@ export async function startServer(options: StartServerOptions): Promise<RuriServ
         refusal: (origin, req) => ctx.sharing.refusal(origin, req),
         seat: (req) => ctx.sharing.deviceFor(req),
         compress: true,
+        // a port carried to the device (server/tunnel.ts), from its shell,
+        // and a screen's stream (server/desks.ts), from its page: a paired
+        // device's own key, never one scoped to less
+        upgrade: (req, socket, head) => {
+          const pathname = (req.url ?? "/").split("?")[0];
+          const tunnel = pathname === "/tunnel";
+          if (!tunnel && !passedPath(req.url)) return false;
+          const origin = req.headers.origin;
+          const fromPage = origin !== undefined;
+          const status = ctx.sharing.refusal(origin, req);
+          if (status || (tunnel && fromPage)) {
+            refuseUpgrade(socket, status || 403);
+            return true;
+          }
+          if (tunnel) serveTunnel(req, socket, head);
+          else ctx.desks.upgrade(req, socket, head);
+          return true;
+        },
       }),
     closeDevice: (deviceId) => {
       for (const ws of ctx.clients.sockets) {
@@ -373,6 +395,15 @@ export async function startServer(options: StartServerOptions): Promise<RuriServ
   });
   // a paired phone hears when a project finishes or needs the user
   const stopPhonePush = startPhonePush(ctx);
+  // what projects serve on this computer's ports, for a window to open —
+  // looked at only while one is open
+  ctx.ports = new PortWatch({
+    projects: () => ctx.store.list(),
+    watched: () => ctx.clients.sockets.size > 0,
+    own: () => ({ pids: ctx.desks.pids(), ports: [ctx.listeningPort, ctx.sharing.info().port] }),
+    changed: (ports) => ctx.clients.broadcast({ type: "ports", ports }),
+  });
+  ctx.ports.start();
 
   const host = options.host ?? "127.0.0.1";
 
@@ -484,6 +515,8 @@ export async function startServer(options: StartServerOptions): Promise<RuriServ
             relay.stop();
             ctx.meters.stop();
             stopPhonePush();
+            ctx.ports.stop();
+            ctx.desks.stop();
             void ctx.sharing.close();
             for (const client of ctx.clients.sockets) client.close();
             // and whatever is still open to it goes too: a window still on

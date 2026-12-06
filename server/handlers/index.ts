@@ -9,6 +9,7 @@ import { boardHandlers } from "./boards.js";
 import { componentHandlers } from "./components.js";
 import { crewHandlers } from "./crew.js";
 import { designSheetHandlers } from "../designSheet.js";
+import { deviceHandlers } from "./devices.js";
 import { hookHandlers } from "./hooks.js";
 import { tasteHandlers } from "./taste.js";
 import { hostHandlers } from "./host.js";
@@ -37,6 +38,7 @@ const HANDLERS: Handlers = {
   ...boardHandlers,
   ...componentHandlers,
   ...designSheetHandlers,
+  ...deviceHandlers,
   ...skillHandlers,
   ...settingHandlers,
   ...hostHandlers,

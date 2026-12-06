@@ -14,6 +14,7 @@ import {
   type BridgeState,
   type HarnessInfo,
   type SharingInfo,
+  type OpenPort,
   type IntegrationHarness,
   type Integrations,
   type TalkLetter,
@@ -713,6 +714,15 @@ interface RuriState {
   /** Set when this window is on another device than the server: which
    *  device the server knows it as. */
   remoteDevice: { id: string; name: string } | null;
+  /** What projects serve on the ports of the computer the window is onto
+   *  (server/ports.ts). */
+  ports: OpenPort[];
+  /** The screen of the computer the window is onto (Screen.tsx): whether
+   *  it is open, and the token the server gave for it — or why not. */
+  screen: { open: boolean; desk?: string; token?: string; error?: string };
+  /** A project on its way to another computer (web/src/lib/move.ts): the
+   *  step it is on, or what stopped it. */
+  projectMove: { name: string; to: string; step: string; error?: string } | null;
   /** The invite this window last asked for — its six words — until it
    *  runs out. */
   invite: { words: string[]; expires: number } | null;
@@ -744,6 +754,9 @@ interface RuriState {
   /** Open or close Settings — at `section`, when it is something sending
    *  you to one (the account chip's "Accounts…"). */
   setSettingsOpen(on: boolean, section?: string): void;
+  /** Open or close the screen of the computer the window is onto. */
+  setScreen(open: boolean): void;
+  setProjectMove(move: RuriState["projectMove"]): void;
   clearPicked(): void;
   dismissError(): void;
 }
@@ -884,6 +897,9 @@ export const useRuri = create<RuriState>((set) => ({
   platform: "",
   sharing: null,
   remoteDevice: null,
+  ports: [],
+  screen: { open: false },
+  projectMove: null,
   invite: null,
   phonePairing: null,
   grants: null,
@@ -925,6 +941,8 @@ export const useRuri = create<RuriState>((set) => ({
       projectsOpen: false,
       unread: on ? s.unread : seen(s.unread, s.activeId),
     })),
+  setScreen: (open) => set({ screen: { open } }),
+  setProjectMove: (projectMove) => set({ projectMove }),
   clearPicked: () => set({ picked: null }),
   dismissError: () => set({ lastError: null }),
 }));
@@ -2168,6 +2186,7 @@ function apply(msg: ServerMessage): void {
         platform: msg.platform,
         sharing: msg.sharing,
         remoteDevice: msg.remoteDevice ?? null,
+        ports: msg.ports ?? [],
         bridges: msg.bridges,
         workspaceDir: msg.workspaceDir,
         home: msg.home,
@@ -2765,6 +2784,23 @@ function apply(msg: ServerMessage): void {
     }
     case "sharing": {
       setState({ sharing: msg.sharing });
+      break;
+    }
+    case "ports": {
+      setState({ ports: msg.ports });
+      break;
+    }
+    case "desk": {
+      const screen = useRuri.getState().screen;
+      if (!screen.open) break;
+      setState({
+        screen: {
+          open: true,
+          ...(msg.desk ? { desk: msg.desk } : {}),
+          ...(msg.token ? { token: msg.token } : {}),
+          ...(msg.error ? { error: msg.error } : {}),
+        },
+      });
       break;
     }
     case "sharing_invite": {

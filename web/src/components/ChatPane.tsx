@@ -20,6 +20,7 @@ import { Icon, TOOL_ICONS } from "./chat/Icon";
 import { NO_EARLIER, NO_EVENTS, NO_QUEUED, NO_SUMMARIES } from "./chat/empty";
 import { Components } from "./Components";
 import { DesignSheet } from "./DesignSheet";
+import { OpenPorts } from "./OpenPorts";
 import { Composer } from "./Composer";
 import { EmptyTop } from "./EmptyTop";
 import { CompactionMark, EventView } from "./EventView";
@@ -860,6 +861,7 @@ function ChatView({
         </div>
       )}
       <div className="header-controls">
+        <OpenPorts projectId={project.id} />
         {!oneChat && (
           <button
             className={`icon-button ${page === "team" ? "active" : ""} ${teamWorking > 0 ? "badged" : ""}`}

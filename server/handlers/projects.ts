@@ -61,7 +61,7 @@ function forgetChat(ctx: ServerContext, sessionId: string, owner: Project | unde
 
 /** Tear down one project: its lead, its team and everything they
  *  accumulated, and the project's own memory, sheets and library. */
-function closeProjectById(ctx: ServerContext, projectId: string): void {
+export function closeProjectById(ctx: ServerContext, projectId: string): void {
   const closing = ctx.store.get(projectId);
   const chats = closing?.sessions.map((s) => s.id) ?? [];
   // messages between agents to and from its chats end with them

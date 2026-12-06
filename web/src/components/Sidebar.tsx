@@ -32,6 +32,9 @@ import {
   toggleProject,
   useRuri,
 } from "../store";
+import { Computers } from "./Computers";
+import { moveProjectTo } from "../lib/move";
+import { ruriShell, type ShellState } from "../lib/shell";
 import { PeekBand } from "./PeekBand";
 import { DragonHead } from "./Thinking";
 
@@ -272,6 +275,7 @@ function RowMenu({
   icon,
   onIcon,
   onNewFolder,
+  onMove,
   onClose,
 }: {
   at: { x: number; y: number };
@@ -280,6 +284,8 @@ function RowMenu({
   onIcon: (name: string) => void;
   /** A new folder around this project, its name open for typing. */
   onNewFolder: () => void;
+  /** Hand it to another computer (web/src/lib/move.ts): null is this one. */
+  onMove: (to: { id: string | null; name: string }) => void;
   onClose: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -291,6 +297,22 @@ function RowMenu({
   const accounts = useRuri((s) => s.accounts);
   const usage = useRuri((s) => s.usage);
   const [spot, setSpot] = useState({ left: at.x, top: at.y });
+  // the computers it could go to: every one this device is paired with
+  // but the one the window is onto — that one is where it is
+  const [shell, setShell] = useState<ShellState | null>(null);
+  useEffect(() => {
+    let live = true;
+    if (ruriShell?.moveProject) void ruriShell.state().then((state) => live && setShell(state));
+    return () => {
+      live = false;
+    };
+  }, []);
+  const elsewhere = shell
+    ? [
+        ...(shell.using ? [{ id: null, name: shell.computer }] : []),
+        ...shell.hosts.filter((h) => h.id !== shell.using?.id).map((h) => ({ id: h.id, name: h.name })),
+      ]
+    : [];
   useLayoutEffect(() => {
     const r = box.current?.getBoundingClientRect();
     if (!r) return;
@@ -298,7 +320,7 @@ function RowMenu({
       left: Math.max(8, Math.min(at.x, window.innerWidth - r.width - 8)),
       top: Math.max(8, Math.min(at.y, window.innerHeight - r.height - 8)),
     });
-  }, [at.x, at.y, folders.length]);
+  }, [at.x, at.y, folders.length, elsewhere.length]);
   useEffect(() => {
     const away = (e: PointerEvent) => {
       if (!box.current?.contains(e.target as Node)) onClose();
@@ -413,6 +435,25 @@ function RowMenu({
           </div>
         );
       })}
+      {elsewhere.length > 0 && (
+        <div role="group">
+          <div className="row-menu-label">Move to</div>
+          {elsewhere.map((to) => (
+            <button
+              key={to.id ?? "here"}
+              role="menuitem"
+              className="dropdown-item"
+              onClick={() => {
+                onClose();
+                onMove(to);
+              }}
+            >
+              {CHECK}
+              <span className="row-menu-name">{to.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="row-menu-label">Live components</div>
       <div className="seg row-menu-seg">
         {(["default", "on", "off"] as const).map((option) => (
@@ -576,6 +617,13 @@ function ProjectRow({
             setPicking(null);
           }}
           onNewFolder={() => onNewFolder(project.id)}
+          onMove={(to) =>
+            void ask({
+              title: `Move ${project.name} to ${to.name}?`,
+              body: `Its code and its chats go to ${to.name}, and it closes here. Its folder here goes to the Trash. Installed packages (node_modules and the like) stay behind: install them again there.`,
+              ok: "Move",
+            }).then((yes) => yes && void moveProjectTo(project, to))
+          }
           onClose={() => setPicking(null)}
         />
       )}
@@ -962,16 +1010,11 @@ const EDGE_STEP = 12;
 export function AccountBar() {
   const connected = useRuri((s) => s.connected);
   const user = useRuri((s) => s.user);
-  // a window onto another computer says which, beside whose account it is
-  const onto = useRuri((s) => (s.remoteDevice !== null ? s.sharing?.name : undefined));
   const settingsOpen = useRuri((s) => s.settingsOpen);
   const setSettingsOpen = useRuri((s) => s.setSettingsOpen);
   return (
     <div className="account-bar">
-      <span className="account-name" title={onto ? `Chats run on ${onto} — Settings, Devices` : undefined}>
-        {user || "account"}
-        {onto && <span className="account-where"> on {onto}</span>}
-      </span>
+      <Computers user={user} />
       {!connected && <span className="conn-text">reconnecting…</span>}
       <button
         className={`icon-button ${settingsOpen ? "active" : ""}`}

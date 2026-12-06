@@ -633,6 +633,32 @@ export class ProjectStore {
   }
 
   /**
+   * A project brought over from another computer (server/moveProject.ts):
+   * the ids it had, so its chats' files are still its own, at the folder
+   * it landed in, joining the end of the sidebar. What belonged to that
+   * computer alone — the accounts it ran on, a folder's agent — stays there.
+   */
+  adopt(project: Project, projectPath: string): Project {
+    const {
+      accounts: _accounts,
+      account: _account,
+      folderAgent: _agent,
+      folderWatch: _watch,
+      ...kept
+    } = project;
+    const moved: Project = {
+      ...kept,
+      path: projectPath,
+      sessions: project.sessions.map(({ accounts: _held, ...session }) => session),
+    };
+    this.projects.push(moved);
+    this.layout = tidyLayout(this.layout, this.placeable());
+    this.arrange();
+    this.save();
+    return moved;
+  }
+
+  /**
    * Every project as a team (server/team.ts): one lead, first, that the
    * user talks to, and every other chat a member of its team. Run once at
    * launch; a project already a team only has its lead put back first.

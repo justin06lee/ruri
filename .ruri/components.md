@@ -18,7 +18,7 @@ Reaches into: web/src/styles.css, web/src/store.ts
 Tags: nav, sidebar, drag, folders
 
 ## project-row-menu — the project row menu
-A sidebar project row's right-click (RowMenu): the grid of project drawings, the folder it is kept in (each folder, No folder, New folder), its account per harness when the harness has more than one (each with its fullest window, e.g. Fable 100%), and live components for that project — Default / On / Off.
+A sidebar project row's right-click (RowMenu): the grid of project drawings, the folder it is kept in (each folder, No folder, New folder), its account per harness when the harness has more than one (each with its fullest window, e.g. Fable 100%), Move to (each other computer this one is paired with, desktop app only; asks first), and live components for that project — Default / On / Off.
 Its files: web/src/components/Sidebar.tsx
 Reaches into: web/src/styles.css, web/src/lib/liveComponents.ts
 Tags: menu, sidebar, context-menu
@@ -466,3 +466,21 @@ A project's "…" → Design sheet: mycelium's sheet of its components, by level
 Its files: web/src/components/DesignSheet.tsx
 Reaches into: web/src/styles.css (at `/* ── the design sheet (DesignSheet.tsx) ───────────────────────────── */`), web/src/components/ChatPane.tsx
 Tags: design sheet, review, verdict, mycelium, page
+
+## computers-menu — the computers menu
+"<you> on <computer>" at the foot of the sidebar; a click opens a glass menu of this computer and every paired one (green dot when it answers), "<name>'s screen" when onto another, and "Add a computer…". A project's move shows its step here in place of the name. Desktop app only; a browser shows plain text.
+Its files: web/src/components/Computers.tsx, web/src/lib/presence.ts
+Reaches into: web/src/components/Sidebar.tsx, web/src/styles.css
+Tags: menu, devices, sidebar
+
+## port-pills — the port pills
+Glass "localhost:N ↗" capsules at the start of a chat's top bar, one per port its project's programs listen on (server/ports.ts); a click opens it in the browser, carried to this device's localhost first when the window is onto another computer.
+Its files: web/src/components/OpenPorts.tsx
+Reaches into: web/src/components/ChatPane.tsx, web/src/styles.css
+Tags: capsule, devices, top bar
+
+## computer-screen — another computer's screen
+A full-window glass sheet showing the computer the window is onto, live, with its mouse and keyboard: bangboo's <phaethon-desk> element served through /desk/ by the ruri-desk helper. Opened from the computers menu.
+Its files: web/src/components/Screen.tsx
+Reaches into: web/src/App.tsx, web/src/styles.css
+Tags: sheet, devices, screen

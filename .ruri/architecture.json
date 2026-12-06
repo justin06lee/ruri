@@ -13,10 +13,10 @@
     "Bridge preview and takeover for web pages and native apps",
     "MCP servers, plugins, marketplaces, and secrets via Settings",
     "Audited project memory, semantic recall, git state, architecture sheets, session notes, and catchup",
-    "Arranged sidebar and split shell pane",
+    "Arranged sidebar, computer switcher, and split shell pane",
     "Component library and design-sheet review: verdicts, pictures, Keep new/old, freshness stamps",
-    "Model-decided self-compaction with context notices and handoff notes",
-    "/clear starts a zero-context session while folding old chat as history"
+    "Model-decided self-compaction with handoff notes; /clear starts fresh, folding history",
+    "Other computers: live screen view and forwarded ports"
   ],
   "layers": [
     {
@@ -339,7 +339,10 @@
         "desktop/main.ts",
         "desktop/remote.ts",
         "desktop/sshSetup.ts",
-        "desktop/headless.ts"
+        "desktop/headless.ts",
+        "desktop/forwards.ts",
+        "desktop/preload.ts",
+        "desktop/move.ts"
       ]
     },
     {
@@ -357,6 +360,18 @@
       "paths": [
         "tui/"
       ]
+    },
+    {
+      "name": "Screen helper (desk)",
+      "what": "Go helper that bundles bangboo as a library for live screen view of other computers",
+      "paths": [
+        "desk/",
+        "scripts/build-desk.ts",
+        "server/desks.ts",
+        "server/handlers/devices.ts",
+        "web/src/components/Screen.tsx"
+      ],
+      "slug": "screen-helper-desk"
     }
   ],
   "flows": [
@@ -400,20 +415,19 @@
   "layout": [
     "server/ — Node backend: sessions, chats, queue, checkpoints, memory, bridge, vault, accounts, routes, slash commands, design-sheet relay",
     "server/phoneChat.ts, server/drafts.ts — phone chat stream, prompt-box attachments synced between Mac and phone, waiting-card answers",
+    "server/desks.ts, server/ports.ts, server/tunnel.ts — remote screens, forwarded ports and paired-device tunnel",
     "server/handlers/ — WebSocket/HTTP handlers per surface",
     "server/heic.ts — HEIC to JPEG conversion at upload and when serving images",
     "server/projectHooks.ts, server/projectWatch.ts, server/handlers/hooks.ts — project hooks and delivery handlers",
-    "web/src/ — React UI: ChatPane, Composer, Queue, Sidebar, Settings, theming",
-    "web/src/components/ — chat, attachments, bridge, agents, architecture, ideas, tracker, accounts, design-sheet views (DesignSheet.tsx)",
+    "web/src/ — React UI: ChatPane, Composer, Queue, Sidebar, Settings, theming, lib helpers",
+    "web/src/components/ — chat, attachments, bridge, agents, architecture, ideas, tracker, accounts, computers, screens, ports, design-sheet views (DesignSheet.tsx)",
     "web/src/components/Hooks.tsx, Terminal.tsx — hook settings and bottom shell pane",
-    "web/src/lib/ — markdown, markers, models, transcript, effects, peek band helpers, accounts",
     "shared/ — wire contract, client schema, question input, sidebar layout",
-    "desktop/ — Electron shell, permissions, hidden bridge windows, native apps",
-    "scripts/ — capability smoke/dev scripts and Mac notarization",
-    "docs/, assets/ — feature and capability docs, app art",
+    "desktop/ — Electron shell, permissions, hidden bridge windows, native apps, port forwards",
+    "desk/ — Go helper with bangboo built in for remote screen view",
+    "scripts/, docs/, assets/ — capability smoke/dev scripts, Mac notarization, feature docs, app art",
     "tui/ — Ink terminal client of the same server",
-    "ios/ — SwiftUI iPhone companion app; MacClient fetches chat attachments; AttachmentViews previews and animations; PictureViewer swipe-to-close picture viewer",
-    "ios/RuriTests/, ios/RuriUITests/ — phone unit and UI tests"
+    "ios/ — SwiftUI iPhone companion app; MacClient fetches chat attachments; AttachmentViews previews and animations; PictureViewer swipe-to-close picture viewer; RuriTests and RuriUITests hold phone unit and UI tests"
   ],
   "run": [
     "make # macOS: build, sign, install ruri.app to /Applications, tidy, launch · Linux: build, install to ~/.local/opt/ruri + .desktop + icon, AppArmor profile and apt deps once (sudo), launch",
@@ -542,6 +556,13 @@
             "web/src/components/Exchange.tsx",
             "shared/protocol.ts"
           ]
+        },
+        {
+          "name": "Native design sheet review in the chat window",
+          "files": [
+            "web/src/components/ChatPane.tsx",
+            "shared/protocol.ts"
+          ]
         }
       ],
       "flows": [
@@ -580,6 +601,17 @@
             "the prompt stays usable above it",
             "exit or ^D closes that tab (the server's terminal tabs message); the last one closing closes the pane and puts the caret back in the prompt"
           ]
+        },
+        {
+          "name": "Review a design item",
+          "steps": [
+            "The window asks for the sheet with design_sheet_get",
+            "server/designSheet.ts reads the playground sheet and broadcasts design_sheet to every open window",
+            "The reviewer picks a verdict or types a note with pictures for an item",
+            "design_review goes to the server, which posts it to the playground review endpoint",
+            "Keep new or keep old sends design_keep, which the server relays the same way",
+            "The sheet is re-read every 5 seconds while on screen, so edits show without a reload"
+          ]
         }
       ],
       "files": [
@@ -600,11 +632,13 @@
         "The shell is a pane of the chat, never a mode of the composer: Composer.tsx only asks for it to open. A channel's tab list can be empty — an empty list means no pane, not a pane to fill.",
         "A card handed to a trusted agent still shows in PermissionBanner with its 'asked of' line, and stays answerable by the user until the handoff turns over to them.",
         "Chromium cannot decode HEIC/HEIF: never render a raw HEIC file in an <img>; convert it to JPEG at intake in Composer.tsx so the thumbnail, region crops and the model's picture all work.",
-        "Closing a script or agent page must leave the chat at the bottom unless the user had scrolled up on purpose; ChatPane.tsx restores the scrolled-up position in that case, so do not force scroll on close."
+        "Closing a script or agent page must leave the chat at the bottom unless the user had scrolled up on purpose; ChatPane.tsx restores the scrolled-up position in that case, so do not force scroll on close.",
+        "The design window cannot call the playground directly because it is on a different origin; every design sheet read and review goes through the server relay in server/designSheet.ts."
       ],
       "edges": [
         "Terminals, agents and integrations — the shell pane's tabs and output (server/terminal.ts); a running script's card line and its timed page come from server/scriptWatch.ts and server/scripts.ts, drawn in web/src/components/chat/AgentCard.tsx and AgentsPage.tsx with web/src/lib/quiet.ts",
-        "Uploads and served files — attachments are stored and served by server/uploads.ts and server/readable.ts; a HEIC there is converted to JPEG by server/heic.ts, so the window receives a picture it can show"
+        "Uploads and served files — attachments are stored and served by server/uploads.ts and server/readable.ts; a HEIC there is converted to JPEG by server/heic.ts, so the window receives a picture it can show",
+        "Design playground — the design sheet is read and reviewed through server/designSheet.ts; its message types are defined in shared/protocol.ts"
       ]
     },
     "navigation-projects": {
@@ -1027,7 +1061,7 @@
       ]
     },
     "app-shell": {
-      "summary": "This layer is the web app shell: entry HTML, React root, global zustand store with socket wiring, local-first prefs, and global theme styles. It freezes a window nobody can see (minimised, hidden, another Space, or fully covered, not merely unfocused): inbound updates are held with only the latest kept and applied in one redraw on wake, while agents and terminals keep running. styles.css carries the manga theme tokens and the glass shapes (capsule buttons, rounder corners, a floating sidebar panel), and the beat/awake/spin clocks define how anything may move.",
+      "summary": "This layer is the web app shell: entry HTML, React root, global zustand store with socket wiring, local-first prefs, and global theme styles. It freezes a window nobody can see (minimised, hidden, another Space, or fully covered, not merely unfocused): inbound updates are held with only the latest kept and applied in one redraw on wake, while agents and terminals keep running. It also holds the computer switcher, the open-ports control and the full-window remote screen. styles.css carries the manga theme tokens and the glass shapes, and the beat/awake/spin clocks define how anything may move.",
       "map": [
         {
           "name": "App root and page routing",
@@ -1042,6 +1076,31 @@
           "files": [
             "web/src/store.ts",
             "web/src/prefs.ts"
+          ]
+        },
+        {
+          "name": "Computer switcher, presence, a project's Move to",
+          "files": [
+            "web/src/components/Computers.tsx",
+            "web/src/lib/presence.ts",
+            "web/src/lib/move.ts",
+            "web/src/components/Sidebar.tsx"
+          ]
+        },
+        {
+          "name": "Open ports control",
+          "files": [
+            "web/src/components/OpenPorts.tsx",
+            "web/src/lib/shell.ts",
+            "web/src/store.ts"
+          ]
+        },
+        {
+          "name": "Remote screen view",
+          "files": [
+            "web/src/components/Screen.tsx",
+            "web/src/store.ts",
+            "web/src/styles.css"
           ]
         },
         {
@@ -1069,7 +1128,8 @@
         {
           "name": "Glass sidebar, top bar and prompt box shapes",
           "files": [
-            "web/src/styles.css"
+            "web/src/styles.css",
+            "web/src/components/Sidebar.tsx"
           ]
         },
         {
@@ -1099,20 +1159,6 @@
             "web/src/fixture.ts",
             "web/src/store.ts"
           ]
-        },
-        {
-          "name": "Art tuner dev tool",
-          "files": [
-            "vite.config.ts"
-          ]
-        },
-        {
-          "name": "Shared chat card pieces",
-          "files": [
-            "web/src/components/chat/AgentCard.tsx",
-            "web/src/components/chat/Icon.tsx",
-            "web/src/components/chat/empty.ts"
-          ]
         }
       ],
       "flows": [
@@ -1137,10 +1183,20 @@
           ]
         },
         {
+          "name": "Open a remote computer's screen",
+          "steps": [
+            "web/src/components/Computers.tsx lists computers and the chosen one shows in the label",
+            "web/src/lib/presence.ts keeps the menu mounted while it animates out",
+            "web/src/store.ts asks the server to open a screen for that computer",
+            "web/src/components/Screen.tsx mounts full window with bangboo's element against the server's base address",
+            "web/src/components/OpenPorts.tsx opens forwarded ports through web/src/lib/shell.ts when the window is on another computer"
+          ]
+        },
+        {
           "name": "Design sheet review",
           "steps": [
             "project page menu in web/src/components/ChatPane.tsx opens Design sheet beside Components",
-            "web/src/store.ts requests the project's sheet over the protocol",
+            "web/src/store.ts requests the project's sheet over the protocol and re-reads it every 5 seconds while on screen",
             "web/src/components/DesignSheet.tsx groups items by layer with the inbox of unsorted components",
             "a verdict and note are saved per item, with pictures pasted or dropped into the note",
             "a changed item shows Approved and Now side by side with Keep new / Keep old"
@@ -1153,16 +1209,6 @@
             "fixture drives web/src/store.ts with canned events and statuses",
             "eyeball or screenshot with no server and no tokens"
           ]
-        },
-        {
-          "name": "Release artifacts",
-          "steps": [
-            "make build in a clean worktree of the tag (signs as ruri dev)",
-            "bunx electron-builder --mac dir --x64 and --linux dir --x64 --arm64 (cross-builds fine: no native modules ship)",
-            "ditto -c -k --norsrc --noextattr --noacl --keepParent per .app, tar.gz of each linux-*-unpacked plus build/icon.svg",
-            "checksums.txt",
-            "gh release create --draft"
-          ]
         }
       ],
       "files": [
@@ -1173,12 +1219,12 @@
         "web/src/main.tsx — boot entry, pref-first paint, copy installer, fixture switch",
         "web/src/styles.css — manga theme tokens, glass capsules and rounded surfaces, motion-layer rules",
         "web/src/prefs.ts — localStorage-first pref cache in front of server prefs",
-        "web/src/components/Queue.tsx — queued prompt card with the hold-to-send fill",
-        "web/src/fixture.ts — canned ?fixture state for UI eyeballing without server",
-        "web/src/tuner.tsx — dev-only peek-band and hero-frame art placer",
-        "web/src/lib/beat.ts — slow shared tick clock for self-moving elements",
-        "web/src/lib/quiet.ts — newest script line and quiet-time readout for running scripts",
-        "web/src/components/ChatPane.tsx — chat pane and the project page menu that opens pages"
+        "web/src/components/Computers.tsx — computers menu, sidebar foot",
+        "web/src/components/Screen.tsx — full-window remote screen hosting bangboo's element",
+        "web/src/components/OpenPorts.tsx — top-bar control for forwarded ports",
+        "web/src/lib/presence.ts — keeps a menu mounted while it animates out",
+        "web/src/lib/shell.ts — window-side calls into the desktop shell",
+        "web/src/components/Queue.tsx — queued prompt card with the hold-to-send fill"
       ],
       "rules": [
         "No CSS animations for ambient motion — drive steps from lib/beat.ts or lib/spin.ts so Chromium composites one layer instead of repainting at display rate.",
@@ -1186,12 +1232,12 @@
         "A pref set this session wins over an arriving server snapshot — do not let hydrate overwrite touched keys.",
         "Surfaces differ by shade, never by line or shadow: keep --edge invisible and use --rim for genuine frames.",
         "Menus opened from the prompt box must stay nearly solid — a see-through menu let the conversation show sharp under every row.",
+        "Menus must animate out through lib/presence.ts — a menu removed at once on close snaps shut, which the brief forbids.",
+        "Derive presence during render, not inside an effect — the linter rejects setting state in an effect.",
+        "The remote screen uses the server's base address, never the page's origin — in dev the page and server run on different ports.",
         "Tuner page and tuner-save endpoint are dev-only and must never enter the app bundle or production build.",
         "Fixture mode is screenshots and timing only — it never talks to a server or spends tokens.",
-        "Leaving cards in the design sheet keep their fade timer across re-renders — clearing it on every render leaves a card stuck half-faded.",
-        "Keep the design sheet's thread length as plain state set at mount — reading a ref during render fails lint.",
-        "A scratch ruri window connects only from dev origin port 5173 — start vite there or the window stays on reconnecting with no projects.",
-        "Zip a .app with ditto -c -k --norsrc --noextattr --noacl --keepParent: plain ditto -c -k stores com.apple.provenance as ._ entries, and Finder's Archive Utility unpacks those as real ._ files inside Electron Framework.framework, breaking the signature (unsealed contents in an embedded framework)."
+        "Leaving cards in the design sheet keep their fade timer across re-renders — clearing it on every render leaves a card stuck half-faded."
       ],
       "edges": [
         "Protocol — store.ts types every client/server message from shared/protocol.ts",
@@ -1200,10 +1246,10 @@
         "Chat runs and queue — store watchers deliver server transcripts, queue, progress and permissions",
         "Background scripts — the newest script line and quiet time arrive from the server over the protocol typed in shared/protocol.ts, and AgentCard and AgentsPage render them",
         "Design sheet — store.ts requests a project's sheet and review/keep actions over the protocol typed in shared/protocol.ts, and server/designSheet.ts relays them from the project's mycelium playground",
+        "Computers and screens — store.ts requests screens and computer state over the protocol typed in shared/protocol.ts, and the server opens each screen's door",
+        "Desktop shell — lib/shell.ts calls the desktop preload to open port forwards and to hand a screen to the window",
         "Terminals, agents and integrations — prefs.ts cache fronts server/prefs.ts over the socket",
-        "Project hooks — store.ts and styles.css carry the hooks UI state and styling; the hook logic itself lives in the integrations layer",
-        "Passwords vault — store.ts carries vault state the server sends over the socket for the Passwords page in Settings",
-        "Accounts — store.ts sends a chat's own and a project's account picks over the protocol typed in shared/protocol.ts, and server/accounts.ts resolves which account a chat runs on"
+        "Project hooks — store.ts and styles.css carry the hooks UI state and styling; the hook logic itself lives in the integrations layer"
       ]
     },
     "chat-runs-queue": {
@@ -1812,7 +1858,7 @@
       ]
     },
     "server-runtime-transport": {
-      "summary": "The Node HTTP + WebSocket transport everything rides on: one port serves the UI, uploads and the socket every window talks over, assembled around a shared ServerContext in server/server.ts. It enforces origin and token gates and routes domain work to handlers. It also carries shared chat, phone, sidebar, agent, model, account, and secret state across devices, and lets agents switch a chat's model or account when a usage limit is hit.",
+      "summary": "The Node HTTP + WebSocket transport everything rides on: one port serves the UI, uploads, remote screens and the socket every window talks over, assembled around a shared ServerContext in server/server.ts. It enforces origin and token gates and routes domain work to handlers. It also carries shared chat, phone, sidebar, agent, model, account, secret, design-sheet and device state across computers, opens another computer's screen through the desk helper, and lets agents switch a chat's model or account when a usage limit is hit.",
       "map": [
         {
           "name": "Server assembly and startup",
@@ -1823,7 +1869,7 @@
           ]
         },
         {
-          "name": "HTTP routing (health, uploads, static UI)",
+          "name": "HTTP routing (health, uploads, static UI, desk and tunnel doors)",
           "files": [
             "server/routes.ts",
             "server/mime.ts",
@@ -1845,6 +1891,15 @@
             "server/auth.ts",
             "server/socket.ts",
             "server/routes.ts"
+          ]
+        },
+        {
+          "name": "Another computer's screen and ports (desk helper, tunnel door)",
+          "files": [
+            "server/desks.ts",
+            "server/tunnel.ts",
+            "server/ports.ts",
+            "server/handlers/devices.ts"
           ]
         },
         {
@@ -1907,6 +1962,12 @@
             "shared/protocol.ts",
             "shared/clientSchema.ts"
           ]
+        },
+        {
+          "name": "Moving a project to another computer",
+          "files": [
+            "server/moveProject.ts"
+          ]
         }
       ],
       "flows": [
@@ -1919,6 +1980,15 @@
             "snapshot on connect, then per-chat transcript only to windows showing it",
             "unseen windows have chat streams gated and catch up on wake",
             "each message schema-checked and handed to server/handlers/index.ts"
+          ]
+        },
+        {
+          "name": "Opening a remote screen",
+          "steps": [
+            "Window sends desk_open",
+            "server/handlers/devices.ts asks server/desks.ts",
+            "desks.ts starts the helper's gateway if it isn't running and reads its port line",
+            "the window gets an embed token and loads the element and stream through /desk/, at whichever door it came in by"
           ]
         },
         {
@@ -1949,35 +2019,20 @@
             "The Mac's handlers apply it",
             "The turn continues on the Mac, which writes the result back to the phone's view"
           ]
-        },
-        {
-          "name": "Session pictures reach the phone",
-          "steps": [
-            "Phone chat state includes the session's image references",
-            "The Mac serves the image through its upload route",
-            "The phone fetches the image URL, including any query parameters",
-            "Decoded pictures are cached for display, including GIFs",
-            "Picture names retain their file extension so Quick Look can open them"
-          ]
         }
       ],
       "files": [
         "server/server.ts — assembles stores, managers, timers, routes and socket on one port",
         "server/context.ts — the shared ServerContext object every part takes first",
+        "server/tunnel.ts — the /tunnel door that carries forwarded ports for a paired device",
+        "server/ports.ts — which ports this user's programs listen on, each given to the project whose folder (real path) holds the program, sent to windows as 'ports'",
         "shared/sidebar.ts — the sidebar layout, including folders nested to any depth",
         "server/folderAgents.ts — each folder's agent chat and its own workspace",
         "server/projectWatch.ts — notices a project finishing or getting stuck",
         "server/uploads.ts — stores prompt attachments under the uploads dir with safe unique names",
         "server/heic.ts — converts HEIC/HEIF photos to JPEG, capped at 4096px a side",
         "server/readable.ts — serves uploads back to windows, HEIC as JPEG",
-        "server/drafts.ts — prompt-box text and attachments, held on the Mac",
-        "server/phoneChat.ts — builds phone chat state and preserves session picture names and extensions",
-        "server/usage.ts — account usage limits and the sign-in renewal behind them",
-        "server/chatSwitch.ts — applies an agent's model, effort or account change to a chat from its next turn",
-        "server/handlers/talk.ts — the agent talk tools, including the switch and limit-failure answers",
-        "server/talk.ts — which chats an agent may reach, per the talk settings",
-        "server/designSheet.ts — relays a project's design sheet and review/keep actions from its playground",
-        "server/handlers/components.ts — component handlers, including the shared start-playground helper"
+        "server/drafts.ts — prompt-box text and attachments, held on the Mac"
       ],
       "rules": [
         "Never put domain logic in routes/socket — dispatch to server/handlers/index.ts; what each message does lives per-domain.",
@@ -1989,16 +2044,20 @@
         "Saved sidebar layouts from before folder nesting must still load unchanged.",
         "Session picture names must retain their file extensions so the phone's Quick Look can identify the image format.",
         "A chat's account or model change must restart its idle process; otherwise the old account keeps serving turns and can hit the same limit again.",
-        "The socket origin check admits only the dev origin on port 5173; a window served from any other port is turned away, so a scratch server must be reached from 5173."
+        "The socket origin check admits only the dev origin on port 5173; a window served from any other port is turned away, so a scratch server must be reached from 5173.",
+        "A window cannot call a playground directly (different origin), so design review and keep calls go through server/designSheet.ts.",
+        "/tunnel: sharing door only, full key. /desk/: both doors. /move/: token or full key, GETs too; /move/done only after the import answered ok."
       ],
       "edges": [
         "Protocol — every socket message is typed and validated in shared/protocol.ts and shared/clientSchema.ts",
         "Chat runs and queue — handlers under server/handlers/* implement prompt/turn/rewind semantics on ServerContext; talk tools in server/handlers/talk.ts drive chat switches",
         "Agent harnesses — session managers and usage/resource sources plug into server.ts assembly",
         "Bridge — HTTP routes proxy bridge pictures/calls via bridge state",
-        "Desktop shell — single-instance lock and served UI origin depend on the claimed port",
+        "Desktop shell — single-instance lock and served UI origin depend on the claimed port; desktop/forwards.ts opens port forwards through /tunnel",
         "Terminal app — reads the nested sidebar layout from shared/sidebar.ts",
-        "Component library (mycelium) — design sheet handlers start each project's playground and relay its sheet API"
+        "Component library (mycelium) — design sheet handlers start each project's playground and relay its sheet API",
+        "Screen helper (desk/) — server/desks.ts launches the Go helper that streams a computer's screen",
+        "Web window — the screen and ports views call /desk/ at the server's base address"
       ]
     },
     "harnesses": {
@@ -2189,7 +2248,7 @@
       ]
     },
     "bridge": {
-      "summary": "This layer lets an agent session see and drive what it built in a hidden window: web pages via the DevTools protocol (CDP) and native apps via CDP (Electron) or the Accessibility tree. It is built as a shared CDP driver in server/cdp.ts plus a tool definition in server/bridge.ts, with Electron-only hands in desktop/bridge.ts, desktop/apps.ts, and desktop/capture.ts. The key idea: the model never touches the user's screen. It gets scaled previews beside the composer while the real window stays hidden and auto-closes after the turn.",
+      "summary": "This layer lets an agent session see and drive what it built in a hidden window: web pages via the DevTools protocol (CDP) and native apps via CDP (Electron) or the Accessibility tree. It is built as a shared CDP driver in server/cdp.ts plus a tool definition in server/bridge.ts, with Electron-only hands in desktop/bridge.ts, desktop/apps.ts, and desktop/capture.ts. It also forwards ports from a computer on another machine to the local browser. The key idea: the model never touches the user's screen. It gets scaled previews beside the composer while the real window stays hidden and auto-closes after the turn.",
       "map": [
         {
           "name": "Hidden web page driving (web_open, click, type, screenshot)",
@@ -2249,6 +2308,22 @@
             "desktop/linuxApps.ts",
             "desktop/desktopEntries.ts"
           ]
+        },
+        {
+          "name": "Port forwarding to a computer on another machine (open port in browser)",
+          "files": [
+            "desktop/forwards.ts",
+            "desktop/main.ts",
+            "desktop/preload.ts"
+          ]
+        },
+        {
+          "name": "Moving a project between computers (the shell talks to both servers, pinned)",
+          "files": [
+            "desktop/move.ts",
+            "desktop/main.ts",
+            "desktop/preload.ts"
+          ]
         }
       ],
       "flows": [
@@ -2279,6 +2354,15 @@
             "Refuses blank/collapsed captures",
             "Walks app links (never buttons) to find missing selectors"
           ]
+        },
+        {
+          "name": "Open a port on a remote computer",
+          "steps": [
+            "Ports control in the window asks the desktop shell through desktop/preload.ts",
+            "desktop/main.ts handles the request and calls desktop/forwards.ts",
+            "desktop/forwards.ts forwards the port first when the window is on another computer, checking the pinned certificate",
+            "The forwarded port opens in the user's browser"
+          ]
         }
       ],
       "files": [
@@ -2290,7 +2374,11 @@
         "desktop/capture.ts — hidden-window selector screenshot sweep for the component library",
         "desktop/headless.ts — no-screen mode for hidden windows, so Linux drops window frames without a display",
         "desktop/linuxApps.ts — Linux native side: launch without focus (_TIME0 startup id), xdotool windows, X11 captures, AT-SPI over D-Bus from an embedded Python prelude",
-        "desktop/desktopEntries.ts — .desktop entry parsing, Exec field codes, app lookup by id/name/command (pure, tested)"
+        "desktop/desktopEntries.ts — .desktop entry parsing, Exec field codes, app lookup by id/name/command (pure, tested)",
+        "desktop/forwards.ts — forwards a port from a remote computer to the local browser, with pinned-certificate checks",
+        "desktop/main.ts — desktop shell entry, including the port-open call the window makes",
+        "desktop/preload.ts — exposes the port-open call from the desktop shell to the window",
+        "desktop/move.ts — runs a project's move between this computer's server and a paired one's, streaming the code, pinned like forwards"
       ],
       "rules": [
         "Nothing in server/cdp.ts may know about Electron, sessions, or the config dir — it stays exercisable without a window.",
@@ -2300,14 +2388,16 @@
         "In capture sweeps, follow links only — never click unknown buttons.",
         "Never pin a blank/collapsed screenshot to a component entry.",
         "With no screen, every BrowserWindow must be frameless: a framed window on Linux calls into GTK, which isn't loaded headless, and Electron segfaults at window creation.",
-        "Any new BrowserWindow in this layer must go through the no-screen check, or it will crash the headless Linux build."
+        "Any new BrowserWindow in this layer must go through the no-screen check, or it will crash the headless Linux build.",
+        "A port on a computer in another machine must be forwarded before it is opened locally, so the browser never gets a bare remote address."
       ],
       "edges": [
         "Desktop shell — owns the visible window, permissions/TCC, and hidden bridge windows that desktop/bridge.ts drives",
         "Protocol — BridgeState type and server messages for previews/takeover live in shared/protocol.ts",
         "Library, skills and sweeps — server/shots.ts starts dev servers and wraps desktop/capture.ts",
         "Agent harnesses — expose server/bridge.ts tools in-process (Claude bridge MCP server) so every harness gets the same verbs",
-        "Management: agents, skills and tracking — Bridge preview UI beside the composer and takeover button"
+        "Management: agents, skills and tracking — Bridge preview UI beside the composer and takeover button",
+        "Remote computers — the ports control in the window calls desktop/main.ts through desktop/preload.ts, and forwards run over server/tunnel.ts"
       ]
     },
     "iphone-companion-app": {
@@ -2590,6 +2680,66 @@
         "App shell and Navigation — pure helpers imported from web/src/lib (transcript, outgoing, accounts, models, fuzzy); they must stay free of DOM code",
         "Chat runs and queue — server/handlers/prompts.ts draft keeps held files when attachments is absent",
         "Library, skills and sweeps — server/library.ts writes the ruri command, whose tui branch starts this"
+      ]
+    },
+    "screen-helper-desk": {
+      "summary": "The screen helper is a single Go program, desk/main.go, that packages bangboo and hollow as libraries so ruri can show and drive other computers' screens without installing anything beside it. ruri's server starts it with a subcommand, and each subcommand serves one job: a loopback gateway, an MCP tool server for agents, a permission check, or host management. The idea to grasp first is that the gateway is a child process whose lifetime is tied to its stdin, and that the master token arrives from ruri in an environment variable and is never written to disk.",
+      "map": [
+        {
+          "name": "Live screen view of a computer (gateway)",
+          "files": [
+            "desk/main.go"
+          ]
+        },
+        {
+          "name": "Agent screen and input tools (mcp)",
+          "files": [
+            "desk/main.go"
+          ]
+        },
+        {
+          "name": "Screen Recording and Accessibility permission check",
+          "files": [
+            "desk/main.go"
+          ]
+        },
+        {
+          "name": "Hollow hosts: list, add, remove, and scan the tailnet",
+          "files": [
+            "desk/main.go"
+          ]
+        }
+      ],
+      "flows": [
+        {
+          "name": "Gateway start and stop",
+          "steps": [
+            "ruri's server runs `ruri-desk gateway` with RURI_DESK_TOKEN set in the environment",
+            "The helper binds bangboo's gateway to a free loopback port",
+            "The helper writes the first stdout line as {\"port\": N}",
+            "The server connects to that port and shows desks, including the <phaethon-desk> element",
+            "The gateway stops when its stdin closes"
+          ]
+        }
+      ],
+      "files": [
+        "desk/main.go — the single entry point, with one subcommand per job (gateway, mcp, check, hosts, host-add, host-rm, scan)",
+        "scripts/build-desk.ts — builds desk/build/ruri-desk from the bangboo and hollow checkouts beside ruri, else from GitHub at pinned commits (desk/.deps); bun run build runs it and the app carries the binary as Resources/bin/ruri-desk",
+        "server/desks.ts — starts the gateway on demand (RURI_DESK, else desk/build), stops it 10 min idle, mints embed tokens, passes only the element and a desk's stream through",
+        "web/src/components/Screen.tsx — the glass sheet that loads <phaethon-desk> for the computer the window is onto, opened from the computers menu"
+      ],
+      "rules": [
+        "The master token comes from RURI_DESK_TOKEN and must never be written down",
+        "The first stdout line of the gateway must be {\"port\": N}, because the server reads the port from it",
+        "The gateway stops when stdin closes, so the server must keep stdin open for as long as the gateway should run",
+        "Nothing is installed beside the helper: bangboo and hollow stay inside the ruri binary as libraries",
+        "Never run 'ruri-desk check' while the gateway is up: a second process can't open the screen and check hangs without printing, so desk_open checks only when the gateway isn't running",
+        "A bangboo or hollow change the app needs means bumping PINNED in scripts/build-desk.ts: builds without the checkouts beside ruri use those commits"
+      ],
+      "edges": [
+        "Server runtime and transport — server/desks.ts starts this helper, reads its port line, and talks to the gateway it opens",
+        "Bridge — the desks it serves are the same screen-driving capability the bridge exposes for previews",
+        "iPhone companion app — not directly; the phone reaches desks only through the Mac server"
       ]
     }
   },

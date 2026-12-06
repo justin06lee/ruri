@@ -10,3 +10,7 @@ build/icon-1024.png
 # agent worktrees
 .claude/worktrees/
 dist-release/
+
+# the screen helper, built by `make desk`
+desk/build/
+desk/.deps/

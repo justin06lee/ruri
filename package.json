@@ -12,7 +12,7 @@
     "dev": "concurrently -n server,web -c blue,magenta \"tsx watch server/index.ts\" \"vite\"",
     "dev:server": "tsx watch server/index.ts",
     "dev:web": "vite",
-    "desktop": "bun run build:web && bun run build:main && electron .",
+    "desktop": "bun run build:web && bun run build:main && bun run build:desk && electron .",
     "typecheck": "tsc -p tsconfig.server.json --noEmit && tsc -p web/tsconfig.json --noEmit && tsc -p web/tsconfig.test.json --noEmit && tsc -p tui/tsconfig.json --noEmit",
     "lint": "eslint server shared web/src desktop scripts tui",
     "tui": "bun tui/src/main.tsx",
@@ -22,8 +22,9 @@
     "test:scripts": "bun scripts/run-tests.ts",
     "build:web": "vite build",
     "build:main": "bun scripts/build-main.ts",
+    "build:desk": "bun scripts/build-desk.ts",
     "build:app": "electron-builder",
-    "build": "bun run build:web && bun run build:main && bun run build:app",
+    "build": "bun run build:web && bun run build:main && bun run build:desk && bun run build:app",
     "smoke": "tsx scripts/smoke.ts",
     "perf": "bun scripts/perf.mjs",
     "auth-test": "tsx scripts/auth.ts",
@@ -159,6 +160,13 @@
       {
         "from": "build/icon-ember.png",
         "to": "icons/icon-ember.png"
+      },
+      {
+        "from": "desk/build",
+        "to": "bin",
+        "filter": [
+          "ruri-desk"
+        ]
       }
     ],
     "npmRebuild": false,

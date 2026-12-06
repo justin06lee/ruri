@@ -21,6 +21,7 @@ This layer is the conversation surface: composing prompts in Composer.tsx and re
 - **The shell pane under the chat (tabs, resize, Ctrl+`):** web/src/components/Terminal.tsx, web/src/components/ChatPane.tsx, web/src/components/Composer.tsx
 - **Transcript text selection flags:** web/src/components/Selection.tsx, web/src/components/ChatPane.tsx
 - **Carry-on after an agent compacted itself:** web/src/components/EventView.tsx, web/src/components/Exchange.tsx, shared/protocol.ts
+- **Native design sheet review in the chat window:** web/src/components/ChatPane.tsx, shared/protocol.ts
 
 ## How it works
 
@@ -28,6 +29,7 @@ This layer is the conversation surface: composing prompts in Composer.tsx and re
 - **Render a reply:** ChatPane.tsx receives flat TranscriptEvent stream → Exchange.tsx groupTurns folds user prompt through following events; compaction stands solo → EventView.tsx renders each event kind with shortened paths and command chips → Markdown goes through lib/markdownHtml.ts with DOMPurify then markdown.tsx components → Code blocks highlight inline or via highlight.worker.ts with cache in highlighter.ts
 - **Answer a question:** Ask/permission event renders QuestionCard in Questions.tsx or PermissionBanner.tsx → One question shown at a time with slide navigation and persisted picks → Answer sent back in harness-native shape via store send
 - **Open and quit the shell:** Ctrl+` or the composer's menu opens the pane along the bottom of ChatPane.tsx (Terminal.tsx; its top edge drags, the height is a remembered pref) → the prompt stays usable above it → exit or ^D closes that tab (the server's terminal tabs message); the last one closing closes the pane and puts the caret back in the prompt
+- **Review a design item:** The window asks for the sheet with design_sheet_get → server/designSheet.ts reads the playground sheet and broadcasts design_sheet to every open window → The reviewer picks a verdict or types a note with pictures for an item → design_review goes to the server, which posts it to the playground review endpoint → Keep new or keep old sends design_keep, which the server relays the same way → The sheet is re-read every 5 seconds while on screen, so edits show without a reload
 
 ## Key files
 
@@ -50,8 +52,10 @@ This layer is the conversation surface: composing prompts in Composer.tsx and re
 - A card handed to a trusted agent still shows in PermissionBanner with its 'asked of' line, and stays answerable by the user until the handoff turns over to them.
 - Chromium cannot decode HEIC/HEIF: never render a raw HEIC file in an <img>; convert it to JPEG at intake in Composer.tsx so the thumbnail, region crops and the model's picture all work.
 - Closing a script or agent page must leave the chat at the bottom unless the user had scrolled up on purpose; ChatPane.tsx restores the scrolled-up position in that case, so do not force scroll on close.
+- The design window cannot call the playground directly because it is on a different origin; every design sheet read and review goes through the server relay in server/designSheet.ts.
 
 ## What it talks to
 
 - Terminals, agents and integrations — the shell pane's tabs and output (server/terminal.ts); a running script's card line and its timed page come from server/scriptWatch.ts and server/scripts.ts, drawn in web/src/components/chat/AgentCard.tsx and AgentsPage.tsx with web/src/lib/quiet.ts
 - Uploads and served files — attachments are stored and served by server/uploads.ts and server/readable.ts; a HEIC there is converted to JPEG by server/heic.ts, so the window receives a picture it can show
+- Design playground — the design sheet is read and reviewed through server/designSheet.ts; its message types are defined in shared/protocol.ts

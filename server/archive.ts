@@ -909,6 +909,11 @@ export class SessionArchive {
     this.scheduleWrite(projectId);
   }
 
+  /** The harnesses a chat has a session on. */
+  harnessesOf(projectId: string): string[] {
+    return Object.keys(this.load(projectId).harnesses ?? {});
+  }
+
   /** The session a build on this harness resumes, if the chat has one. */
   sessionOn(projectId: string, harness: string): string | undefined {
     return this.load(projectId).harnesses?.[harness]?.session;

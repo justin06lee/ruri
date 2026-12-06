@@ -9,6 +9,7 @@ import { accountInfos } from "./accountStatus.js";
 import type * as http from "node:http";
 import type * as https from "node:https";
 import * as os from "node:os";
+import type { Duplex } from "node:stream";
 import { WebSocketServer } from "ws";
 import { clientMessageSchema, describeIssue } from "../shared/clientSchema.js";
 import { TRANSCRIPT_TAIL, type ServerMessage } from "../shared/protocol.js";
@@ -18,6 +19,7 @@ import { handleMessage } from "./handlers/index.js";
 import { errorMessage, warn } from "./log.js";
 import { HOME_ID } from "./manager.js";
 import type { Seat } from "./sharing.js";
+import { passedPath } from "./desks.js";
 import { contextWindow } from "./turns.js";
 
 /** Who a socket server lets in, and whose window each one is. */
@@ -30,6 +32,9 @@ export interface SocketDoor {
   seat?(req: http.IncomingMessage): Seat | undefined;
   /** Over the network: messages worth it go compressed (see below). */
   compress?: boolean;
+  /** An upgrade that isn't the app's socket — a tunnel, a desk's stream —
+   *  taken here, true when it was; anything else is the app's. */
+  upgrade?(req: http.IncomingMessage, socket: Duplex, head: Buffer): boolean;
 }
 
 /**
@@ -57,7 +62,22 @@ function localDoor(ctx: ServerContext): SocketDoor {
       if (!originAllowed(origin, ctx.listeningPort, !ctx.options.staticDir)) return 403;
       return tokenMatches(presentedToken(req), ctx.options.token) ? 0 : 401;
     },
+    // a screen's stream: the page's own origin, and the embed token the
+    // gateway checks — minted only for a window that asked on its socket
+    upgrade: (req, socket, head) => {
+      if (!passedPath(req.url)) return false;
+      if (!originAllowed(req.headers.origin, ctx.listeningPort, !ctx.options.staticDir)) {
+        refuseUpgrade(socket, 403);
+        return true;
+      }
+      return ctx.desks.upgrade(req, socket, head);
+    },
   };
+}
+
+/** Turn an upgrade away before it is one. */
+export function refuseUpgrade(socket: Duplex, status: number): void {
+  socket.end(`HTTP/1.1 ${status} ${REFUSED[status] ?? "Refused"}\r\nconnection: close\r\n\r\n`);
 }
 
 const REFUSED: Record<number, string> = { 401: "Unauthorized", 403: "Forbidden" };
@@ -67,8 +87,11 @@ export function createSocketServer(
   server: http.Server | https.Server,
   door: SocketDoor = localDoor(ctx),
 ): WebSocketServer {
+  // Upgrades are taken here rather than by ws itself, which would turn
+  // away any path it doesn't serve: a tunnel (server/tunnel.ts) and a
+  // desk's stream (server/desks.ts) come in at the same door.
   const wss = new WebSocketServer({
-    server,
+    noServer: true,
     ...(door.compress ? { perMessageDeflate: DEFLATE } : {}),
     // the socket is the whole app: a page from anywhere else, or one
     // without the key, is turned away at the upgrade
@@ -79,16 +102,22 @@ export function createSocketServer(
     },
   });
 
-  // ws forwards the http server's "error" to the WebSocketServer, and an
-  // "error" event with nobody listening is an uncaught exception — which is
-  // why a port already in use used to take the whole app down instead of
-  // falling back the way the listen handler in server.ts intends. That handler
-  // is the one that decides what to do; this is only here so the copy
-  // ws re-emits cannot kill the process on its way past.
+  // An "error" event with nobody listening is an uncaught exception. Bound
+  // to the http server, ws used to re-emit its errors here, and a port
+  // already in use took the whole app down instead of falling back the way
+  // the listen handler in server.ts intends; with no server of its own it
+  // no longer does, and this stays so nothing it emits can.
   wss.on("error", (error: NodeJS.ErrnoException) => {
     if (error.code === "EADDRINUSE") return;
     console.error("ruri websocket server error:", error);
   });
+
+  const onUpgrade = (req: http.IncomingMessage, socket: Duplex, head: Buffer) => {
+    if (door.upgrade?.(req, socket, head)) return;
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
+  };
+  server.on("upgrade", onUpgrade);
+  wss.on("close", () => server.off("upgrade", onUpgrade));
 
   wss.on("connection", (ws, req) => {
     ctx.clients.sockets.add(ws);
@@ -162,6 +191,7 @@ export function createSocketServer(
       bridges: ctx.options.bridge?.states() ?? {},
       crew: ctx.crew.all(projectIds),
       sharing: ctx.sharing.info(),
+      ports: ctx.ports?.current() ?? [],
       ...(seat ? { remoteDevice: { id: seat.deviceId, name: seat.name } } : {}),
     };
     ws.send(JSON.stringify(snapshot));

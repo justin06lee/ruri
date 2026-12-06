@@ -72,6 +72,18 @@ export interface RuriShell {
   use(hostId: string | null): Promise<void>;
   forget(hostId: string): Promise<ShellState | null>;
   retry(): Promise<void>;
+  /** Open a port a project serves in the user's browser — carried to
+   *  this device's localhost first when the window is onto another
+   *  computer (desktop/forwards.ts). Missing from a shell older than the page. */
+  openPort?(port: number): Promise<{ ok: boolean; url?: string; port?: number; error?: string }>;
+  /** Move a project from the computer the window is onto to another
+   *  (`to` a paired host's id, null for this device), its chats and code
+   *  with it; the window follows. Missing from a shell older than the page. */
+  moveProject?(ask: {
+    project: string;
+    to: string | null;
+  }): Promise<{ ok: boolean; name?: string; path?: string; to?: string; error?: string }>;
+  onMoveStep?(listener: (step: string) => void): () => void;
   windowDrag(phase: WindowDragPhase): void;
   /** Missing from a shell older than the page. */
   setTheme?(theme: "light" | "dark" | "ember"): void;

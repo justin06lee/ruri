@@ -1,3 +1,4 @@
+import { Screen } from "./components/Screen";
 import { useEffect, useState } from "react";
 import { ChatPane } from "./components/ChatPane";
 import { Settings } from "./components/Settings";
@@ -104,6 +105,7 @@ export function App() {
       <Prewarm />
       <Sidebar />
       <Switcher />
+      <Screen />
       {settingsOpen ? (
         <Settings onClose={() => setSettingsOpen(false)} />
       ) : projectsOpen ? (

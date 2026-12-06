@@ -253,6 +253,7 @@ const samples: { [K in ClientMessage["type"]]: Extract<ClientMessage, { type: K 
     images: ["data:image/png;base64,AAAA"],
   },
   design_keep: { type: "design_keep", projectId: "p1", id: "button", keep: "old" },
+  desk_open: { type: "desk_open" },
   taste_learn: { type: "taste_learn", projectId: "p" },
   mcp_add: {
     type: "mcp_add",

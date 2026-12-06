@@ -282,6 +282,7 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
     images: z.array(bytes).max(20).optional(),
   }),
   z.object({ type: z.literal("design_keep"), ...projectId, id, keep: z.enum(["new", "old"]) }),
+  z.object({ type: z.literal("desk_open"), desk: z.string().max(200).optional() }),
   z.object({ type: z.literal("mycelium_get"), projectId: id.optional(), link: z.boolean().optional() }),
   z.object({ type: z.literal("component_remove"), ...projectId, componentId: id }),
   z.object({ type: z.literal("component_shot"), ...projectId, componentId: id, upload: attachmentUpload }),

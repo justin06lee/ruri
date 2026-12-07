@@ -39,6 +39,24 @@ const EMBED_TTL_S = 12 * 60 * 60;
 /** How long the helper is given to start, or answer a question. */
 const START_MS = 15_000;
 
+/** One desk tool, as bangboo describes it (MCP's tool shape). */
+export interface DeskTool {
+  name: string;
+  title?: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  annotations?: Record<string, unknown>;
+}
+
+/** What a desk tool answered (MCP's result shape). */
+export interface DeskResult {
+  content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
+  isError?: boolean;
+}
+
+/** How long one desk tool may take: starting a desk boots a VM. */
+const TOOL_MS = 5 * 60 * 1000;
+
 /** The one desk that is this computer's own screen. */
 export const LOCAL_DESK = "local/desktop";
 
@@ -78,6 +96,9 @@ export class Desks {
   private port: number | undefined;
   private starting: Promise<number> | undefined;
   private readonly token = randomBytes(32).toString("base64url");
+  /** Desk tools running now: the helper stays up for them. */
+  private busy = 0;
+  private toolList: DeskTool[] | undefined;
   private idle: NodeJS.Timeout | undefined;
   /** Streams open through ruri right now. */
   private streams = 0;
@@ -248,11 +269,12 @@ export class Desks {
     return out;
   }
 
-  /** Once nobody is watching, the helper goes after a while. */
+  /** Once nobody is watching and no tool is running, the helper goes
+   *  after a while. */
   private touch(): void {
     clearTimeout(this.idle);
     this.idle = undefined;
-    if (this.streams > 0 || !this.child) return;
+    if (this.streams > 0 || this.busy > 0 || !this.child) return;
     this.idle = setTimeout(() => this.stop(), IDLE_MS);
     this.idle.unref();
   }
@@ -317,7 +339,77 @@ export class Desks {
     });
   }
 
-  private call<T>(port: number, method: string, route: string, body?: unknown): Promise<T> {
+  /** Whether agents have anywhere to start a desk: a host registered
+   *  (configPath("desk", "hosts.json")) and the helper to reach it. */
+  hasHosts(): boolean {
+    if (!this.available()) return false;
+    try {
+      const hosts = JSON.parse(fs.readFileSync(configPath("desk", "hosts.json"), "utf8")) as unknown;
+      return Array.isArray(hosts) && hosts.length > 0;
+    } catch {
+      return false;
+    }
+  }
+
+  /** The tools as last read, without waking anything: what a chat starting
+   *  is offered. Empty until they have been read once (tools). */
+  cachedTools(): DeskTool[] {
+    if (this.toolList) return this.toolList;
+    try {
+      this.toolList = JSON.parse(fs.readFileSync(configPath("desk", "tools.json"), "utf8")) as DeskTool[];
+    } catch {
+      return [];
+    }
+    return this.toolList;
+  }
+
+  /**
+   * The tools an agent drives desks with, as bangboo serves them (MCP's
+   * shape). Kept on disk once read, so a chat starting does not wake the
+   * helper only to learn what it offers; read again whenever it is up.
+   */
+  async tools(): Promise<DeskTool[]> {
+    if (this.toolList) return this.toolList;
+    const file = configPath("desk", "tools.json");
+    try {
+      this.toolList = JSON.parse(fs.readFileSync(file, "utf8")) as DeskTool[];
+      return this.toolList;
+    } catch {
+      // never read yet: from the helper, below
+    }
+    const port = await this.ensure();
+    const answer = await this.call<DeskTool[] | { tools?: DeskTool[] }>(port, "GET", "/v1/tools");
+    const list = Array.isArray(answer) ? answer : (answer.tools ?? []);
+    this.toolList = list;
+    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(file, JSON.stringify(list));
+    this.touch();
+    return list;
+  }
+
+  /** Run one desk tool for a chat (`session`: its id, which bangboo keeps
+   *  a current desk for). Starts the helper if it is asleep. */
+  async callTool(session: string, name: string, args: unknown): Promise<DeskResult> {
+    const port = await this.ensure();
+    this.busy += 1;
+    try {
+      return await this.call<DeskResult>(port, "POST", `/v1/call/${encodeURIComponent(name)}`, args ?? {}, {
+        headers: { "x-bangboo-session": session },
+        timeoutMs: TOOL_MS,
+      });
+    } finally {
+      this.busy -= 1;
+      this.touch();
+    }
+  }
+
+  private call<T>(
+    port: number,
+    method: string,
+    route: string,
+    body?: unknown,
+    options: { headers?: Record<string, string>; timeoutMs?: number } = {},
+  ): Promise<T> {
     return new Promise((resolve, reject) => {
       const data = body === undefined ? undefined : JSON.stringify(body);
       const req = http.request(
@@ -326,8 +418,9 @@ export class Desks {
           port,
           method,
           path: route,
-          timeout: START_MS,
+          timeout: options.timeoutMs ?? START_MS,
           headers: {
+            ...options.headers,
             host: `127.0.0.1:${port}`,
             authorization: `Bearer ${this.token}`,
             ...(data

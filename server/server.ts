@@ -396,14 +396,20 @@ export async function startServer(options: StartServerOptions): Promise<RuriServ
   // a paired phone hears when a project finishes or needs the user
   const stopPhonePush = startPhonePush(ctx);
   // what projects serve on this computer's ports, for a window to open —
-  // looked at only while one is open
+  // looked at only while a window can be seen: a hidden or minimised one,
+  // or none, costs no lsof at all
   ctx.ports = new PortWatch({
     projects: () => ctx.store.list(),
-    watched: () => ctx.clients.sockets.size > 0,
+    watched: () => [...ctx.clients.views.values()].some((view) => view.awake),
     own: () => ({ pids: ctx.desks.pids(), ports: [ctx.listeningPort, ctx.sharing.info().port] }),
     changed: (ports) => ctx.clients.broadcast({ type: "ports", ports }),
   });
   ctx.ports.start();
+  // the desk tools a chat is offered are read once, when there is a host
+  // and they never have been; after that from disk, without waking anything
+  if (ctx.desks.hasHosts() && !ctx.desks.cachedTools().length) {
+    void ctx.desks.tools().catch((err: unknown) => warn("desk", err, "reading the desk tools"));
+  }
 
   const host = options.host ?? "127.0.0.1";
 

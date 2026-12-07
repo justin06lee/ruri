@@ -11,13 +11,13 @@ The Node HTTP + WebSocket transport everything rides on: one port serves the UI,
 - **HTTP routing (health, uploads, static UI, desk and tunnel doors):** server/routes.ts, server/mime.ts, server/readable.ts
 - **WebSocket server and client fan-out:** server/socket.ts, server/clients.ts, server/context.ts, shared/protocol.ts
 - **Auth gate (origin + token):** server/auth.ts, server/socket.ts, server/routes.ts
-- **Screens (window and phone), desk tools for chats, ports:** server/desks.ts, server/deskMcp.ts, server/sharing.ts, server/handlers/devices.ts, server/ports.ts
+- **Screens (window and phone), desk tools for chats, ports:** server/desks.ts, server/deskMcp.ts, server/sharing.ts, server/handlers/devices.ts
+- **Remote screen frame rate and phone controls:** server/desks.ts, server/deskTouch.ts, scripts/build-desk.ts, server/desks.test.ts
 - **Desk hosts (list, Linux setup over SSH, Mac desks on demand):** server/deskHosts.ts, server/localDesks.ts, server/handlers/devices.ts, server/desks.ts
 - **Prompt attachment uploads and HEIC conversion:** server/uploads.ts, server/heic.ts, server/mime.ts, scripts/uploads-sweep.ts
 - **Prompt-box attachments shared between phone and desktop:** server/drafts.ts, server/handlers/prompts.ts, server/phoneChat.ts, shared/protocol.ts
 - **Pictures a session shows, sent to the phone under its replies:** server/phoneChat.ts, server/sharing.ts, server/routes.ts
 - **Nested folders in the sidebar layout:** shared/sidebar.ts, server/handlers/projects.ts, server/projects.ts
-- **Folder agents (a chat per folder that watches its projects):** server/folderAgents.ts, server/handlers/projects.ts, server/projects.ts, server/projectWatch.ts
 
 ## How it works
 
@@ -32,6 +32,7 @@ The Node HTTP + WebSocket transport everything rides on: one port serves the UI,
 - server/server.ts — assembles stores, managers, timers, routes and socket on one port
 - server/context.ts — the shared ServerContext object every part takes first
 - server/desks.ts — starts and reaches the desk helper's gateway for remote screens
+- server/deskTouch.ts — phone-side touch and control bridge for a remote screen
 - server/deskMcp.ts — desk tools for chats, served over /desk-mcp and /desk-call
 - server/deskHosts.ts — lists, removes and sets up desk hosts, including Linux over SSH
 - server/localDesks.ts — runs desks on this Mac under Apple virtualization, woken on demand
@@ -39,7 +40,6 @@ The Node HTTP + WebSocket transport everything rides on: one port serves the UI,
 - server/ports.ts — which ports this user's programs listen on, each given to the project whose folder (real path) holds the program, sent to windows as 'ports'
 - shared/sidebar.ts — the sidebar layout, including folders nested to any depth
 - server/folderAgents.ts — each folder's agent chat and its own workspace
-- server/projectWatch.ts — notices a project finishing or getting stuck
 
 ## Rules and traps
 

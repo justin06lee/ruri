@@ -426,6 +426,7 @@ final class RuriModel {
         self.report = report
         heard = .now
         link = .live
+        askScreensAgain()
     }
 
     private func lost(_ error: any Error) {
@@ -471,14 +472,30 @@ final class RuriModel {
         heard = kept?.heard
         link = .connecting
         screens = nil
+        screensAsked = nil
         return true
     }
 
     // MARK: screens
 
+    /// When the one shown was last asked for its screens.
+    private var screensAsked: Date?
+
+    /// Ask again as the Mac's news comes in: at once while it hasn't said
+    /// (a Mac asked before its ruri could show screens — one updating, say
+    /// — keeps the line live through its restart, and would never be asked
+    /// again), else every two minutes, as agents' desks come and go.
+    private func askScreensAgain() {
+        let wait: TimeInterval = screens == nil ? 15 : 120
+        if let screensAsked, Date.now.timeIntervalSince(screensAsked) < wait { return }
+        screensAsked = .now
+        Task { await loadScreens() }
+    }
+
     /// Ask the one shown what screens it has to open.
     func loadScreens() async {
         guard !demo, let mac else { return }
+        screensAsked = .now
         do {
             let (client, address, port) = try await line()
             let found = try await client.screens(at: address, port: port)

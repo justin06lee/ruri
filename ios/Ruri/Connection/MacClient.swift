@@ -499,7 +499,13 @@ final class MacClient: Sendable {
     /// pinned as this client is (ScreenView).
     func screenPage(_ handle: String, at address: String, port: Int) -> URL? {
         guard let key, var url = Self.url(address, port: port, path: "/desk/view") else { return nil }
-        url.append(queryItems: [URLQueryItem(name: "desk", value: handle), URLQueryItem(name: "token", value: key)])
+        url.append(queryItems: [
+            URLQueryItem(name: "desk", value: handle),
+            // as smooth as the Mac sends, no wider than a phone shows sharply
+            URLQueryItem(name: "fps", value: "30"),
+            URLQueryItem(name: "max_w", value: "1920"),
+            URLQueryItem(name: "token", value: key),
+        ])
         return url
     }
 

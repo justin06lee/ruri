@@ -28,7 +28,7 @@ import type { Duplex } from "node:stream";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { configPath } from "./configDir.js";
-import { DESK_TOUCH_SCRIPT } from "./deskTouch.js";
+import { DESK_PHONE_SCRIPT, DESK_TOUCH_SCRIPT } from "./deskTouch.js";
 import { errorMessage, warn } from "./log.js";
 
 /** How long the gateway stays up once the last screen stopped being watched. */
@@ -457,6 +457,24 @@ export class Desks {
   }
 }
 
+/** The element's stream attributes from a view's query — fps (1–30, 30
+ *  unless asked), max_w and quality, each only as a whole number in range. */
+export function streamSettings(query: URLSearchParams): string {
+  const pick = (name: string, min: number, max: number, fallback?: number): number | undefined => {
+    const raw = query.get(name);
+    const n = raw !== null && /^\d+$/.test(raw) ? Number(raw) : undefined;
+    return n !== undefined && n >= min && n <= max ? n : fallback;
+  };
+  const fps = pick("fps", 1, 30, 30);
+  const maxW = pick("max_w", 320, 7680);
+  const quality = pick("quality", 10, 95);
+  return (
+    ` fps="${fps}"` +
+    (maxW !== undefined ? ` max-w="${maxW}"` : "") +
+    (quality !== undefined ? ` quality="${quality}"` : "")
+  );
+}
+
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /**
@@ -466,7 +484,11 @@ const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.char
  * token minted for it here. Let in only with a key or the token.
  */
 export function serveDeskView(desks: Desks, req: http.IncomingMessage, res: http.ServerResponse): void {
-  const desk = new URL(req.url ?? "/", "http://ruri").searchParams.get("desk") || LOCAL_DESK;
+  const query = new URL(req.url ?? "/", "http://ruri").searchParams;
+  const desk = query.get("desk") || LOCAL_DESK;
+  // the stream as the viewer asks for it (a phone: its own width), else at
+  // the most frames a second the gateway gives
+  const settings = streamSettings(query);
   const page = (body: string, status = 200) => {
     res.writeHead(status, {
       "content-type": "text/html; charset=utf-8",
@@ -490,9 +512,10 @@ export function serveDeskView(desks: Desks, req: http.IncomingMessage, res: http
     const { token } = await desks.embed(desk);
     page(
       `<script src="/desk/embed/phaethon-desk.js"></script>` +
-        `<phaethon-desk desk="${escapeHtml(desk)}" token="${escapeHtml(token)}" controls></phaethon-desk>` +
+        `<phaethon-desk desk="${escapeHtml(desk)}" token="${escapeHtml(token)}"${settings} controls></phaethon-desk>` +
         `<script>document.querySelector("phaethon-desk").setAttribute("src", location.origin + "/desk")</script>` +
-        `<script>${DESK_TOUCH_SCRIPT}</script>`,
+        `<script>${DESK_TOUCH_SCRIPT}</script>` +
+        `<script>${DESK_PHONE_SCRIPT}</script>`,
     );
   })().catch((err: unknown) => page(`<p>${escapeHtml(errorMessage(err))}</p>`, 503));
 }

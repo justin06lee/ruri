@@ -38,6 +38,7 @@ A desktop app for macOS and Linux for managing projects — each one lead agent 
 - server/readable.ts — keeps copies of local pictures a reply shows, so they survive deletion of the original
 - server/phoneChat.ts, server/drafts.ts — phone chat stream, prompt-box attachments synced between Mac and phone, waiting-card answers
 - server/desks.ts, server/deskMcp.ts, server/ports.ts, server/tunnel.ts — remote desks and their MCP tools, forwarded ports, paired-device tunnel
+- server/deskTouch.ts — touch and control input sent to remote desks
 - server/handlers/ — WebSocket/HTTP handlers per surface
 - server/heic.ts — HEIC to JPEG conversion at upload and when serving images
 - server/projectHooks.ts, server/projectWatch.ts, server/handlers/hooks.ts — project hooks and delivery handlers
@@ -49,7 +50,6 @@ A desktop app for macOS and Linux for managing projects — each one lead agent 
 - desk/ — Go helper with bangboo built in for remote screen view
 - scripts/, docs/, assets/ — capability smoke/dev scripts, Mac notarization, feature docs, app art
 - tui/ — Ink terminal client of the same server
-- ios/ — SwiftUI iPhone companion app; MacClient fetches chat attachments; AttachmentViews previews and animations; PictureViewer swipe-to-close picture viewer; RuriTests and RuriUITests hold phone unit and UI tests
 
 ## How to run it
 
@@ -87,4 +87,4 @@ A desktop app for macOS and Linux for managing projects — each one lead agent 
 - Arranged sidebar, computer switcher, and split shell pane
 - Component library and design-sheet review: verdicts, pictures, Keep new/old, freshness stamps
 - Model-decided self-compaction with handoff notes; /clear starts fresh, folding history
-- Other computers: live screen view, forwarded ports, and agent-run Linux desks
+- Other computers: live 30 fps screen view, forwarded ports, agent-run Linux desks

@@ -7,6 +7,7 @@
 import { leadOf, type ContextUsage, type PermissionRequest } from "../shared/protocol.js";
 import { stackBriefing } from "./brief.js";
 import { BRIDGE_TOOLS, bridgeHttpBriefing, bridgeTools, bridgeToolBriefing } from "./bridge.js";
+import { bridgeAsFallback, deskHttpBriefing, deskToolBriefing, deskToolNames } from "./deskMcp.js";
 import { sessionBriefing } from "./briefing.js";
 import { channelProject, ownerProject } from "./channel.js";
 import { COMPONENT_TOOLS, componentTools } from "./components.js";
@@ -331,11 +332,25 @@ export function createChatManager(ctx: ServerContext): SessionManager {
                   ...(workerMode(owner) ? { workers: true } : {}),
                 });
       if (owner) ensureLibrarySkill(ctx, owner.id);
-      const bridge = !ctx.options.bridge
+      // a desk of its own to test in, where the user has given ruri a host
+      // (server/deskMcp.ts); the bridge is then for what a desk can't run
+      const deskTools = owner && ctx.desks.hasHosts() ? ctx.desks.cachedTools() : [];
+      const desk = !deskTools.length
         ? ""
         : claude
-          ? bridgeToolBriefing()
-          : bridgeHttpBriefing(`http://127.0.0.1:${ctx.listeningPort}/bridge/${project.id}`);
+          ? deskToolBriefing()
+          : deskHttpBriefing(`http://127.0.0.1:${ctx.listeningPort}/desk-call/${project.id}`, deskTools);
+      const bridge = [
+        desk,
+        !ctx.options.bridge
+          ? ""
+          : (desk ? bridgeAsFallback() + "\n" : "") +
+            (claude
+              ? bridgeToolBriefing()
+              : bridgeHttpBriefing(`http://127.0.0.1:${ctx.listeningPort}/bridge/${project.id}`)),
+      ]
+        .filter(Boolean)
+        .join("\n");
       const note = sessionBriefing({
         projectDir: project.path,
         projectName: project.name,
@@ -392,6 +407,7 @@ export function createChatManager(ctx: ServerContext): SessionManager {
         autoAllow: [
           ...COMPONENT_TOOLS,
           ...BRIDGE_TOOLS,
+          ...deskToolNames(deskTools),
           ...(plain ? PLAIN_TALK_TOOLS : TALK_TOOLS),
           ...(folderAgent ? FOLDER_AGENT_TOOLS : []),
           ...(owner ? CONTEXT_TOOLS : []),
@@ -427,6 +443,16 @@ export function createChatManager(ctx: ServerContext): SessionManager {
               ...(owner ? trustedTools(trustedHost(ctx), project.id, trusted) : []),
             ]),
             bridge: bridgeTools(ctx.options.bridge, bridgeCtx),
+            // every chat reaches the one helper through ruri's own server:
+            // nothing runs per chat
+            ...(deskTools.length
+              ? {
+                  desk: {
+                    type: "http" as const,
+                    url: `http://127.0.0.1:${ctx.listeningPort}/desk-mcp/${project.id}`,
+                  },
+                }
+              : {}),
           },
           // the component library as a skill, whose list changes and whose
           // description never does (server/library.ts)

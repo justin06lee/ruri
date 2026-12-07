@@ -76,6 +76,10 @@ export interface RuriShell {
    *  this device's localhost first when the window is onto another
    *  computer (desktop/forwards.ts). Missing from a shell older than the page. */
   openPort?(port: number): Promise<{ ok: boolean; url?: string; port?: number; error?: string }>;
+  /** Where a paired computer's screen (or a desk of its) is shown from, for
+   *  a frame in this window; the shell adds this device's key to it.
+   *  Missing from a shell older than the page. */
+  screenOf?(ask: { host: string; desk?: string }): Promise<{ ok: boolean; src?: string; error?: string }>;
   /** Move a project from the computer the window is onto to another
    *  (`to` a paired host's id, null for this device), its chats and code
    *  with it; the window follows. Missing from a shell older than the page. */

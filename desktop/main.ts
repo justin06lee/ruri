@@ -802,6 +802,42 @@ async function main(): Promise<void> {
       return { ok: false, error: errorMessage(err) };
     }
   });
+  /** Another paired computer's whole screen, shown in this window
+   *  (Screen.tsx) as a frame of its /desk/view. That page and its stream
+   *  take this device's key there, which the page never holds: it is added
+   *  here, to requests for that computer's /desk/ alone. */
+  const screenKeys = new Map<string, string>();
+  session.defaultSession.webRequest.onBeforeSendHeaders(
+    { urls: ["https://*/desk/*", "wss://*/desk/*"] },
+    (details, callback) => {
+      let key: string | undefined;
+      try {
+        const url = new URL(details.url);
+        key = screenKeys.get(url.host);
+      } catch {
+        key = undefined;
+      }
+      callback({
+        requestHeaders: key ? { ...details.requestHeaders, "x-ruri-token": key } : details.requestHeaders,
+      });
+    },
+  );
+  ipcMain.handle("ruri:screen-of", async (event, raw: unknown) => {
+    if (!fromWindow(event) || !raw || typeof raw !== "object")
+      return { ok: false, error: "Not from this window." };
+    const ask = raw as { host?: unknown; desk?: unknown };
+    const host = remote.hosts().find((h) => h.id === ask.host);
+    if (!host) return { ok: false, error: "That computer isn't paired with this one." };
+    try {
+      const address = away?.host.id === host.id && away.address ? away.address : await remote.reach(host);
+      const base = new URL(`https://${urlHost(address)}:${host.port}/`);
+      screenKeys.set(base.host, host.key);
+      const desk = typeof ask.desk === "string" && ask.desk ? ask.desk : "local/desktop";
+      return { ok: true, src: `${base.origin}/desk/view?${new URLSearchParams({ desk })}` };
+    } catch (err) {
+      return { ok: false, error: errorMessage(err) };
+    }
+  });
   /** A project moved from the computer the window is onto to another —
    *  this one (`to` null) or a paired one — and the window after it. Each
    *  step goes to the page as it starts (desktop/move.ts). */

@@ -1879,6 +1879,43 @@ export interface TccRow {
  *  (server/phoneChat.ts); no scope at all is everything a window can. */
 export type DeviceScope = "status" | "phone";
 
+/** A computer agents' desks run on (server/deskHosts.ts). */
+export interface DeskHost {
+  name: string;
+  urls: string[];
+  /** It answered just now. */
+  online: boolean;
+  /** This Mac's own, stopped until an agent needs a desk. */
+  asleep?: boolean;
+  /** It can start a desk now: its hypervisor works and its image is built. */
+  ready?: boolean;
+  cpus?: number;
+  memMB?: number;
+  freeMB?: number;
+  desks?: number;
+  /** Its desk image: "ready", "pulling", "provisioning", "missing", "failed". */
+  image?: string;
+  /** What is wrong, in its words. */
+  problem?: string;
+}
+
+/** A computer on the tailnet that could be made a desk host. */
+export interface DeskHostCandidate {
+  name: string;
+  address: string;
+  os?: string;
+  online: boolean;
+}
+
+/** A desk an agent has running (server/desks.ts, the gateway's list). */
+export interface AgentDesk {
+  /** host/id: what desk_open takes. */
+  handle: string;
+  host: string;
+  name: string;
+  state: string;
+}
+
 export interface SharedDevice {
   id: string;
   /** What the device calls itself (its hostname), as it paired. */
@@ -2726,6 +2763,18 @@ export type ClientMessage =
   /** A screen to see and drive: this computer's own unless said
    *  (server/desks.ts); answered as `desk`. */
   | { type: "desk_open"; desk?: string }
+  /** The computers agents' desks run on, each asked how it is, and the
+   *  tailnet's Linux computers that could be one; answered as `desk_hosts`. */
+  | { type: "desk_hosts_get" }
+  /** Run desks on this Mac itself, or stop (server/localDesks.ts). */
+  | { type: "desk_local_set"; on: boolean }
+  /** Forget a desk host. */
+  | { type: "desk_host_rm"; name: string }
+  /** Make a computer on the tailnet a desk host, over SSH; each step comes
+   *  as `desk_host_step`, the end as `desk_host_made`. */
+  | { type: "desk_host_make"; name: string; user: string; address: string; password?: string }
+  /** The desks agents have running, on every host; answered as `agent_desks`. */
+  | { type: "agent_desks_get" }
   /** Whether mycelium is on this machine and, with a project, how its
    *  library stands against the code; answered as `mycelium`. `link`
    *  ties what can be tied first (a scan of the code). */
@@ -3222,6 +3271,17 @@ export type ServerMessage =
   /** A screen a window asked for: the desk and a token good for it alone,
    *  loaded from this server under /desk/ — or why it can't be. */
   | { type: "desk"; desk?: string; token?: string; error?: string }
+  | {
+      type: "desk_hosts";
+      hosts: DeskHost[];
+      candidates: DeskHostCandidate[];
+      /** This Mac as a desk host, when this ruri can run desks here. */
+      local?: { name: string; on: boolean };
+      error?: string;
+    }
+  | { type: "desk_host_step"; address: string; step: string }
+  | { type: "desk_host_made"; address: string; ok: boolean; error?: string; needs?: "password" }
+  | { type: "agent_desks"; desks: AgentDesk[] }
   | {
       type: "design_sheet";
       projectId: string;

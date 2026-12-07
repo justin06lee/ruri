@@ -1,6 +1,7 @@
 import { createElement, useEffect, useState } from "react";
-import { HTTP_BASE, send, useRuri } from "../store";
+import { HTTP_BASE, LOCAL_DESK, send, useRuri } from "../store";
 import { usePresence } from "../lib/presence";
+import { ruriShell } from "../lib/shell";
 
 /** bangboo's element, loaded once from this window's own server
  *  (server/desks.ts passes it through from the screen helper). */
@@ -21,29 +22,60 @@ function loadElement(): Promise<void> {
 }
 
 /**
- * The screen of the computer this window is onto, whole: seen live, and
- * driven with this device's own pointer and keys once clicked into — the
- * person at it always wins, and Hand back gives it back. Opened from the
- * computers menu (Computers.tsx). The stream and its take over are
- * bangboo's (<phaethon-desk>); what it needs from ruri is a token for this
- * one screen, asked for on the socket.
+ * A screen, whole: seen live, and driven with this device's own pointer and
+ * keys once clicked into — the person at it always wins, and Hand back
+ * gives it back. Opened from the computers menu (Computers.tsx): the
+ * computer this window is onto's, one of its agents' desks, or another
+ * paired computer's. The stream and its take over are bangboo's
+ * (<phaethon-desk>). For the computer the window is onto, ruri gives a
+ * token for the one screen, asked for on the socket; another computer's is
+ * that computer's own page of it, framed, its key added by this device's
+ * shell (desktop/main.ts).
  */
 export function Screen() {
   const screen = useRuri((s) => s.screen);
   const setScreen = useRuri((s) => s.setScreen);
-  const name = useRuri((s) => s.sharing?.name ?? "");
+  const here = useRuri((s) => s.sharing?.name ?? "");
+  const name = screen.label ?? screen.host?.name ?? here;
   const { shown, leaving } = usePresence(screen.open, 220);
   const [ready, setReady] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
+  const hostId = screen.host?.id;
+  // what was heard is for the screen it was asked for: another asked for
+  // since starts from nothing
+  const asked = `${hostId ?? ""}|${screen.desk ?? ""}`;
+  const [heard, setHeard] = useState<{ for: string; frame?: string; failed?: string } | null>(null);
+  const frame = heard?.for === asked ? heard.frame : undefined;
+  const failed = heard?.for === asked ? heard.failed : undefined;
 
   useEffect(() => {
     if (!screen.open) return;
-    send({ type: "desk_open" });
+    const key = `${hostId ?? ""}|${screen.desk ?? ""}`;
+    if (hostId) {
+      let live = true;
+      const shell = ruriShell;
+      if (!shell?.screenOf)
+        queueMicrotask(() =>
+          setHeard({ for: key, failed: "This ruri is too old to show another computer's screen." }),
+        );
+      else
+        void shell.screenOf({ host: hostId, ...(screen.desk ? { desk: screen.desk } : {}) }).then((got) => {
+          if (!live) return;
+          setHeard(
+            got.ok && got.src
+              ? { for: key, frame: got.src }
+              : { for: key, failed: got.error ?? "That computer didn't answer." },
+          );
+        });
+      return () => {
+        live = false;
+      };
+    }
+    send({ type: "desk_open", ...(screen.desk ? { desk: screen.desk } : {}) });
     loadElement().then(
       () => setReady(true),
-      (err: Error) => setFailed(err.message),
+      (err: Error) => setHeard({ for: key, failed: err.message }),
     );
-  }, [screen.open]);
+  }, [screen.open, hostId, screen.desk]);
 
   if (!shown) return null;
   const error = screen.error ?? failed;
@@ -67,11 +99,17 @@ export function Screen() {
       <div className="screen-body">
         {error ? (
           <p className="screen-said">{error}</p>
+        ) : hostId ? (
+          frame ? (
+            <iframe className="screen-desk screen-frame" src={frame} title={`${name}'s screen`} />
+          ) : (
+            <p className="screen-said">Connecting to {name}…</p>
+          )
         ) : ready && screen.token ? (
           createElement("phaethon-desk", {
             class: "screen-desk",
             src: `${HTTP_BASE || location.origin}/desk`,
-            desk: screen.desk,
+            desk: screen.desk ?? LOCAL_DESK,
             token: screen.token,
             controls: "",
           })

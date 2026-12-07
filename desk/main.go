@@ -12,7 +12,8 @@
 //	ruri-desk check         whether this computer's screen can be seen and
 //	                        driven (macOS asks for Screen Recording and
 //	                        Accessibility), as one JSON line
-//	ruri-desk hosts         the hollow hosts, as JSON
+//	ruri-desk hosts         the hollow hosts, each with how it is now, as JSON
+//	ruri-desk desks         every host's running desks, as JSON
 //	ruri-desk host-add CODE a host, by the connect code `hollow connect` gave
 //	ruri-desk host-rm NAME  forget a host
 //	ruri-desk scan          hollows answering on the tailnet, as JSON
@@ -32,8 +33,11 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
+
+	"github.com/justin06lee/hollow/api"
 
 	"github.com/justin06lee/bangboo/internal/gateway"
 	"github.com/justin06lee/bangboo/internal/hosts"
@@ -60,7 +64,9 @@ func main() {
 	case "check":
 		err = check()
 	case "hosts":
-		err = listHosts()
+		err = listHosts(ctx)
+	case "desks":
+		err = listDesks(ctx)
 	case "host-add":
 		err = addHost(os.Args[2:])
 	case "host-rm":
@@ -151,16 +157,88 @@ type hostView struct {
 	Name  string    `json:"name"`
 	URLs  []string  `json:"urls"`
 	Added time.Time `json:"added"`
+	// What the host said when asked just now; absent when it didn't answer
+	// (Error says why).
+	Status *api.Status `json:"status,omitempty"`
+	Error  string      `json:"error,omitempty"`
 }
 
-func listHosts() error {
+// listHosts is every host, each asked how it is at once: a few seconds at
+// most, however many there are.
+func listHosts(ctx context.Context) error {
 	reg, err := hosts.Load()
 	if err != nil {
 		return err
 	}
-	out := []hostView{}
-	for _, h := range reg.List() {
-		out = append(out, hostView{Name: h.Name, URLs: h.URLs, Added: h.Added})
+	list := reg.List()
+	out := make([]hostView, len(list))
+	var wg sync.WaitGroup
+	for i, h := range list {
+		out[i] = hostView{Name: h.Name, URLs: h.URLs, Added: h.Added}
+		wg.Add(1)
+		go func(v *hostView) {
+			defer wg.Done()
+			c, err := reg.Client(v.Name)
+			if err == nil {
+				ask, cancel := context.WithTimeout(ctx, 5*time.Second)
+				defer cancel()
+				var st api.Status
+				if st, err = c.Status(ask); err == nil {
+					v.Status = &st
+					return
+				}
+			}
+			v.Error = err.Error()
+		}(&out[i])
+	}
+	wg.Wait()
+	return say(out)
+}
+
+type deskView struct {
+	Handle string `json:"handle"`
+	Host   string `json:"host"`
+	Name   string `json:"name"`
+	State  string `json:"state"`
+}
+
+// listDesks is the desks agents have running, every host asked at once;
+// a host that doesn't answer has none to show.
+func listDesks(ctx context.Context) error {
+	reg, err := hosts.Load()
+	if err != nil {
+		return err
+	}
+	list := reg.List()
+	found := make([][]deskView, len(list))
+	var wg sync.WaitGroup
+	for i, h := range list {
+		wg.Add(1)
+		go func(i int, name string) {
+			defer wg.Done()
+			c, err := reg.Client(name)
+			if err != nil {
+				return
+			}
+			ask, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			ds, err := c.Desks(ask)
+			if err != nil {
+				return
+			}
+			for _, d := range ds {
+				label := d.Name
+				if label == "" {
+					label = d.ID
+				}
+				found[i] = append(found[i], deskView{Handle: name + "/" + d.ID, Host: name, Name: label, State: d.State})
+			}
+		}(i, h.Name)
+	}
+	wg.Wait()
+	out := []deskView{}
+	for _, f := range found {
+		out = append(out, f...)
 	}
 	return say(out)
 }

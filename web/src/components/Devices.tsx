@@ -4,6 +4,7 @@ import { send, useRuri } from "../store";
 import { useNow } from "../lib/beat";
 import { FoldList, FoldRow } from "./FoldList";
 import { InfoTip } from "./InfoTip";
+import { DeskHosts } from "./DeskHosts";
 import { ruriShell, type PairOutcome, type Peer, type ShellState } from "../lib/shell";
 
 /** "just now", "3m ago", "2h ago", "4d ago". */
@@ -160,6 +161,8 @@ export function Devices() {
           ))}
         </FoldList>
       )}
+
+      <DeskHosts />
 
       {ruriShell && <ThisDevice />}
     </div>

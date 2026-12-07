@@ -46,6 +46,7 @@ import type { Retries } from "./retry.js";
 import type { SecretStore } from "./secrets.js";
 import type { SessionManager } from "./sessions.js";
 import type { Desks } from "./desks.js";
+import type { LocalDesks } from "./localDesks.js";
 import type { PortWatch } from "./ports.js";
 import type { Sharing } from "./sharing.js";
 import type { CaptureHost } from "./shots.js";
@@ -225,6 +226,9 @@ export interface ServerContext {
   /** Screens: this computer's own for another device, hollow's desks for
    *  agents (server/desks.ts). */
   readonly desks: Desks;
+  /** Desks on this Mac itself, woken when an agent needs one
+   *  (server/localDesks.ts). */
+  readonly localDesks: LocalDesks;
 
   /* ── the live state, by what it is for ──────────────────────────── */
   readonly clients: Clients;

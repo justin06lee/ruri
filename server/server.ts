@@ -61,6 +61,7 @@ import { createHttpServer, createRequestHandler } from "./routes.js";
 import { SecretStore } from "./secrets.js";
 import { phonePushOf, servePhonePush, startPhonePush } from "./phonePush.js";
 import { Desks, passedPath } from "./desks.js";
+import { LOCAL_DESKS_PREF, LocalDesks } from "./localDesks.js";
 import { PortWatch } from "./ports.js";
 import { serveTunnel } from "./tunnel.js";
 import { Sharing } from "./sharing.js";
@@ -227,6 +228,11 @@ export async function startServer(options: StartServerOptions): Promise<RuriServ
     talk: new TalkBook((chat) => store.findSession(chat)?.project.id),
     sharing: new Sharing(),
     desks: new Desks(),
+    // desks on this Mac, when the user turned them on (server/localDesks.ts)
+    localDesks: new LocalDesks(
+      () => ctx.prefs.all()[LOCAL_DESKS_PREF] === "on",
+      () => ctx.desks.reload(),
+    ),
     sweeping: new Set<string>(),
     photographers: new Map<string, string>(),
     catchingUp: new Set<string>(),
@@ -396,14 +402,20 @@ export async function startServer(options: StartServerOptions): Promise<RuriServ
   // a paired phone hears when a project finishes or needs the user
   const stopPhonePush = startPhonePush(ctx);
   // what projects serve on this computer's ports, for a window to open —
-  // looked at only while one is open
+  // looked at only while a window can be seen: a hidden or minimised one,
+  // or none, costs no lsof at all
   ctx.ports = new PortWatch({
     projects: () => ctx.store.list(),
-    watched: () => ctx.clients.sockets.size > 0,
+    watched: () => [...ctx.clients.views.values()].some((view) => view.awake),
     own: () => ({ pids: ctx.desks.pids(), ports: [ctx.listeningPort, ctx.sharing.info().port] }),
     changed: (ports) => ctx.clients.broadcast({ type: "ports", ports }),
   });
   ctx.ports.start();
+  // the desk tools a chat is offered are read once, when there is a host
+  // and they never have been; after that from disk, without waking anything
+  if (ctx.desks.hasHosts() && !ctx.desks.cachedTools().length) {
+    void ctx.desks.tools().catch((err: unknown) => warn("desk", err, "reading the desk tools"));
+  }
 
   const host = options.host ?? "127.0.0.1";
 
@@ -517,6 +529,7 @@ export async function startServer(options: StartServerOptions): Promise<RuriServ
             stopPhonePush();
             ctx.ports.stop();
             ctx.desks.stop();
+            ctx.localDesks.stop();
             void ctx.sharing.close();
             for (const client of ctx.clients.sockets) client.close();
             // and whatever is still open to it goes too: a window still on

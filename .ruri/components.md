@@ -13,7 +13,8 @@ the library changes.
 
 ## sidebar-folders — the sidebar folders
 Folders in the left sidebar, nested to any depth: a row with a chevron, a name, a count of the projects inside (at any depth) and a speech mark that opens the folder's agent; click folds, double-click renames, right-click for a folder inside or the agent's options, drag carries a project or a whole folder — into another folder too. The layout is one value the server keeps (shared/sidebar.ts).
-Its files: web/src/components/Sidebar.tsx, shared/sidebar.ts
+Starts at: web/src/components/Sidebar.tsx#Sidebar
+Its files: web/src/components/Sidebar.tsx, web/src/lib/move.ts
 Reaches into: web/src/styles.css, web/src/store.ts
 Tags: nav, sidebar, drag, folders
 
@@ -25,6 +26,7 @@ Tags: menu, sidebar, context-menu
 
 ## shell-pane — the shell pane
 The shell as a split along the bottom of a chat (ShellPane): tabs, the project's name, a button that puts it away, and a top edge that drags to resize. Opened with Ctrl+` or the composer's menu; a shell that exits takes its tab along, and the last one closing closes the pane.
+Starts at: web/src/components/Terminal.tsx#ShellPane
 Its files: web/src/components/Terminal.tsx
 Reaches into: web/src/styles.css, web/src/components/ChatPane.tsx, web/src/components/Composer.tsx
 Tags: terminal, shell, split, pane
@@ -38,24 +40,28 @@ Tags: settings, vault, passwords, ghostly
 
 ## script-page — the script page
 A running script's page on the agents page, read like a chat you can't write in: its command, each stretch of what it printed with the time it arrived, a line for every silence between them ("printed nothing for 22s"), and at the bottom whether it is printing now or for how long it has been quiet. The times come from the server's in-memory marks (server/scriptWatch.ts); with none, the output shows whole.
-Its files: web/src/components/AgentsPage.tsx, web/src/lib/quiet.ts
+Starts at: web/src/components/AgentsPage.tsx#AgentsPage
+Its files: web/src/components/AgentsPage.tsx
 Reaches into: web/src/styles.css, web/src/components/chat/AgentCard.tsx
 Tags: agents, scripts, progress, log
 
 ## phone-composer — the phone composer
 The iPhone chat's foot on Liquid Glass: queued prompts as glass cards over the field (hold one to send it now, × removes it), a UIKit text field that pastes words, pictures and files, and a solid ink arrow that sends on a tap, cuts in when held, and stops the turn when nothing is written.
-Its files: ios/Ruri/Views/Composer.swift, ios/Ruri/Views/PromptField.swift, ios/Ruri/Views/HoldButton.swift
+Starts at: ios/Ruri/Views/Composer.swift#Composer
+Its files: ios/Ruri/Views/Composer.swift, ios/Ruri/Views/AskCards.swift, ios/Ruri/Views/AttachmentViews.swift, ios/Ruri/Views/HoldButton.swift, ios/Ruri/Views/PromptField.swift, ios/Ruri/Views/RunningViews.swift
 Reaches into: ios/Ruri/Views/Theme.swift, ios/Ruri/Views/ChatView.swift, ios/Ruri/ChatSession.swift
 Tags: ios, composer, queue, hold
 
 ## account-chip — the account chip
 Beside the model picker in the prompt box: the account this chat's harness spends from, red when a window is past 90%. Its menu lists that harness's accounts with who, plan and small 5h/week/premium bars, marks the project's own; a pick is this chat's (the project's is following it), 'Make X the project's' moves the default, 'Accounts…' opens Settings → Accounts. AccountMeters (the bars) is shared with the Accounts page.
+Starts at: web/src/components/AccountPicker.tsx#AccountPicker
 Its files: web/src/components/AccountPicker.tsx
 Reaches into: web/src/components/SessionControls.tsx, web/src/styles.css, web/src/lib/accounts.ts
 Tags: composer, accounts, usage, dropdown
 
 ## accounts-page — the accounts page
 Settings → Accounts: every Claude and Codex sign-in, each with who it is, its plan, its limit bars and how many projects run on it; Sign in opens a shell under the row with the harness's own login typed in (LoneShell), closing itself once signed in; Sign out and Remove ask twice; double-click or Rename renames; the field at the foot adds one.
+Starts at: web/src/components/Accounts.tsx#Accounts
 Its files: web/src/components/Accounts.tsx
 Reaches into: web/src/components/Settings.tsx, web/src/components/Terminal.tsx, web/src/styles.css, web/src/lib/accounts.ts
 Tags: settings, accounts, sign-in, usage
@@ -74,7 +80,8 @@ Tags: iphone, menu, pairing, header
 
 ## phone-computers-sheet — the computers sheet
 The iPhone's Your Mac sheet (the computer button on home): the shown computer's name, connection and pairing date; a Computers list of every paired one (tap to switch, swipe to unpair) with Pair Another Computer…; Appearance and Notifications; Unpair from <name>. Says "computer" for ruri on Linux.
-Its files: ios/Ruri/Views/MacSheet.swift
+Starts at: ios/Ruri/Views/MacSheet.swift#MacSheet
+Its files: ios/Ruri/Views/MacSheet.swift, ios/Ruri/Views/NotificationsView.swift
 Reaches into: ios/Ruri/Views/HomeView.swift, ios/Ruri/RuriModel.swift
 Tags: iphone, sheet, settings, pairing
 
@@ -86,24 +93,28 @@ Tags: iphone, card, permission, question
 
 ## trusted-agents-page — the trusted agents page
 Settings → Trusted agents: the projects whose chats answer cards and decide in the user's place; add from a dropdown, remove from the row, each with a second click. Only this page registers one (trusted_set).
+Starts at: web/src/components/TrustedAgents.tsx#TrustedAgents
 Its files: web/src/components/TrustedAgents.tsx
 Reaches into: web/src/components/Settings.tsx, web/src/components/FoldList.tsx, web/src/components/Dropdown.tsx
 Tags: settings, agents, trust
 
 ## queued-prompt-cards — the queued prompt cards
 Desktop queue: prompts waiting behind a turn as cards you edit, remove, drag to reorder or fold together; hold one and it fills from the left (600ms, as on the phone) and is sent now. Pictured mid-hold.
+Starts at: web/src/components/Queue.tsx#QueuedCard
 Its files: web/src/components/Queue.tsx
 Reaches into: web/src/styles.css, web/src/components/Composer.tsx
 Tags: queue, composer, hold
 
 ## phone-model-menu — the phone's model menu
 In the iPhone chat's prompt box, beside the +: a glass capsule naming the chat's model and reasoning level; its menu lists the models the Mac's picker offers, grouped by who serves them (local ones under the Mac's name), then the model's levels. Fed by StatusReport.models; picks go to POST /chat/model.
+Starts at: ios/Ruri/Views/ModelMenu.swift#ModelMenu
 Its files: ios/Ruri/Views/ModelMenu.swift
 Reaches into: ios/Ruri/Views/Composer.swift, ios/Ruri/Model/Status.swift, ios/Ruri/RuriModel.swift
 Tags: iphone, composer, models, menu
 
 ## models-catalog — the models catalog
 Settings → Models (ModelCatalog in Settings.tsx): every harness's models with a maker's mark, a star (what the composer offers) and draggable role tags; a model running on this machine carries a quiet "local" tag and Ollama's llama. Search matches name, id, harness and "local". Pictured searched for local.
+Starts at: web/src/components/Settings.tsx#ModelCatalog
 Its files: web/src/components/Settings.tsx
 Reaches into: web/src/components/Marks.tsx, web/src/lib/marks.ts, web/src/styles.css
 Tags: settings, models, local, catalog
@@ -131,6 +142,7 @@ Reaches into: server/ledger.ts, web/src/styles.css (at `.home-tabs-space {`)
 
 ## drawing-page — drawing page
 The drawing page the pen next to the composer's shell toggle opens: pen, arrows, lines, boxes, ellipses, labels, five colours, three widths, undo. Attach drops it in the prompt as an image; opened from the viewer's "Draw on it", Put it back replaces the attachment under the same marker.
+Starts at: web/src/components/Sketch.tsx#Sketch
 Its files: web/src/components/Sketch.tsx, web/src/components/ChatPane.tsx
 Reaches into: web/src/styles.css (at `.comp-toggle {`)
 
@@ -151,6 +163,7 @@ Reaches into: web/src/styles.css (at `.ask-card {`)
 
 ## selection-flags — the selection flags
 A flag at each end of a transcript selection (double-click a word, or drag one out); drag a flag to change what is selected, scroll first if you like, and near the transcript's edge the drag scrolls it. Drawn fixed in a portal over the page; the flags take no pointer while one is dragged so the caret lookup finds the text underneath.
+Starts at: web/src/components/Selection.tsx#SelectionFlags
 Its files: web/src/components/Selection.tsx
 Reaches into: web/src/components/ChatPane.tsx (at `<SelectionFlags scrollerRef={scrollRef} />`), web/src/styles.css (at `.sel-bar {`)
 
@@ -160,11 +173,13 @@ Reaches into: web/src/components/Sketch.tsx (at `break;`), web/src/styles.css (a
 
 ## bridge-strip — the bridge strip
 The plate above the composer showing what a session is driving in its hidden window or background app: a live thumbnail (click for full size), title and address, Take over / Give back, and a close. Floats like the rapid-fire plate, off the textbox's measured height and right edge, and stacks above it when both are on. Fed by the server's `bridge` messages; the previews come from ~/.config/ruri/bridge/<channelId>/preview.png.
+Starts at: web/src/components/Bridge.tsx#BridgeStrip
 Its files: web/src/components/Bridge.tsx, desktop/bridge.ts
 Reaches into: web/src/components/ChatPane.tsx (at `<BridgeStrip channelId={activeId} stacked={rapid?.on} />`), web/src/styles.css (at `.bridge-plate {`), server/bridge.ts
 
 ## patch — the patch
 Shows changes from a Write or Edit as a git-style diff with line numbers; collapsible by file.
+Starts at: web/src/components/Diff.tsx#DiffView
 Its files: web/src/components/Diff.tsx
 On screen: .diff
 
@@ -175,6 +190,7 @@ On screen: .board-page
 
 ## naming-card — the naming card
 Asks user to name a component the model just built; shows screenshot and file paths.
+Starts at: web/src/components/NameCard.tsx#NameCard
 Its files: web/src/components/NameCard.tsx
 On screen: .name-card
 
@@ -185,16 +201,19 @@ On screen: .player
 
 ## rapid-fire-bar — the rapid fire bar
 The plate above the composer in rapid fire: how many projects in the line are ready and working (each its lead), an all | starred switch for which projects the line goes round, skip (when another is ready) and leave. Right edge measured onto the textbox's. Counts come from the hook's subscribed projects/statuses — never getState(), which the React Compiler caches.
+Starts at: web/src/components/RapidFire.tsx#RapidBar
 Its files: web/src/components/RapidFire.tsx
 On screen: .rapid-plate
 
 ## settings-page — the settings page
 Configure models, theme schedule, and install skills.
-Its files: web/src/components/Settings.tsx
+Starts at: web/src/components/Settings.tsx#Settings
+Its files: web/src/components/Settings.tsx, web/src/components/Devices.tsx, web/src/components/VaultDevices.tsx, web/src/lib/designTaste.ts, web/src/lib/splitPrompts.ts
 On screen: .settings-page
 
 ## skills-page — the skills page
 Manage device and project instruction sets; toggling off parks them in skills-off/ rather than deleting.
+Starts at: web/src/components/Skills.tsx#Skills
 Its files: web/src/components/Skills.tsx
 
 ## feature-tracker — the feature tracker
@@ -203,6 +222,7 @@ Its files: web/src/components/Tracker.tsx
 
 ## thinking-indicator — the thinking indicator
 Hand-drawn Ruri animation flips every half second while the model processes.
+Starts at: web/src/components/Thinking.tsx#Thinking
 Its files: web/src/components/Thinking.tsx
 On screen: .thinking
 
@@ -213,11 +233,13 @@ On screen: .codeblock
 
 ## attachment-viewer — attachment viewer
 Full-size modal for viewing images, PDFs, and text files; users draw region boxes on images
+Starts at: web/src/components/Attachments.tsx#Viewer
 Its files: web/src/components/Attachments.tsx
 On screen: .viewer-overlay
 
 ## peek-band — peek band
 The pictures across the sidebar's top (the title bar), drawn from the band editor; out of the box the mountain path, one picture per theme (day on light, night on dark, sunset on ember), each hidden off its themes by .not-<theme>. While ruri is in use the band is no drag region (html:not([data-asleep])), so every picture gets hover, and a press anywhere carries the window via window_drag → desktop/main.ts windowDrag; behind other apps it is a native drag region again.
+Starts at: web/src/components/PeekBand.tsx#PeekBand
 Its files: web/src/components/PeekBand.tsx
 Reaches into: web/src/styles.css, desktop/main.ts, web/src/lib/awake.ts, web/src/tuner.tsx, web/src/components/Sidebar.tsx
 On screen: .band-stage
@@ -240,11 +262,13 @@ Reaches into: web/src/components/ChatPane.tsx (at `* Half the scroll events in a
 
 ## home-tabs — the home tabs
 The chat | statistics strip at the top of Home, now over a track (HomeDeck): its inked pill is one element that glides to the tab picked, and the two pages slide past each other under it. Only the page showing stays mounted; the other goes up for the slide and comes down after.
+Starts at: web/src/components/HomeBoard.tsx#HomeTabs
 Its files: web/src/components/HomeBoard.tsx
 Reaches into: web/src/components/ChatPane.tsx (at `if (homeDeck) return <HomeDeck tab={homeTab} onTab={setHomeTab} chat={view} />;`), web/src/styles.css (at `.home-tabs-space {`), web/src/components/ChatPane.tsx
 
 ## projects-page — the projects page
 The Projects row's page: a head with the project count and how many are working, waiting on you or finished, then a card per project (live ones first under a rule) with a status pill — the whole team's state — and its lead's last lines. Status classes are st-working etc. because a bare working class collides with the transcript's progress line.
+Starts at: web/src/components/HomeBoard.tsx#ProjectsPage
 Its files: web/src/components/HomeBoard.tsx
 Reaches into: server/ledger.ts, web/src/styles.css (at `.home-tabs-space {`)
 
@@ -272,6 +296,7 @@ Reaches into: web/src/components/Sidebar.tsx (at `s.projects.reduce((n, project)
 
 ## switcher — the switcher
 Tap the right Option key (or ⌘K) and a Spotlight-shaped search stands over the app: projects (each opening its lead), Home, Rapid fire, Settings. The best match completes greyed into the box; Enter goes there, Tab takes the completion, Escape closes. Option held with another key opens nothing.
+Starts at: web/src/components/Switcher.tsx#Switcher
 Its files: web/src/components/Switcher.tsx
 Reaches into: web/src/styles.css (at `.switcher-veil {`), web/src/App.tsx
 
@@ -315,6 +340,7 @@ Reaches into: web/src/components/Exchange.tsx (at `<div className={`exchange-hal
 
 ## statistics-page — the statistics page
 Home's second tab, where the projects board used to be: what it has cost (the ledger's three spans, then a row per project), what is running (each chat's live harness process with its memory, cpu and pid, off one `ps` — sampled only while this page is open), and what is left of each provider's usage windows.
+Starts at: web/src/components/Statistics.tsx#StatisticsPage
 Its files: web/src/components/Statistics.tsx
 Reaches into: web/src/components/figures.ts, server/resources.ts, server/resources.test.ts, scripts/meters.ts
 
@@ -330,12 +356,14 @@ Reaches into: web/src/styles.css, web/src/store.ts, web/src/lib/beat.ts
 
 ## script-cards — the script cards
 A shell the model left running in the background, shown as an agent card with a terminal icon: running, then how it exited. Opens onto its command and the tail of the CLI's output file, re-read every 2s while it runs. Made from the Bash chip when the CLI reports a local_bash task in the background.
+Starts at: web/src/components/chat/AgentCard.tsx#AgentCard
 Its files: web/src/components/chat/AgentCard.tsx
 Reaches into: server/sessions.ts, server/scripts.ts, web/src/components/AgentsPage.tsx
 
 ## integrations-panel — the integrations panel
 Settings → Integrations: Claude Code's and Codex's MCP servers, plugins and marketplaces, listed and changed through each CLI's own commands; secrets shown by name only.
-Its files: web/src/components/Integrations.tsx
+Starts at: web/src/components/Integrations.tsx#Integrations
+Its files: web/src/components/Integrations.tsx, web/src/lib/commandLine.ts
 Reaches into: server/integrations.ts, server/handlers/integrations.ts, web/src/components/Settings.tsx
 
 ## held-queue-bar — the held-queue bar
@@ -345,7 +373,8 @@ Reaches into: server/blocked.ts, server/queue.ts, web/src/components/ChatPane.ts
 
 ## band-editor — the band editor
 Settings → Peek band: the band drawn at 2× over a faint view of what it clips, with drag-to-place, scroll-to-size, the picture strip, and each picture's hover effect, hover picture, GIF mode, themes (light/dark/ember, never none), dark-theme invert, mirror and place fields; Restore the default brings back the mountain path. Saved as the ruri-band pref.
-Its files: web/src/components/BandEditor.tsx, web/src/band.ts, web/src/lib/peekBand.ts
+Starts at: web/src/components/BandEditor.tsx#BandEditor
+Its files: web/src/components/BandEditor.tsx
 Reaches into: web/src/styles.css
 
 ## talk-page — the talk page
@@ -366,26 +395,31 @@ Reaches into: web/src/styles.css, server/brief.ts, server/catchupBrief.ts
 
 ## slash-command-menu — slash command menu
 Slash-command picker over the composer listing ruri, harness, skill and custom commands.
+Starts at: web/src/components/CommandMenu.tsx#CommandMenu
 Its files: web/src/components/CommandMenu.tsx
 On screen: .command-menu
 
 ## dragon-gauges — the dragon gauges
 Usage gauges flanking the composer that fill from the feet up and sweat past 80%.
-Its files: web/src/components/Dragon.tsx
+Starts at: web/src/components/Dragon.tsx#DragonGauges
+Its files: web/src/components/Dragon.tsx, web/src/dragonArt.ts
 On screen: .dragon-gauge
 
 ## confirmation-dialog — the confirmation dialog
 In-app yes/no card replacing the browser confirm, plus single-button notices.
+Starts at: web/src/components/Confirm.tsx#ConfirmCard
 Its files: web/src/components/Confirm.tsx
 On screen: .confirm-card
 
 ## permission-request-card — the permission request card
 Ask-first prompt showing which tool wants to run and its input.
+Starts at: web/src/components/PermissionBanner.tsx#PermissionBanner
 Its files: web/src/components/PermissionBanner.tsx
 On screen: .permission-card
 
 ## composer-pickers — the composer pickers
 Model, effort and permission pickers for the current chat; each model shows its maker's doodle (Marks.tsx ModelIcon) in the menu and on the trigger.
+Starts at: web/src/components/SessionControls.tsx#SessionControls
 Its files: web/src/components/SessionControls.tsx
 On screen: .composer-controls
 
@@ -397,12 +431,14 @@ Tags: empty state, logos, doodle, svg
 
 ## greeting-editor — the greeting editor
 Settings → Greeting: what Home says over its empty chat, one line per greeting taking turns a launch at a time. Kept as the ruri-greetings pref; until first edited it reads the old ruri-hero pref's greetings so a list set there carries over.
-Its files: web/src/components/GreetingEditor.tsx, web/src/greetings.ts, web/src/lib/greetings.ts
+Starts at: web/src/components/GreetingEditor.tsx#GreetingEditor
+Its files: web/src/components/GreetingEditor.tsx
 Reaches into: web/src/components/Settings.tsx
 Tags: settings, home
 
 ## rapid-fire-waiting — the rapid fire waiting screen
 What rapid fire shows when the line has nobody to hand you — nothing starred, nothing open, or every lead mid-turn — with the rapid fire bar under it; the first project to come free is picked up on its own (RapidWaiting, swapped in by App.tsx).
+Starts at: web/src/components/RapidFire.tsx#RapidWaiting
 Its files: web/src/components/RapidFire.tsx
 Reaches into: web/src/styles.css, web/src/App.tsx
 Tags: rapid fire, empty state, pane
@@ -414,6 +450,7 @@ Tags: icon, doodle, art, features
 
 ## team-page — the team page
 The figures button in a project chat's header: the lead's team — each member's state (asleep, just finished, working, waiting on an answer, waiting on you; waiting for a slot only with RURI_TEAM_MAX set), duty, layers, context, exchanges, last words, and Stop/Compact/Restart/Refresh/Retire; the liaison's own dashed card above them (its state, what it is doing, what it is answering and waiting on). Every card opens that session's chat in the pane (its name, or a click anywhere but its buttons), and says 'this chat' when the page was opened from it. Also: the stack's layers no teammate holds yet as faint chips; how many teammates are at work across ruri (and RURI_TEAM_MAX's cap, when set); outside chats brought in as teammates. Server-fed by team_get/team (server/handlers/team.ts).
+Starts at: web/src/components/TeamPage.tsx#TeamPage
 Its files: web/src/components/TeamPage.tsx
 Reaches into: web/src/styles.css, web/src/components/ChatPane.tsx, web/src/store.ts
 Tags: page, team, agents, board
@@ -426,6 +463,7 @@ Tags: nav, sidebar, row
 
 ## carry-on-note — the carry-on note
 ruri's prompt carrying an agent on after it compacted itself (CarryOn, picked by shared handoffNote): under the compaction mark, "↻ carried on from its handoff note" (· for <agent> when the job is another agent's message) over the agent's own note, folded to four lines with "the whole note". Never drawn as a user bubble or a letter. Folded above a newer compaction it is a dotted slip (Exchange.tsx).
+Starts at: web/src/components/EventView.tsx#CarryOn
 Its files: web/src/components/EventView.tsx
 Reaches into: web/src/styles.css, web/src/components/Exchange.tsx, shared/protocol.ts
 Tags: chat, compaction, transcript, note
@@ -436,16 +474,19 @@ Its files: web/src/components/ChatPane.tsx
 
 ## hooks-settings — the hooks settings
 Settings → Integrations, Hooks: under the page's For picker — everywhere edits the global hook (an On/Off switch that keeps everything as it is; command, webhook URL, write-only bearer token shown as '••••••• set' with Replace/Clear; 'midna found at …' and midna's default command, with a way back to it), a project its own (global hooks used here / kept off, its own On/Off once it has its own, plus its own command, URL and token). Send test event, what a hook is given (env, stdin JSON, retries), and recent deliveries (delivered / sending / retrying with tries and next try / failed, with the result). Fed by hooks_get / hooks (server/projectHooks.ts).
+Starts at: web/src/components/Hooks.tsx#Hooks
 Its files: web/src/components/Hooks.tsx
 
 ## terminal-window — the terminal window
 ruri tui: the desktop window drawn in a terminal (Ink). Sidebar in the user's order with each chat's mark, the open chat streaming, the queue, cards answered from the keys, the prompt box with model/account/effort/permission pickers, gauges on the top line, Ctrl+K switcher. Every part is a pure function returning lines (view.ts, rows.ts, cards.ts); App.tsx sizes them and maps keys.
-Its files: tui/src/App.tsx, tui/src/view.ts, tui/src/rows.ts, tui/src/markdown.ts, tui/src/cards.ts, tui/src/editor.ts, tui/src/theme.ts
+Starts at: tui/src/App.tsx#App
+Its files: tui/src/App.tsx, tui/src/cards.ts, tui/src/markdown.ts, tui/src/rows.ts, tui/src/theme.ts, tui/src/view.ts
 Reaches into: tui/src/state.ts, tui/src/store.ts, tui/src/main.tsx, web/src/lib/accounts.ts, web/src/lib/fuzzy.ts
 Tags: terminal, tui, ink, cli
 
 ## phone-running-dock — the phone's running scripts
 Over the iPhone chat's prompt field: each script the model left running and each agent at work, with its newest line and "printing" / "quiet 1m 35s". A tap opens its page (command and timed output, re-read every 2s). Fed by the frame's `running`; the page by GET /chat/running.
+Starts at: ios/Ruri/Views/RunningViews.swift#RunningDock
 Its files: ios/Ruri/Views/RunningViews.swift
 Reaches into: ios/Ruri/Views/Composer.swift, ios/Ruri/Model/Chat.swift, server/phoneChat.ts
 Tags: phone, scripts, agents, dock
@@ -457,30 +498,42 @@ Tags: theme, glass, look, styles
 
 ## phone-picture-viewer — the phone's picture viewer
 The iPhone's full-screen picture preview: a tapped chat picture whole on black, pinch or double-tap to zoom, share and close in the corners (a tap hides them), and a drag down pulls it over the conversation and closes it. Hang it with .pictureViewer($viewed) and open with PictureViewer.show; the dismiss pan only begins while the picture isn't zoomed.
+Starts at: ios/Ruri/Views/PictureViewer.swift#PictureViewer
 Its files: ios/Ruri/Views/PictureViewer.swift
 Reaches into: ios/Ruri/Views/AttachmentViews.swift
 Tags: iphone, viewer, zoom, preview, image
 
 ## design-sheet — the design sheet
 A project's "…" → Design sheet: mycelium's sheet of its components, by level, each live with a verdict (Looks right / Change it / Discuss), its thread and a note box; a changed item shows Approved | Now with Keep new / Keep old. Data through server/designSheet.ts.
+Starts at: web/src/components/DesignSheet.tsx#DesignSheet
 Its files: web/src/components/DesignSheet.tsx
 Reaches into: web/src/styles.css (at `/* ── the design sheet (DesignSheet.tsx) ───────────────────────────── */`), web/src/components/ChatPane.tsx
 Tags: design sheet, review, verdict, mycelium, page
 
 ## computers-menu — the computers menu
-"<you> on <computer>" at the foot of the sidebar; a click opens a glass menu of this computer and every paired one (green dot when it answers), "<name>'s screen" when onto another, and "Add a computer…". A project's move shows its step here in place of the name. Desktop app only; a browser shows plain text.
-Its files: web/src/components/Computers.tsx, web/src/lib/presence.ts
+"<you> on <computer>" at the foot of the sidebar; a click opens a glass menu of this computer and every paired one (green dot when it answers), then the screens there are to see — the computer the window is onto, every other paired computer, and each desk an agent has running — and "Add a computer…". A project's move shows its step here in place of the name. Desktop app only; a browser shows plain text.
+Starts at: web/src/components/Computers.tsx#Computers
+Its files: web/src/components/Computers.tsx
 Reaches into: web/src/components/Sidebar.tsx, web/src/styles.css
 Tags: menu, devices, sidebar
 
 ## port-pills — the port pills
 Glass "localhost:N ↗" capsules at the start of a chat's top bar, one per port its project's programs listen on (server/ports.ts); a click opens it in the browser, carried to this device's localhost first when the window is onto another computer.
+Starts at: web/src/components/OpenPorts.tsx#OpenPorts
 Its files: web/src/components/OpenPorts.tsx
 Reaches into: web/src/components/ChatPane.tsx, web/src/styles.css
 Tags: capsule, devices, top bar
 
 ## computer-screen — another computer's screen
 A full-window glass sheet showing the computer the window is onto, live, with its mouse and keyboard: bangboo's <phaethon-desk> element served through /desk/ by the ruri-desk helper. Opened from the computers menu.
+Starts at: web/src/components/Screen.tsx#Screen
 Its files: web/src/components/Screen.tsx
 Reaches into: web/src/App.tsx, web/src/styles.css
 Tags: sheet, devices, screen
+
+## desk-hosts — the desk hosts
+Settings → Devices: the computers agents' desks run on (status in the tag/title, Forget), "Desks on <this Mac>" switch, "Desks start on" dropdown (pref ruri-desk-host), and "Could host desks" with an inline SSH set-up form per tailnet Linux computer.
+Starts at: web/src/components/DeskHosts.tsx#DeskHosts
+Its files: web/src/components/DeskHosts.tsx
+Reaches into: web/src/components/Devices.tsx, web/src/styles.css
+Tags: settings, devices, desks

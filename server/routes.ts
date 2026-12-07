@@ -39,6 +39,8 @@ import { isStatusPath, serveStatus } from "./status.js";
 import { readProject } from "./folderAgents.js";
 import { serveUpload } from "./uploads.js";
 import { isMovePath, serveMove } from "./moveProject.js";
+import { isDeskPath, serveDeskCall } from "./deskMcp.js";
+import { serveDeskView } from "./desks.js";
 
 /** A request body, whole, or an error past `limit` bytes. */
 function readBody(req: http.IncomingMessage, limit: number): Promise<string> {
@@ -507,7 +509,8 @@ export function createRequestHandler(
       const bridgeCall =
         (pathname.startsWith("/bridge/") && !pathname.startsWith("/bridge/preview/")) ||
         pathname.startsWith("/talk/") ||
-        pathname.startsWith("/library/");
+        pathname.startsWith("/library/") ||
+        isDeskPath(pathname);
       if (!originAllowed(req.headers.origin, ctx.listeningPort, !options.staticDir)) {
         res.writeHead(403);
         res.end();
@@ -585,6 +588,16 @@ export function createRequestHandler(
       void serveTalkCall(ctx, req, res);
       return;
     }
+    // an agent's desk tools (server/deskMcp.ts): the chat's id is the key,
+    // as the bridge's is, and only on this computer's own door
+    if (!admitted && isDeskPath((req.url ?? "/").split("?")[0] ?? "/")) {
+      void serveDeskCall(ctx, req, res).catch((err: unknown) => {
+        warn("desk", err, "a desk call");
+        if (!res.headersSent) res.writeHead(500);
+        res.end();
+      });
+      return;
+    }
     if (req.method === "POST" && req.url?.startsWith("/library/")) {
       void serveLibraryCall(ctx, req, res);
       return;
@@ -655,6 +668,17 @@ export function createRequestHandler(
         return;
       }
       serveMove(ctx, req, res);
+      return;
+    }
+    // this computer's screen as a page, for another device's window to
+    // show in itself (server/desks.ts): it mints a token, so it takes a key
+    if ((req.url ?? "/").split("?")[0] === "/desk/view" && req.method === "GET") {
+      if (!admitted && !tokenMatches(presentedToken(req), options.token)) {
+        res.writeHead(401);
+        res.end();
+        return;
+      }
+      serveDeskView(ctx.desks, req, res);
       return;
     }
     // a screen's element and stream, passed to the screen helper

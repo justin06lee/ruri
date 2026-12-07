@@ -16,7 +16,7 @@
     "Arranged sidebar, computer switcher, and split shell pane",
     "Component library and design-sheet review: verdicts, pictures, Keep new/old, freshness stamps",
     "Model-decided self-compaction with handoff notes; /clear starts fresh, folding history",
-    "Other computers: live screen view and forwarded ports"
+    "Other computers: live screen view, forwarded ports, and agent-run Linux desks"
   ],
   "layers": [
     {
@@ -371,7 +371,11 @@
         "scripts/build-desk.ts",
         "server/desks.ts",
         "server/handlers/devices.ts",
-        "web/src/components/Screen.tsx"
+        "web/src/components/Screen.tsx",
+        "server/deskHosts.ts",
+        "server/localDesks.ts",
+        "server/deskMcp.ts",
+        "web/src/components/DeskHosts.tsx"
       ]
     }
   ],
@@ -417,7 +421,7 @@
     "server/ — Node backend: sessions, chats, queue, checkpoints, memory, bridge, vault, accounts, routes, slash commands, design-sheet relay",
     "server/readable.ts — keeps copies of local pictures a reply shows, so they survive deletion of the original",
     "server/phoneChat.ts, server/drafts.ts — phone chat stream, prompt-box attachments synced between Mac and phone, waiting-card answers",
-    "server/desks.ts, server/ports.ts, server/tunnel.ts — remote screens, forwarded ports and paired-device tunnel",
+    "server/desks.ts, server/deskMcp.ts, server/ports.ts, server/tunnel.ts — remote desks and their MCP tools, forwarded ports, paired-device tunnel",
     "server/handlers/ — WebSocket/HTTP handlers per surface",
     "server/heic.ts — HEIC to JPEG conversion at upload and when serving images",
     "server/projectHooks.ts, server/projectWatch.ts, server/handlers/hooks.ts — project hooks and delivery handlers",
@@ -1287,6 +1291,13 @@
           ]
         },
         {
+          "name": "desk tools for each chat (computers ruri boots on tenet for agents to run and test in)",
+          "files": [
+            "server/chats.ts",
+            "server/deskMcp.ts"
+          ]
+        },
+        {
           "name": "turn progress and context gauge",
           "files": [
             "server/turns.ts",
@@ -1314,15 +1325,6 @@
           "files": [
             "server/commands.ts",
             "server/dispatch.ts"
-          ]
-        },
-        {
-          "name": "rewind",
-          "files": [
-            "server/handlers/rewind.ts",
-            "server/turns.ts",
-            "scripts/rewind.ts",
-            "scripts/rewind-git.ts"
           ]
         }
       ],
@@ -1366,15 +1368,6 @@
             "the old conversation stays in the transcript, folded above a cleared mark",
             "context gauge goes back to zero; a prompt after /clear in the same message runs in the fresh session"
           ]
-        },
-        {
-          "name": "rewind",
-          "steps": [
-            "handlers/rewind.ts receives rewind to just before a prompt ran",
-            "restoreContext resets context gauge to the kept exchange",
-            "files and repo restored via native fork or checkpoint plus brief",
-            "transcript truncated and prompt returned to composer"
-          ]
         }
       ],
       "files": [
@@ -1384,9 +1377,9 @@
         "server/commands.ts — slash commands the composer recognises, /clear among them",
         "server/turns.ts — turn in flight per channel, progress clock, context window",
         "server/events.ts — transcript event intake, redact, archive, push, small-model follow-ups",
-        "server/chats.ts — chat session manager wiring sessions to server, default model, effort and account",
+        "server/chats.ts — chat session manager wiring sessions to server, default model, effort, account and desk tools",
         "server/channel.ts — per-channel turn state, context gauge, and resolution of a chat's account over its project's",
-        "server/folderAgents.ts — a folder's meta agent and whether it hears its projects' finishes and stalls"
+        "server/deskMcp.ts — desk tools served over HTTP to each chat and passed through to the desk gateway"
       ],
       "rules": [
         "Split sub-prompts ride silent under the original prompt; split only when reaching the front so earlier commands run first.",
@@ -1402,8 +1395,8 @@
         "Agent harnesses — dispatch and chats hand prompts to sessions and get turns, checkpoints, and forks back",
         "Model catalog — chats and dispatch take the default model and reasoning level from the catalog rather than fixed values",
         "Accounts — channel.ts resolves each chat's account (its own pick, else the project's) and chats.ts starts the session on it",
-        "Projects, memory and history — checkpoints, compaction, handoff briefs, notes, and archive feed prompts, rewind, and events",
-        "Server runtime and transport — socket routing, clients push, uploads, and stores carry transcript, queue, and draft messages"
+        "Desks (hollow on tenet) — chats.ts gives every chat the desk tools, which deskMcp.ts passes to the gateway over /desk-mcp/<chat> (MCP) and /desk-call/<chat> (plain JSON)",
+        "Projects, memory and history — checkpoints, compaction, handoff briefs, notes, and archive feed prompts, rewind, and events"
       ]
     },
     "projects-memory-history": {
@@ -1849,7 +1842,7 @@
       ]
     },
     "server-runtime-transport": {
-      "summary": "The Node HTTP + WebSocket transport everything rides on: one port serves the UI, uploads, remote screens and the socket every window talks over, assembled around a shared ServerContext in server/server.ts. It enforces origin and token gates and routes domain work to handlers. It also carries shared chat, phone, sidebar, agent, model, account, secret, design-sheet and device state across computers, opens another computer's screen through the desk helper, and lets agents switch a chat's model or account when a usage limit is hit.",
+      "summary": "The Node HTTP + WebSocket transport everything rides on: one port serves the UI, uploads, remote screens and the socket every window talks over, assembled around a shared ServerContext in server/server.ts. It enforces origin and token gates and routes domain work to handlers. It also carries shared chat, phone, sidebar, agent, model, account, secret, design-sheet and device state across computers, opens another computer's screen through the desk helper, lets chats use desk tools over /desk-mcp and /desk-call, and lets agents switch a chat's model or account when a usage limit is hit.",
       "map": [
         {
           "name": "Server assembly and startup",
@@ -1885,12 +1878,12 @@
           ]
         },
         {
-          "name": "Another computer's screen and ports (desk helper, tunnel door)",
+          "name": "Another computer's screen, desk tools for chats, and ports (desk helper, tunnel door)",
           "files": [
             "server/desks.ts",
-            "server/tunnel.ts",
-            "server/ports.ts",
-            "server/handlers/devices.ts"
+            "server/deskMcp.ts",
+            "server/handlers/devices.ts",
+            "server/ports.ts"
           ]
         },
         {
@@ -1953,12 +1946,6 @@
             "shared/protocol.ts",
             "shared/clientSchema.ts"
           ]
-        },
-        {
-          "name": "Moving a project to another computer",
-          "files": [
-            "server/moveProject.ts"
-          ]
         }
       ],
       "flows": [
@@ -1983,6 +1970,15 @@
           ]
         },
         {
+          "name": "Chat uses a desk tool",
+          "steps": [
+            "A chat calls /desk-mcp/<chat> (Claude, as an MCP server over HTTP) or /desk-call/<chat> (other harnesses, plain JSON)",
+            "server/deskMcp.ts passes the call to the desk gateway in server/desks.ts",
+            "The desk boots on a registered host if it isn't running",
+            "The result returns in MCP shape, so the chat gets it unchanged"
+          ]
+        },
+        {
           "name": "Attachment upload and serve-back",
           "steps": [
             "Base64 upload received over HTTP or socket",
@@ -2001,20 +1997,13 @@
             "A sent prompt carries all the box's attachments",
             "The box empties on every device once the prompt is sent"
           ]
-        },
-        {
-          "name": "Phone answers a waiting card",
-          "steps": [
-            "A chat waiting on a permission card or question shows it above the phone's prompt box",
-            "The phone sends the answer over POST /chat/answer",
-            "The Mac's handlers apply it",
-            "The turn continues on the Mac, which writes the result back to the phone's view"
-          ]
         }
       ],
       "files": [
         "server/server.ts — assembles stores, managers, timers, routes and socket on one port",
         "server/context.ts — the shared ServerContext object every part takes first",
+        "server/desks.ts — starts and reaches the desk helper's gateway for remote screens",
+        "server/deskMcp.ts — desk tools for chats, served over /desk-mcp and /desk-call",
         "server/tunnel.ts — the /tunnel door that carries forwarded ports for a paired device",
         "server/ports.ts — which ports this user's programs listen on, each given to the project whose folder (real path) holds the program, sent to windows as 'ports'",
         "shared/sidebar.ts — the sidebar layout, including folders nested to any depth",
@@ -2022,8 +2011,7 @@
         "server/projectWatch.ts — notices a project finishing or getting stuck",
         "server/uploads.ts — stores prompt attachments under the uploads dir with safe unique names",
         "server/heic.ts — converts HEIC/HEIF photos to JPEG, capped at 4096px a side",
-        "server/readable.ts — serves pictures transcripts showed (HEIC as JPEG), from ruri's kept copy once the file is gone",
-        "server/drafts.ts — prompt-box text and attachments, held on the Mac"
+        "server/readable.ts — serves pictures transcripts showed (HEIC as JPEG), from ruri's kept copy once the file is gone"
       ],
       "rules": [
         "Never put domain logic in routes/socket — dispatch to server/handlers/index.ts; what each message does lives per-domain.",
@@ -2035,14 +2023,12 @@
         "Saved sidebar layouts from before folder nesting must still load unchanged.",
         "Session picture names must retain their file extensions so the phone's Quick Look can identify the image format.",
         "A chat's account or model change must restart its idle process; otherwise the old account keeps serving turns and can hit the same limit again.",
-        "The socket origin check admits only the dev origin on port 5173; a window served from any other port is turned away, so a scratch server must be reached from 5173.",
-        "A window cannot call a playground directly (different origin), so design review and keep calls go through server/designSheet.ts.",
-        "/tunnel: sharing door only, full key. /desk/: both doors. /move/: token or full key, GETs too; /move/done only after the import answered ok."
+        "The socket origin check admits only the dev origin on port 5173; a window served from any other port is turned away, so a scratch server must be reached from 5173."
       ],
       "edges": [
         "Protocol — every socket message is typed and validated in shared/protocol.ts and shared/clientSchema.ts",
         "Chat runs and queue — handlers under server/handlers/* implement prompt/turn/rewind semantics on ServerContext; talk tools in server/handlers/talk.ts drive chat switches",
-        "Agent harnesses — session managers and usage/resource sources plug into server.ts assembly",
+        "Agent harnesses — session managers and usage/resource sources plug into server.ts assembly; chats reach desk tools over /desk-mcp and /desk-call",
         "Bridge — HTTP routes proxy bridge pictures/calls via bridge state",
         "Desktop shell — single-instance lock and served UI origin depend on the claimed port; desktop/forwards.ts opens port forwards through /tunnel",
         "Terminal app — reads the nested sidebar layout from shared/sidebar.ts",
@@ -2674,16 +2660,25 @@
       ]
     },
     "screen-helper-desk": {
-      "summary": "The screen helper is a single Go program, desk/main.go, that packages bangboo and hollow as libraries so ruri can show and drive other computers' screens without installing anything beside it. ruri's server starts it with a subcommand, and each subcommand serves one job: a loopback gateway, an MCP tool server for agents, a permission check, or host management. The idea to grasp first is that the gateway is a child process whose lifetime is tied to its stdin, and that the master token arrives from ruri in an environment variable and is never written to disk.",
+      "summary": "The screen helper is a single Go program, desk/main.go, that packages bangboo and hollow as libraries so ruri can show and drive other computers' screens and give agents Linux desks, on a tailnet host or on this Mac (hollow's own binary, run on demand), without installing anything beside it. Each subcommand serves one job: a loopback gateway, an MCP tool server, a permission check, or host management. Agent chats reach desks through server/deskMcp.ts over the one shared gateway. Grasp first: the gateway and this Mac's hollow are children whose lifetime is tied to their stdin, and the master token arrives in an environment variable and is never written down.",
       "map": [
         {
-          "name": "Live screen view of a computer (gateway)",
+          "name": "Live screen view: the computer the window is onto, another paired one (its /desk/view framed, key added by the shell), an agent's desk",
           "files": [
+            "server/desks.ts",
+            "web/src/components/Screen.tsx",
+            "desktop/main.ts"
+          ]
+        },
+        {
+          "name": "Agent desk tools for chats (MCP over HTTP)",
+          "files": [
+            "server/deskMcp.ts",
             "desk/main.go"
           ]
         },
         {
-          "name": "Agent screen and input tools (mcp)",
+          "name": "Agent screen and input tools (mcp subcommand)",
           "files": [
             "desk/main.go"
           ]
@@ -2695,9 +2690,25 @@
           ]
         },
         {
-          "name": "Hollow hosts: list, add, remove, and scan the tailnet",
+          "name": "Hollow hosts: list, add, remove, scan the tailnet, and use a host for desks",
           "files": [
-            "desk/main.go"
+            "desk/main.go",
+            "server/desks.ts"
+          ]
+        },
+        {
+          "name": "Desk hosts in Settings: list, default host, make one over SSH",
+          "files": [
+            "server/deskHosts.ts",
+            "server/handlers/devices.ts",
+            "web/src/components/DeskHosts.tsx"
+          ]
+        },
+        {
+          "name": "Desks on this Mac (hollow under Apple's Virtualization framework, woken on demand)",
+          "files": [
+            "server/localDesks.ts",
+            "desk/hollow.entitlements"
           ]
         }
       ],
@@ -2711,25 +2722,52 @@
             "The server connects to that port and shows desks, including the <phaethon-desk> element",
             "The gateway stops when its stdin closes"
           ]
+        },
+        {
+          "name": "Agent uses a desk",
+          "steps": [
+            "A chat calls the desk tools at /desk-mcp/<chat> (Claude) or /desk-call/<chat> (other harnesses)",
+            "server/deskMcp.ts passes the call through to the one shared gateway connection",
+            "The gateway boots a desk on the chosen host, such as tenet via hollow, in about 20 seconds",
+            "The agent runs commands or looks at the desk's screen",
+            "The desk shuts down after 15 idle minutes"
+          ]
+        },
+        {
+          "name": "Desk on this Mac",
+          "steps": [
+            "An agent calls desk_new with no host, this Mac's name, or this Mac as the user's choice",
+            "LocalDesks.wakeFor starts desk/build/hollow serve on 127.0.0.1:7071 with --with-stdin",
+            "The gateway boots the desk through the loopback registry entry",
+            "hollow stops 5 minutes after its last desk, and with ruri"
+          ]
         }
       ],
       "files": [
-        "desk/main.go — the single entry point, with one subcommand per job (gateway, mcp, check, hosts, host-add, host-rm, scan)",
-        "scripts/build-desk.ts — builds desk/build/ruri-desk from the bangboo and hollow checkouts beside ruri, else from GitHub at pinned commits (desk/.deps); bun run build runs it and the app carries the binary as Resources/bin/ruri-desk",
-        "server/desks.ts — starts the gateway on demand (RURI_DESK, else desk/build), stops it 10 min idle, mints embed tokens, passes only the element and a desk's stream through",
-        "web/src/components/Screen.tsx — the glass sheet that loads <phaethon-desk> for the computer the window is onto, opened from the computers menu"
+        "desk/main.go — the single entry point, with one subcommand per job (gateway, mcp, check, hosts with live status, desks, host-add, host-rm, scan)",
+        "server/deskMcp.ts — serves the desk tools to agent chats over HTTP and forwards calls to the gateway",
+        "scripts/build-desk.ts — builds desk/build/ruri-desk, hollow-linux-amd64 (copied to Linux hosts) and, on Apple silicon, hollow (signed with desk/hollow.entitlements) from the checkouts beside ruri or pinned commits; the app carries all three in Resources/bin",
+        "server/desks.ts — starts the gateway on demand (RURI_DESK, else desk/build), stops it 15 min idle, mints embed tokens, passes only the element and a desk's stream through",
+        "web/src/components/Screen.tsx — the glass sheet for a screen: the onto computer's, an agent's desk, or another paired computer's (an iframe of its /desk/view)",
+        "server/deskHosts.ts — host list with status, agent desks, removing, and making a Linux computer a host over SSH",
+        "server/localDesks.ts — this Mac's own hollow: on/off (pref ruri-desk-local), wake for a desk, stop when idle"
       ],
       "rules": [
         "The master token comes from RURI_DESK_TOKEN and must never be written down",
         "The first stdout line of the gateway must be {\"port\": N}, because the server reads the port from it",
         "The gateway stops when stdin closes, so the server must keep stdin open for as long as the gateway should run",
         "Nothing is installed beside the helper: bangboo and hollow stay inside the ruri binary as libraries",
+        "Chats share ruri's one gateway connection through server/deskMcp.ts; never start a separate helper process per chat",
         "Never run 'ruri-desk check' while the gateway is up: a second process can't open the screen and check hangs without printing, so desk_open checks only when the gateway isn't running",
-        "A bangboo or hollow change the app needs means bumping PINNED in scripts/build-desk.ts: builds without the checkouts beside ruri use those commits"
+        "A bangboo or hollow change the app needs means bumping PINNED in scripts/build-desk.ts: builds without the checkouts beside ruri use those commits",
+        "Bangboo's hosts.json is {\"hosts\": [...]}, not a list; reading it as a list hid desk tools from every chat",
+        "This Mac's hollow must be signed with com.apple.security.virtualization (desk/hollow.entitlements; build/entitlements.mac.plist for the app) or no VM starts",
+        "A loopback desk host is accepted by bangboo only from a code naming this machine's short hostname (charizard, not charizard.local)"
       ],
       "edges": [
         "Server runtime and transport — server/desks.ts starts this helper, reads its port line, and talks to the gateway it opens",
-        "Bridge — the desks it serves are the same screen-driving capability the bridge exposes for previews",
+        "Agent chats — server/deskMcp.ts gives each chat the desk tools over HTTP at /desk-mcp/<chat> and /desk-call/<chat>",
+        "Bridge — the desks it serves are the same screen-driving capability the bridge exposes; the bridge's instructions now mark it as the fallback for desk work",
         "iPhone companion app — not directly; the phone reaches desks only through the Mac server"
       ]
     }

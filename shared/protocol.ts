@@ -1916,6 +1916,16 @@ export interface AgentDesk {
   state: string;
 }
 
+/** GET /desk/screens: the screens a phone can open on this computer —
+ *  its own (when this ruri carries the screen helper) and every desk an
+ *  agent has running. Each opens at /desk/view?desk=<handle>. */
+export interface DeskScreens {
+  computer: string;
+  /** Whether this computer's own screen can be asked for at all. */
+  screen: boolean;
+  desks: AgentDesk[];
+}
+
 export interface SharedDevice {
   id: string;
   /** What the device calls itself (its hostname), as it paired. */

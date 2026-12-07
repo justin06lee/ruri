@@ -38,6 +38,7 @@ import { renderSVG } from "uqr";
 import type { WebSocketServer } from "ws";
 import type { DeviceScope, SharedDevice, SharingInfo } from "../shared/protocol.js";
 import { writeJsonAtomic, writeTextAtomic } from "./atomic.js";
+import { passedPath } from "./desks.js";
 import { configPath } from "./configDir.js";
 import { macsMatch, makeWords, nonce, pairMac, wordsKey } from "./invite.js";
 import { errorMessage, isMissing, warn } from "./log.js";
@@ -199,6 +200,13 @@ const PHONE_PATHS = new Set([
   "/phone/push/settings",
 ]);
 const SCOPE_PATHS: Record<DeviceScope, Set<string>> = { status: STATUS_PATHS, phone: PHONE_PATHS };
+
+/** What a phone reads of this computer's screens (server/desks.ts): which
+ *  there are, one as a page, and that page's element and stream — seen
+ *  and driven, as the window on another computer does. */
+export function phoneScreenPath(pathname: string): boolean {
+  return pathname === "/desk/screens" || pathname === "/desk/view" || passedPath(pathname) !== undefined;
+}
 
 /** A scope as a request names it: none, or one ruri knows — or undefined
  *  for one it doesn't, which is refused rather than taken as everything. */
@@ -468,12 +476,13 @@ export class Sharing {
   }
 
   /** What a socket upgrade at this door is refused with — 0 lets it in.
-   *  The socket is the whole app: a key scoped to less never opens it. */
-  refusal(origin: string | undefined, req: http.IncomingMessage): number {
+   *  The socket is the whole app: a key scoped to less never opens it —
+   *  `also` lets one scope through, for a socket that is not the app. */
+  refusal(origin: string | undefined, req: http.IncomingMessage, also?: DeviceScope): number {
     if (origin !== undefined && origin !== `https://${req.headers.host ?? ""}`) return 403;
     const seat = this.deviceFor(req);
     if (!seat) return 401;
-    return seat.scope ? 403 : 0;
+    return seat.scope && seat.scope !== also ? 403 : 0;
   }
 
   /** Shut the door, for the server's own close. */
@@ -694,17 +703,17 @@ export class Sharing {
     }
     // a phone is shown what its chats' prompts came with (server/uploads.ts),
     // and the pictures their replies and tools showed (server/readable.ts,
-    // which serves only those)
+    // which serves only those), and this computer's screens
     const upload =
       seat.scope === "phone" &&
       req.method === "GET" &&
-      (pathname.startsWith("/uploads/") || pathname === "/readfile");
+      (pathname.startsWith("/uploads/") || pathname === "/readfile" || phoneScreenPath(pathname));
     if (seat.scope && !upload && !SCOPE_PATHS[seat.scope].has(pathname)) {
       res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
       res.end(
         seat.scope === "status"
           ? `This device's key reads ${computerName()}'s status only (/status, /status/live) — pair it again to see and send chats.`
-          : `This device's key reaches ${computerName()}'s status and chats only.`,
+          : `This device's key reaches ${computerName()}'s status, chats and screens only.`,
       );
       return;
     }

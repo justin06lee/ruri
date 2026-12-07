@@ -73,7 +73,7 @@ Reaches into: ios/Ruri/Views/Rows.swift
 Tags: iphone, home, status, working
 
 ## phone-computer-switcher — the computer switcher
-The iPhone home's masthead line under "ruri": a live dot, the shown computer's name (with its port when two share a name) and a ⌃⌄ chevron; tapping it opens a menu of every paired computer (ticked one shown) and Pair Another Computer…, which opens PairSheet. Masthead in HomeView.swift; switching is RuriModel.switchTo.
+The iPhone home's masthead line under "ruri": a live dot, the shown computer's name and a ⌃⌄ chevron; tapping it opens a menu of every paired computer (ticked one shown), Screens (its own screen and each agent desk, opening ScreenView), and Pair Another Computer…. Masthead in HomeView.swift; switching is RuriModel.switchTo.
 Its files: ios/Ruri/Views/HomeView.swift
 Reaches into: ios/Ruri/RuriModel.swift, ios/Ruri/Views/PairView.swift
 Tags: iphone, menu, pairing, header
@@ -537,3 +537,9 @@ Starts at: web/src/components/DeskHosts.tsx#DeskHosts
 Its files: web/src/components/DeskHosts.tsx
 Reaches into: web/src/components/Devices.tsx, web/src/styles.css
 Tags: settings, devices, desks
+
+## phone-screen-viewer — a screen on the phone
+iPhone full-screen view of a computer's screen or an agent's desk, opened from Screens in the computer switcher: the Mac's /desk/view page in a pinned WKWebView, Done and a keyboard button in a black bar; touch handling lives in server/deskTouch.ts.
+Its files: ios/Ruri/Views/ScreenView.swift, ios/Ruri/Model/Screens.swift
+Reaches into: ios/Ruri/Views/HomeView.swift, server/deskTouch.ts
+Tags: iphone, screen, devices, desks

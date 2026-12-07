@@ -28,6 +28,7 @@ import type { Duplex } from "node:stream";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { configPath } from "./configDir.js";
+import { DESK_TOUCH_SCRIPT } from "./deskTouch.js";
 import { errorMessage, warn } from "./log.js";
 
 /** How long the gateway stays up once the last screen stopped being watched. */
@@ -474,7 +475,9 @@ export function serveDeskView(desks: Desks, req: http.IncomingMessage, res: http
     });
     res.end(
       `<!doctype html><meta charset="utf-8"><title>${escapeHtml(desk)}</title>` +
-        `<style>html,body{margin:0;height:100%;background:#000;color:#c9c9cf;font:14px -apple-system,system-ui,sans-serif}` +
+        // a phone draws it at its own width, and zooms it itself (deskTouch.ts)
+        `<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">` +
+        `<style>html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#c9c9cf;font:14px -apple-system,system-ui,sans-serif}` +
         `body{display:grid;place-items:center}phaethon-desk{position:fixed;inset:0;width:100%;height:100%}p{margin:0 24px;text-align:center}</style>` +
         body,
     );
@@ -488,7 +491,8 @@ export function serveDeskView(desks: Desks, req: http.IncomingMessage, res: http
     page(
       `<script src="/desk/embed/phaethon-desk.js"></script>` +
         `<phaethon-desk desk="${escapeHtml(desk)}" token="${escapeHtml(token)}" controls></phaethon-desk>` +
-        `<script>document.querySelector("phaethon-desk").setAttribute("src", location.origin + "/desk")</script>`,
+        `<script>document.querySelector("phaethon-desk").setAttribute("src", location.origin + "/desk")</script>` +
+        `<script>${DESK_TOUCH_SCRIPT}</script>`,
     );
   })().catch((err: unknown) => page(`<p>${escapeHtml(errorMessage(err))}</p>`, 503));
 }

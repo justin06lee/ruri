@@ -479,6 +479,30 @@ final class MacClient: Sendable {
         }
     }
 
+    /// What there is to see on the Mac: its own screen, and the desks
+    /// agents have running. A Mac whose ruri can't show them refuses.
+    func screens(at address: String, port: Int) async throws -> DeskScreens {
+        let (data, response) = try await session.data(
+            for: request(address, port: port, path: "/desk/screens", timeout: 30), delegate: pinned
+        )
+        try Self.checkChat(response)
+        do {
+            return try JSONDecoder().decode(DeskScreens.self, from: data)
+        } catch {
+            throw MacError.newer
+        }
+    }
+
+    /// A screen's page on the Mac, with this phone's key in its query: the
+    /// door answers it with the key as a cookie, which the page's own loads
+    /// and its stream carry after (server/sharing.ts). Only for a web view
+    /// pinned as this client is (ScreenView).
+    func screenPage(_ handle: String, at address: String, port: Int) -> URL? {
+        guard let key, var url = Self.url(address, port: port, path: "/desk/view") else { return nil }
+        url.append(queryItems: [URLQueryItem(name: "desk", value: handle), URLQueryItem(name: "token", value: key)])
+        return url
+    }
+
     /// A file a chat's prompt came with, from where the Mac serves it.
     func attachment(_ path: String, at address: String, port: Int) async throws -> Data {
         let request = try request(address, port: port, path: path, timeout: 60)

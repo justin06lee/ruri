@@ -367,14 +367,15 @@ export async function startServer(options: StartServerOptions): Promise<RuriServ
         compress: true,
         // a port carried to the device (server/tunnel.ts), from its shell,
         // and a screen's stream (server/desks.ts), from its page: a paired
-        // device's own key, never one scoped to less
+        // device's own key, never one scoped to less — but a phone's, for
+        // a screen, which it is let see (sharing.ts phoneScreenPath)
         upgrade: (req, socket, head) => {
           const pathname = (req.url ?? "/").split("?")[0];
           const tunnel = pathname === "/tunnel";
           if (!tunnel && !passedPath(req.url)) return false;
           const origin = req.headers.origin;
           const fromPage = origin !== undefined;
-          const status = ctx.sharing.refusal(origin, req);
+          const status = ctx.sharing.refusal(origin, req, tunnel ? undefined : "phone");
           if (status || (tunnel && fromPage)) {
             refuseUpgrade(socket, status || 403);
             return true;

@@ -44,6 +44,9 @@ final class RuriModel {
     /// When the Mac was last heard from: what the picture is true as of.
     private(set) var heard: Date?
     private(set) var link: Link = .connecting
+    /// The screens there are to open on the one shown: its own and agents'
+    /// desks. Nil until it has said, or when its ruri can't show them.
+    private(set) var screens: DeskScreens?
     var pairing: Pairing = .idle
     /// Counts the phone's network changing — Wi-Fi to cellular, onto
     /// Tailscale, back from nothing — so a chat's line can open again too.
@@ -80,6 +83,10 @@ final class RuriModel {
             report = demo
             heard = .now
             link = .live
+            screens = DeskScreens(
+                computer: demo.computer, screen: true,
+                desks: [AgentDesk(handle: "tenet/a1b2c3", host: "tenet", name: "lighthouse", state: "running")]
+            )
             return
         }
         paired = Self.readPaired()
@@ -463,7 +470,33 @@ final class RuriModel {
         report = kept?.report
         heard = kept?.heard
         link = .connecting
+        screens = nil
         return true
+    }
+
+    // MARK: screens
+
+    /// Ask the one shown what screens it has to open.
+    func loadScreens() async {
+        guard !demo, let mac else { return }
+        do {
+            let (client, address, port) = try await line()
+            let found = try await client.screens(at: address, port: port)
+            guard mac.deviceId == self.mac?.deviceId else { return }
+            screens = found
+        } catch {
+            // unreachable keeps what it said last; a Mac that can't show them, nothing
+            guard mac.deviceId == self.mac?.deviceId, error as? MacError != .unreachable else { return }
+            screens = nil
+        }
+    }
+
+    /// Where one screen's page is on the one shown, and the certificate
+    /// the web view showing it must hold the line to.
+    func screenPage(_ handle: String) async throws -> (url: URL, fingerprint: String) {
+        let (client, address, port) = try await line()
+        guard let url = client.screenPage(handle, at: address, port: port) else { throw MacError.notPaired }
+        return (url, client.fingerprint)
     }
 
     // MARK: pairing
@@ -526,6 +559,7 @@ final class RuriModel {
             address = nil
             report = nil
             heard = nil
+            screens = nil
             link = .connecting
             if let next = paired.shown, show(next) { restart() }
         }

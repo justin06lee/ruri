@@ -40,7 +40,7 @@ The Node HTTP + WebSocket transport everything rides on: one port serves the UI,
 - server/projectWatch.ts — notices a project finishing or getting stuck
 - server/uploads.ts — stores prompt attachments under the uploads dir with safe unique names
 - server/heic.ts — converts HEIC/HEIF photos to JPEG, capped at 4096px a side
-- server/readable.ts — serves uploads back to windows, HEIC as JPEG
+- server/readable.ts — serves pictures transcripts showed (HEIC as JPEG), from ruri's kept copy once the file is gone
 - server/drafts.ts — prompt-box text and attachments, held on the Mac
 
 ## Rules and traps

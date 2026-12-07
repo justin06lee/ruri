@@ -339,7 +339,8 @@ private struct MarkdownBlockView: View {
 
 /// A table as a grid: columns as wide as what is in them, up to a width
 /// past which a cell's words wrap; wider than the screen, it scrolls
-/// sideways rather than squeezing.
+/// sideways rather than squeezing. Each row is as tall as its tallest cell
+/// at its column's width, so wrapped words never run into the next row.
 private struct MarkdownTable: View {
     var header: [String]
     var columns: [MarkdownBlock.Column]
@@ -347,23 +348,18 @@ private struct MarkdownTable: View {
     var font: Font
     @Environment(\.palette) private var palette
 
-    /// A column is never wider than this.
+    /// A column's words wrap past this.
     private let widest: CGFloat = 220
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
-                GridRow {
-                    ForEach(header.indices, id: \.self) { column in
-                        cell(header[column], column: column, heading: true)
-                    }
+            TableLayout(columns: header.count, widest: widest + 20) {
+                ForEach(header.indices, id: \.self) { column in
+                    cell(header[column], column: column, row: -1)
                 }
                 ForEach(rows.indices, id: \.self) { row in
-                    line(heavy: row == 0)
-                    GridRow {
-                        ForEach(header.indices, id: \.self) { column in
-                            cell(rows[row][column], column: column, heading: false)
-                        }
+                    ForEach(header.indices, id: \.self) { column in
+                        cell(column < rows[row].count ? rows[row][column] : "", column: column, row: row)
                     }
                 }
             }
@@ -375,26 +371,84 @@ private struct MarkdownTable: View {
         }
     }
 
-    /// The rule between two rows; the one under the header a little firmer.
-    private func line(heavy: Bool) -> some View {
-        (heavy ? palette.inkFaint.opacity(0.5) : palette.hairline)
-            .frame(height: 1)
-            .gridCellUnsizedAxes(.horizontal)
-    }
-
-    private func cell(_ text: String, column: Int, heading: Bool) -> some View {
+    private func cell(_ text: String, column: Int, row: Int) -> some View {
         let side = column < columns.count ? columns[column] : .leading
+        let align: Alignment = side == .center ? .top : side == .trailing ? .topTrailing : .topLeading
         var words = MarkdownBlock.attributed(text)
-        if heading { words.inlinePresentationIntent = .stronglyEmphasized }
+        if row < 0 { words.inlinePresentationIntent = .stronglyEmphasized }
         return Text(words)
             .font(font)
             .lineSpacing(2)
             .multilineTextAlignment(side == .center ? .center : side == .trailing ? .trailing : .leading)
-            .frame(maxWidth: widest, alignment: side == .center ? .center : side == .trailing ? .trailing : .leading)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
-            .frame(maxWidth: .infinity, alignment: side == .center ? .center : side == .trailing ? .trailing : .leading)
-            .background(heading ? palette.paperDim : Color.clear)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: align)
+            .background(row < 0 ? palette.paperDim : Color.clear)
+            // the rule above each row; the one under the header a little firmer
+            .overlay(alignment: .top) {
+                if row >= 0 {
+                    (row == 0 ? palette.inkFaint.opacity(0.5) : palette.hairline).frame(height: 1)
+                }
+            }
     }
+}
+
+/// Cells in rows of `columns`: each column as wide as its widest cell
+/// would like, up to `widest`; each row as tall as its tallest cell at
+/// those widths. Every cell is given exactly its column's width and its
+/// row's height.
+struct TableLayout: Layout {
+    var columns: Int
+    var widest: CGFloat
+
+    struct Sizes {
+        var widths: [CGFloat]
+        var heights: [CGFloat]
+    }
+
+    func makeCache(subviews: Subviews) -> Sizes? { nil }
+
+    private func measure(_ subviews: Subviews, _ cache: inout Sizes?) -> Sizes {
+        if let cache { return cache }
+        let n = max(columns, 1)
+        var widths = [CGFloat](repeating: 0, count: n)
+        for (i, view) in subviews.enumerated() {
+            let ideal = view.sizeThatFits(.unspecified).width
+            widths[i % n] = max(widths[i % n], min(ceil(ideal), widest))
+        }
+        let rowCount = (subviews.count + n - 1) / n
+        var heights = [CGFloat](repeating: 0, count: rowCount)
+        for (i, view) in subviews.enumerated() {
+            let size = view.sizeThatFits(ProposedViewSize(width: widths[i % n], height: nil))
+            heights[i / n] = max(heights[i / n], ceil(size.height))
+        }
+        let sizes = Sizes(widths: widths, heights: heights)
+        cache = sizes
+        return sizes
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Sizes?) -> CGSize {
+        let sizes = measure(subviews, &cache)
+        return CGSize(width: sizes.widths.reduce(0, +), height: sizes.heights.reduce(0, +))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Sizes?) {
+        let sizes = measure(subviews, &cache)
+        let n = max(columns, 1)
+        var y = bounds.minY
+        for row in sizes.heights.indices {
+            var x = bounds.minX
+            for column in 0..<n {
+                let i = row * n + column
+                guard i < subviews.count else { break }
+                let size = ProposedViewSize(width: sizes.widths[column], height: sizes.heights[row])
+                subviews[i].place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: size)
+                x += sizes.widths[column]
+            }
+            y += sizes.heights[row]
+        }
+    }
+
+    func updateCache(_ cache: inout Sizes?, subviews: Subviews) { cache = nil }
 }

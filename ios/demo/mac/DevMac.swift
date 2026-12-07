@@ -235,6 +235,15 @@ enum DevMac {
                                 | Mon 3rd | Red | `lamp swap --lens red` | 10 | Fog from dusk; the clear lens went back in at first light, and nobody was on the water. |
                                 | Thu 6th | Clear | the keeper | 12 | A dry night. |
 
+                                And the ports, where the second column wraps:
+
+                                | Port | What it is |
+                                |---|---|
+                                | 7500 | the site, from your `make dev` |
+                                | 11434 | ollama, the relevance search the pre-score uses |
+                                | 7421 | the architecture page you asked me to serve on the tailnet |
+                                | 7775, 7776 | ruri itself |
+
                                 That's all of them.
                                 """,
                             at: .now

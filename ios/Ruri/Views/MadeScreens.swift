@@ -15,7 +15,54 @@ enum MadeScreen {
     static var root: some View {
         switch asked {
         case "chat-pictures": NavigationStack { PicturesChat() }
+        case "chat-table": NavigationStack { TableChat() }
         default: RootView()
+        }
+    }
+}
+
+/// A reply with tables: one whose second column wraps, as a list of ports
+/// does on a phone, and one wider than the screen.
+private struct TableChat: View {
+    @Environment(RuriModel.self) private var model
+    @State private var session: ChatSession?
+
+    var body: some View {
+        ZStack {
+            Color.clear
+            if let session {
+                ChatView(route: ChatRoute(id: session.chat, name: "lighthouse"), made: session)
+            }
+        }
+        .task {
+            guard session == nil else { return }
+            var frame = ChatFrame.sample
+            frame.state = .idle
+            frame.queue = []
+            frame.items = [
+                ChatItem(id: "u1", kind: .user, text: "Why are so many ports open?", at: .now),
+                ChatItem(
+                    id: "a1", kind: .assistant,
+                    text: """
+                        Only a few are the site's:
+
+                        | Port | What it is |
+                        |---|---|
+                        | 7500 | the site, from your `make dev` |
+                        | 11434 | ollama, the relevance search the pre-score uses |
+                        | 7421 | the architecture page you asked me to serve on the tailnet |
+                        | 7775, 7776 | ruri itself |
+
+                        And one wider than the screen:
+
+                        | Night | Lens | Fitted by | Minutes | Noted in the log |
+                        |---|---|---|--:|---|
+                        | Mon 3rd | Red | `lamp swap --lens red` | 10 | Fog from dusk; the clear lens went back in at first light. |
+                        """,
+                    at: .now
+                ),
+            ]
+            session = ChatSession(sample: frame, model: model)
         }
     }
 }

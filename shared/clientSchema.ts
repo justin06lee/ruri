@@ -284,6 +284,7 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
   z.object({ type: z.literal("design_keep"), ...projectId, id, keep: z.enum(["new", "old"]) }),
   z.object({ type: z.literal("desk_open"), desk: z.string().max(200).optional() }),
   z.object({ type: z.literal("desk_hosts_get") }),
+  z.object({ type: z.literal("desk_local_set"), on: z.boolean() }),
   z.object({ type: z.literal("desk_host_rm"), name: z.string().min(1).max(200) }),
   z.object({
     type: z.literal("desk_host_make"),

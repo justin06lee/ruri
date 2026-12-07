@@ -4,6 +4,7 @@ import { send, useRuri } from "../store";
 import { getPref, setPref } from "../prefs";
 import { Dropdown } from "./Dropdown";
 import { FoldList, FoldRow } from "./FoldList";
+import { InfoTip } from "./InfoTip";
 import { ruriShell } from "../lib/shell";
 
 /** The pref naming the host agents' desks start on (server/deskMcp.ts). */
@@ -17,6 +18,7 @@ const IMAGE_WORD: Record<string, string> = {
 };
 
 function tagOf(host: DeskHost): string {
+  if (host.asleep) return "asleep";
   if (!host.online) return "away";
   if (host.image && host.image !== "ready") return IMAGE_WORD[host.image] ?? host.image;
   if (!host.ready) return "can't run desks";
@@ -61,21 +63,24 @@ export function DeskHosts() {
         {deskHosts.error && <p className="devices-error">{deskHosts.error}</p>}
       </FoldList>
 
-      {hosts.length > 1 && (
+      {(deskHosts.local || hosts.length > 1) && (
         <div className="settings-tray">
-          <div className="settings-row">
-            <span className="settings-label">Desks start on</span>
-            <div className="settings-value">
-              <Dropdown
-                value={hosts.some((h) => h.name === preferred) ? preferred : ""}
-                options={[
-                  { value: "", label: "Most free memory" },
-                  ...hosts.map((h) => ({ value: h.name, label: h.name })),
-                ]}
-                onSelect={choose}
-              />
+          {deskHosts.local && <LocalSwitch local={deskHosts.local} heard={deskHosts} />}
+          {hosts.length > 1 && (
+            <div className="settings-row">
+              <span className="settings-label">Desks start on</span>
+              <div className="settings-value">
+                <Dropdown
+                  value={hosts.some((h) => h.name === preferred) ? preferred : ""}
+                  options={[
+                    { value: "", label: "Most free memory" },
+                    ...hosts.map((h) => ({ value: h.name, label: h.name })),
+                  ]}
+                  onSelect={choose}
+                />
+              </div>
             </div>
-          </div>
+          )}
         </div>
       )}
 
@@ -96,6 +101,39 @@ export function DeskHosts() {
         </FoldList>
       )}
     </>
+  );
+}
+
+/** Desks on this Mac itself: hollow, woken when an agent needs a desk. */
+function LocalSwitch({ local, heard }: { local: { name: string; on: boolean }; heard: object }) {
+  // what was asked, until the server's next word on hosts — which says how it went
+  const [asked, setAsked] = useState<{ on: boolean; before: object } | null>(null);
+  const on = asked && asked.before === heard ? asked.on : local.on;
+  return (
+    <div className="settings-row">
+      <span className="settings-label named">
+        Desks on {local.name}
+        <InfoTip>
+          Agents' desks run on this Mac too, in Linux machines of their own. Nothing runs until an agent needs
+          a desk, and it all stops a few minutes after the last one. The first time builds the desk image, a
+          few minutes.
+        </InfoTip>
+      </span>
+      <div className="settings-value">
+        <button
+          className={`skill-switch ${on ? "on" : ""}`}
+          role="switch"
+          aria-checked={on}
+          aria-label={`Desks on ${local.name}`}
+          onClick={() => {
+            setAsked({ on: !on, before: heard });
+            send({ type: "desk_local_set", on: !on });
+          }}
+        >
+          <span className="skill-knob" />
+        </button>
+      </div>
+    </div>
   );
 }
 

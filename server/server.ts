@@ -61,6 +61,7 @@ import { createHttpServer, createRequestHandler } from "./routes.js";
 import { SecretStore } from "./secrets.js";
 import { phonePushOf, servePhonePush, startPhonePush } from "./phonePush.js";
 import { Desks, passedPath } from "./desks.js";
+import { LOCAL_DESKS_PREF, LocalDesks } from "./localDesks.js";
 import { PortWatch } from "./ports.js";
 import { serveTunnel } from "./tunnel.js";
 import { Sharing } from "./sharing.js";
@@ -227,6 +228,11 @@ export async function startServer(options: StartServerOptions): Promise<RuriServ
     talk: new TalkBook((chat) => store.findSession(chat)?.project.id),
     sharing: new Sharing(),
     desks: new Desks(),
+    // desks on this Mac, when the user turned them on (server/localDesks.ts)
+    localDesks: new LocalDesks(
+      () => ctx.prefs.all()[LOCAL_DESKS_PREF] === "on",
+      () => ctx.desks.reload(),
+    ),
     sweeping: new Set<string>(),
     photographers: new Map<string, string>(),
     catchingUp: new Set<string>(),
@@ -523,6 +529,7 @@ export async function startServer(options: StartServerOptions): Promise<RuriServ
             stopPhonePush();
             ctx.ports.stop();
             ctx.desks.stop();
+            ctx.localDesks.stop();
             void ctx.sharing.close();
             for (const client of ctx.clients.sockets) client.close();
             // and whatever is still open to it goes too: a window still on

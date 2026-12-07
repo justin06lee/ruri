@@ -744,7 +744,12 @@ interface RuriState {
   screen: ScreenState;
   /** The computers agents' desks run on, and the tailnet's that could be
    *  (server/deskHosts.ts); null until asked. */
-  deskHosts: { hosts: DeskHost[]; candidates: DeskHostCandidate[]; error?: string } | null;
+  deskHosts: {
+    hosts: DeskHost[];
+    candidates: DeskHostCandidate[];
+    local?: { name: string; on: boolean };
+    error?: string;
+  } | null;
   /** A computer being made a desk host, by address: its steps so far, and
    *  how it ended. */
   deskHostSetup: Record<string, { steps: string[]; done?: { ok: boolean; error?: string; needs?: "password" } }>;
@@ -2840,7 +2845,12 @@ function apply(msg: ServerMessage): void {
     }
     case "desk_hosts": {
       setState({
-        deskHosts: { hosts: msg.hosts, candidates: msg.candidates, ...(msg.error ? { error: msg.error } : {}) },
+        deskHosts: {
+          hosts: msg.hosts,
+          candidates: msg.candidates,
+          ...(msg.local ? { local: msg.local } : {}),
+          ...(msg.error ? { error: msg.error } : {}),
+        },
       });
       break;
     }

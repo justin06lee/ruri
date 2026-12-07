@@ -11,6 +11,7 @@ import { errorMessage } from "../log.js";
 import { LOCAL_DESK } from "../desks.js";
 import { listAgentDesks, listDeskHosts, makeDeskHost, removeDeskHost } from "../deskHosts.js";
 import { readTailnet } from "../tailnet.js";
+import { LOCAL_DESKS_PREF } from "../localDesks.js";
 import type { ServerContext } from "../context.js";
 import type { Handlers } from "./types.js";
 
@@ -41,9 +42,15 @@ async function answerHosts(ctx: ServerContext): Promise<void> {
       ...(d.os ? { os: d.os } : {}),
       online: d.online,
     }));
+  const local = ctx.localDesks;
+  // this Mac's, while it sleeps, isn't away: it wakes when an agent asks
+  const asleep = local.on() && !local.running();
   ctx.clients.broadcast({
     type: "desk_hosts",
-    hosts: list,
+    hosts: list.map((h) =>
+      asleep && h.name === local.name() ? { name: h.name, urls: h.urls, online: false, asleep: true } : h,
+    ),
+    ...(local.available() ? { local: { name: local.name(), on: local.on() } } : {}),
     candidates,
     ...(typeof hosts === "string" ? { error: hosts } : {}),
   });
@@ -72,6 +79,18 @@ export const deviceHandlers = {
   },
   desk_hosts_get: (ctx) => {
     void sendHosts(ctx);
+  },
+  desk_local_set: (ctx, ws, msg) => {
+    ctx.prefs.set(LOCAL_DESKS_PREF, msg.on ? "on" : "");
+    ctx.clients.broadcast({ type: "prefs", prefs: ctx.prefs.all() });
+    void ctx.localDesks
+      .set(msg.on)
+      .catch((err: unknown) => {
+        // it couldn't start: off again, and said why
+        ctx.prefs.set(LOCAL_DESKS_PREF, "");
+        ws.send(JSON.stringify({ type: "error", message: `Desks on this Mac: ${errorMessage(err)}` }));
+      })
+      .then(() => sendHosts(ctx));
   },
   desk_host_rm: (ctx, _ws, msg) => {
     void removeDeskHost(msg.name)

@@ -9683,6 +9683,12 @@ button.stop:hover {
   overflow: hidden;
 }
 
+/* a label naming a computer: as wide as its name, its info beside it */
+.settings-label.named {
+  width: auto;
+  min-width: 128px;
+}
+
 .screen-frame {
   border: 0;
   background: #000;

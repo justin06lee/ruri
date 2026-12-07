@@ -1885,6 +1885,8 @@ export interface DeskHost {
   urls: string[];
   /** It answered just now. */
   online: boolean;
+  /** This Mac's own, stopped until an agent needs a desk. */
+  asleep?: boolean;
   /** It can start a desk now: its hypervisor works and its image is built. */
   ready?: boolean;
   cpus?: number;
@@ -2764,6 +2766,8 @@ export type ClientMessage =
   /** The computers agents' desks run on, each asked how it is, and the
    *  tailnet's Linux computers that could be one; answered as `desk_hosts`. */
   | { type: "desk_hosts_get" }
+  /** Run desks on this Mac itself, or stop (server/localDesks.ts). */
+  | { type: "desk_local_set"; on: boolean }
   /** Forget a desk host. */
   | { type: "desk_host_rm"; name: string }
   /** Make a computer on the tailnet a desk host, over SSH; each step comes
@@ -3267,7 +3271,14 @@ export type ServerMessage =
   /** A screen a window asked for: the desk and a token good for it alone,
    *  loaded from this server under /desk/ — or why it can't be. */
   | { type: "desk"; desk?: string; token?: string; error?: string }
-  | { type: "desk_hosts"; hosts: DeskHost[]; candidates: DeskHostCandidate[]; error?: string }
+  | {
+      type: "desk_hosts";
+      hosts: DeskHost[];
+      candidates: DeskHostCandidate[];
+      /** This Mac as a desk host, when this ruri can run desks here. */
+      local?: { name: string; on: boolean };
+      error?: string;
+    }
   | { type: "desk_host_step"; address: string; step: string }
   | { type: "desk_host_made"; address: string; ok: boolean; error?: string; needs?: "password" }
   | { type: "agent_desks"; desks: AgentDesk[] }

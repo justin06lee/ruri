@@ -19,7 +19,7 @@ import * as path from "node:path";
 /** The commits a build from GitHub uses: known to build and work together. */
 const PINNED = {
   bangboo: "7b5441aa1e4eed3de44deff7bb3cfa02eb86f3dd",
-  hollow: "c5933d6a33e95ca216fce64624173163710c8062",
+  hollow: "7bc4917a7b63a119d3d24f8339de13e78b3fa878",
 } as const;
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -109,53 +109,69 @@ if (built.status !== 0) {
 }
 say(`built ${path.relative(root, out)} (${(fs.statSync(out).size / 1024 / 1024).toFixed(1)} MB)`);
 
-// hollow's own host, for Linux: what ruri copies onto a computer it makes a
-// desk host (server/deskHosts.ts), with the agent every desk fetches from it
-// embedded. Pure Go, so it cross-builds from here.
-const hollowOut = path.join(desk, "build", "hollow-linux-amd64");
-const linux = { ...process.env, CGO_ENABLED: "0", GOOS: "linux", GOARCH: "amd64" };
+// hollow's own host, twice. For Linux: what ruri copies onto a computer it
+// makes a desk host (server/deskHosts.ts). For this Mac, on Apple silicon:
+// what runs desks here, under Apple's Virtualization framework
+// (server/localDesks.ts), signed with the entitlement that allows it. Each
+// embeds the agent its desks run, built first for both architectures.
 const hollowVersion =
   spawnSync("git", ["-C", hollow.dir, "describe", "--tags", "--match", "v*", "--always"], {
     encoding: "utf8",
   }).stdout?.trim() || "dev";
-say("compiling hollow's host for linux/amd64, with its desk agent");
-const beat = setInterval(() => say("still compiling…"), 5000);
-const agent = spawnSync(
-  "go",
-  [
-    "build",
-    "-trimpath",
+const goBuild = (what: string, env: NodeJS.ProcessEnv, args: string[]) => {
+  say(`compiling ${what}`);
+  const beat = setInterval(() => say("still compiling…"), 5000);
+  const done = spawnSync("go", ["build", "-trimpath", ...args], {
+    cwd: hollow.dir,
+    stdio: "inherit",
+    env: { ...process.env, ...env },
+  });
+  clearInterval(beat);
+  if (done.status !== 0) {
+    console.error(`${what} did not build (go exited ${done.status ?? done.signal})`);
+    process.exit(1);
+  }
+};
+for (const arch of ["amd64", "arm64"]) {
+  goBuild(`the desk agent for linux/${arch}`, { CGO_ENABLED: "0", GOOS: "linux", GOARCH: arch }, [
     "-ldflags",
     "-s -w",
     "-o",
-    path.join(hollow.dir, "internal", "host", "agents", "hollow-agent-linux-amd64"),
+    path.join(hollow.dir, "internal", "host", "agents", `hollow-agent-linux-${arch}`),
     "./cmd/hollow-agent",
-  ],
-  { cwd: hollow.dir, stdio: "inherit", env: linux },
-);
-const host =
-  agent.status === 0
-    ? spawnSync(
-        "go",
-        [
-          "build",
-          "-trimpath",
-          "-ldflags",
-          `-s -w -X main.version=${hollowVersion}`,
-          "-o",
-          hollowOut,
-          "./cmd/hollow",
-        ],
-        {
-          cwd: hollow.dir,
-          stdio: "inherit",
-          env: linux,
-        },
-      )
-    : agent;
-clearInterval(beat);
-if (host.status !== 0) {
-  console.error(`hollow's host did not build (go exited ${host.status ?? host.signal})`);
-  process.exit(1);
+  ]);
 }
-say(`built ${path.relative(root, hollowOut)} (${(fs.statSync(hollowOut).size / 1024 / 1024).toFixed(1)} MB)`);
+const hollowFlags = ["-ldflags", `-s -w -X main.version=${hollowVersion}`];
+const hollowLinux = path.join(desk, "build", "hollow-linux-amd64");
+goBuild("hollow's host for linux/amd64", { CGO_ENABLED: "0", GOOS: "linux", GOARCH: "amd64" }, [
+  ...hollowFlags,
+  "-o",
+  hollowLinux,
+  "./cmd/hollow",
+]);
+say(
+  `built ${path.relative(root, hollowLinux)} (${(fs.statSync(hollowLinux).size / 1024 / 1024).toFixed(1)} MB)`,
+);
+if (mac && process.arch === "arm64") {
+  const hollowMac = path.join(desk, "build", "hollow");
+  goBuild("hollow's host for this Mac", { CGO_ENABLED: "1", MACOSX_DEPLOYMENT_TARGET: "13.0" }, [
+    ...hollowFlags,
+    "-o",
+    hollowMac,
+    "./cmd/hollow",
+  ]);
+  // signed here so it runs from desk/build; the app's own signing signs it
+  // again with the same entitlement (build/entitlements.mac.plist)
+  const signed = spawnSync(
+    "codesign",
+    ["-f", "-s", "-", "--entitlements", path.join(desk, "hollow.entitlements"), hollowMac],
+    { stdio: "inherit" },
+  );
+  if (signed.status !== 0) {
+    console.error("hollow for this Mac could not be signed");
+    process.exit(1);
+  }
+  say(
+    `built ${path.relative(root, hollowMac)} (${(fs.statSync(hollowMac).size / 1024 / 1024).toFixed(1)} MB)`,
+  );
+}

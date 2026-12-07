@@ -80,6 +80,8 @@ export async function runDeskTool(
   if (refused) return { content: [{ type: "text", text: refused }], isError: true };
   const host = ctx.prefs.all()[DESK_HOST_PREF];
   try {
+    // this Mac's own desk host sleeps until a call may want it
+    await ctx.localDesks.wakeFor(name, args, typeof host === "string" ? host : undefined);
     const result = await ctx.desks.callTool(
       chatId,
       name,

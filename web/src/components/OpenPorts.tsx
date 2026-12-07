@@ -53,7 +53,14 @@ export function OpenPorts({ projectId }: { projectId: string }) {
 
   if (!shown.length) return null;
   return (
-    <>
+    // more than the bar has room for scroll sideways, as tabs do; a wheel
+    // turned up and down scrolls them too
+    <div
+      className="port-pills"
+      onWheel={(e) => {
+        if (e.deltaX === 0 && e.deltaY !== 0) e.currentTarget.scrollLeft += e.deltaY;
+      }}
+    >
       {shown.map((p) => (
         <button
           key={p.port}
@@ -74,6 +81,6 @@ export function OpenPorts({ projectId }: { projectId: string }) {
           </svg>
         </button>
       ))}
-    </>
+    </div>
   );
 }

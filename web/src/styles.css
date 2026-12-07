@@ -12042,6 +12042,37 @@ button.ghost,
   background: color-mix(in srgb, var(--ink) 13%, var(--glass-bg));
 }
 
+/* the ports in a row of their own: it takes the room the bar has left and
+   scrolls sideways past that, the chat's name keeping its own. Room above
+   and below for the capsules' shadow, which the scroll would clip. */
+.chat-header .chat-id {
+  flex: 1 1 auto;
+}
+.chat-header .header-controls {
+  flex: 0 1000 auto;
+  min-width: 0;
+}
+.header-controls > :not(.port-pills) {
+  flex-shrink: 0;
+}
+.port-pills {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  padding: 8px 2px;
+  margin: -8px 0;
+}
+.port-pills::-webkit-scrollbar {
+  display: none;
+}
+.port-pills > .port-pill {
+  flex-shrink: 0;
+}
+
 /* a port the project serves (OpenPorts.tsx): a glass capsule beside the
    circles, opening it in the browser */
 .port-pill {

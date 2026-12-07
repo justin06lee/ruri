@@ -1,13 +1,13 @@
 # ruri — Screen helper (desk)
 
-One layer of ruri's stack, owning `desk/, scripts/build-desk.ts, server/desks.ts, server/handlers/devices.ts, web/src/components/Screen.tsx, server/deskHosts.ts, server/localDesks.ts, server/deskMcp.ts, web/src/components/DeskHosts.tsx`. The whole stack, and how the layers connect, is in `.ruri/architecture.md`.
+One layer of ruri's stack, owning `desk/, scripts/build-desk.ts, server/desks.ts, server/handlers/devices.ts, web/src/components/Screen.tsx, server/deskHosts.ts, server/localDesks.ts, server/deskMcp.ts, web/src/components/DeskHosts.tsx, server/deskTouch.ts`. The whole stack, and how the layers connect, is in `.ruri/architecture.md`.
 Don't edit this file: ruri writes it. `ruri layer screen-helper-desk` prints it with every line numbered, what git says changed in this layer lately and what sessions learned working here; once you have read it that way, put right what your work changed — `ruri layer screen-helper-desk add|set|drop <section> …`. Where it and the code disagree, the code is right.
 
 The screen helper is a single Go program, desk/main.go, that packages bangboo and hollow as libraries so ruri can show and drive other computers' screens and give agents Linux desks, on a tailnet host or on this Mac (hollow's own binary, run on demand), without installing anything beside it. Each subcommand serves one job: a loopback gateway, an MCP tool server, a permission check, or host management. Agent chats reach desks through server/deskMcp.ts over the one shared gateway. Grasp first: the gateway and this Mac's hollow are children whose lifetime is tied to their stdin, and the master token arrives in an environment variable and is never written down.
 
 ## Where to change what
 
-- **Live screen view: the computer the window is onto, another paired one (its /desk/view framed, key added by the shell), an agent's desk:** server/desks.ts, web/src/components/Screen.tsx, desktop/main.ts
+- **Live screen view: the computer the window is onto, another paired one (its /desk/view framed, key added by the shell), an agent's desk, and on the iPhone (ScreenView over /desk/screens and /desk/view, touch turned into clicks, drags, zoom and scrolls):** server/desks.ts, server/deskTouch.ts, web/src/components/Screen.tsx, desktop/main.ts, ios/Ruri/Views/ScreenView.swift
 - **Agent desk tools for chats (MCP over HTTP):** server/deskMcp.ts, desk/main.go
 - **Agent screen and input tools (mcp subcommand):** desk/main.go
 - **Screen Recording and Accessibility permission check:** desk/main.go
@@ -43,10 +43,11 @@ The screen helper is a single Go program, desk/main.go, that packages bangboo an
 - Bangboo's hosts.json is {"hosts": [...]}, not a list; reading it as a list hid desk tools from every chat
 - This Mac's hollow must be signed with com.apple.security.virtualization (desk/hollow.entitlements; build/entitlements.mac.plist for the app) or no VM starts
 - A loopback desk host is accepted by bangboo only from a code naming this machine's short hostname (charizard, not charizard.local)
+- A phone-scoped key reaches only phoneScreenPath routes and a desk stream (Sharing.refusal with also: phone); the window's own socket must keep refusing every scoped key
 
 ## What it talks to
 
 - Server runtime and transport — server/desks.ts starts this helper, reads its port line, and talks to the gateway it opens
 - Agent chats — server/deskMcp.ts gives each chat the desk tools over HTTP at /desk-mcp/<chat> and /desk-call/<chat>
 - Bridge — the desks it serves are the same screen-driving capability the bridge exposes; the bridge's instructions now mark it as the fallback for desk work
-- iPhone companion app — not directly; the phone reaches desks only through the Mac server
+- iPhone companion app — the phone lists screens at GET /desk/screens and opens /desk/view in a pinned WKWebView; server/deskTouch.ts in that page turns touches into the element's input and takes the phone's keyboard (ruriType, ruriKey)

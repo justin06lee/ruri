@@ -15,7 +15,8 @@ A SwiftUI phone client paired with one or more ruri computers over certificate-p
 - **A chat's conversation, history paging and live stream:** ios/Ruri/ChatSession.swift, ios/Ruri/Views/ChatView.swift, ios/Ruri/Connection/MacClient.swift, ios/Ruri/Model/Chat.swift
 - **Pictures in replies and attachments, GIFs, and the viewer a tap opens:** ios/Ruri/Views/AttachmentViews.swift, ios/Ruri/Views/PictureViewer.swift, ios/Ruri/ChatSession.swift, ios/RuriUITests/PictureTests.swift
 - **Question cards asked by a chat, with their Back button:** ios/Ruri/Views/AskCards.swift, ios/Ruri/Views/Theme.swift
-- **Markdown in replies, including tables:** ios/Ruri/Views/Markdown.swift, ios/RuriTests/RuriTests.swift, ios/demo/mac/DevMac.swift
+- **Markdown in replies, including tables:** ios/Ruri/Views/Markdown.swift, ios/RuriUITests/TableTests.swift, ios/Ruri/Views/MadeScreens.swift, ios/demo/mac/DevMac.swift
+- **Screens from the computer menu, driven by touch:** ios/Ruri/Views/ScreenView.swift, ios/Ruri/Model/Screens.swift, ios/Ruri/Views/HomeView.swift
 
 ## How it works
 
@@ -39,12 +40,13 @@ A SwiftUI phone client paired with one or more ruri computers over certificate-p
 ## Rules and traps
 
 - The phone must only read and send what its key allows; a readOnly key shows status only and cannot send chats
-- Connections must stay pinned to the Mac's certificate fingerprint; never connect to an unpinned endpoint
+- Every connection, a screen's WKWebView too, stays pinned to the Mac's certificate fingerprint
 - Live lines are closed in the background (iOS ends those sockets anyway) and reopen in front; only the shown computer's line is open, and answers from one switched away from are dropped
 - The Mac owns conversation state, sidebar order, accounts, the prompt box's attachments and the running list; the phone shows what the Mac sent and must not invent turn or script state
 - A phone attachment is held by the Mac's prompt box; the phone's strip mirrors it and a removal is sent to the Mac, never kept only on the phone
 - A prompt sent from the phone carries the attached pictures without the region boxes drawn on them at the desktop
 - Sidebar moves start only from the ≡ handle, so scrolling or tapping never reorders rows
+- Table rows must grow with their wrapped cell text; a fixed row height makes a wrapped cell run into the row below (TableTests guards this)
 
 ## What it talks to
 

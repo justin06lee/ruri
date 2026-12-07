@@ -35,6 +35,7 @@ A desktop app for macOS and Linux for managing projects — each one lead agent 
 ## Where things are
 
 - server/ — Node backend: sessions, chats, queue, checkpoints, memory, bridge, vault, accounts, routes, slash commands, design-sheet relay
+- server/readable.ts — keeps copies of local pictures a reply shows, so they survive deletion of the original
 - server/phoneChat.ts, server/drafts.ts — phone chat stream, prompt-box attachments synced between Mac and phone, waiting-card answers
 - server/desks.ts, server/ports.ts, server/tunnel.ts — remote screens, forwarded ports and paired-device tunnel
 - server/handlers/ — WebSocket/HTTP handlers per surface

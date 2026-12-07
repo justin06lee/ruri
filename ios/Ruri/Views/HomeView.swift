@@ -9,6 +9,8 @@ struct HomeView: View {
     @Environment(RuriModel.self) private var model
     @Environment(\.palette) private var palette
     @State private var sheet: HomeSheet?
+    /// A screen open on the shown computer: its own, or an agent's desk.
+    @State private var screen: ScreenRoute?
     @State private var path = NavigationPath()
     @State private var opener = Opener.shared
 
@@ -16,7 +18,9 @@ struct HomeView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    Masthead(showMac: { sheet = .mac }, pairAnother: { sheet = .pair })
+                    Masthead(
+                        showMac: { sheet = .mac }, pairAnother: { sheet = .pair }, openScreen: { screen = $0 }
+                    )
                     if model.link == .unpaired {
                         UnpairedCard { sheet = .pair }
                     }
@@ -97,7 +101,13 @@ struct HomeView: View {
             .navigationDestination(for: ChatRoute.self) { route in
                 ChatView(route: route)
             }
-            .refreshable { await model.refresh() }
+            .refreshable {
+                await model.refresh()
+                await model.loadScreens()
+            }
+            .fullScreenCover(item: $screen) { route in
+                ScreenView(route: route)
+            }
             .sheet(item: $sheet) { shown in
                 switch shown {
                 case .mac: MacSheet { sheet = .pair }
@@ -107,6 +117,10 @@ struct HomeView: View {
         }
         // a tapped notification opens its project
         .onChange(of: opener.project, initial: true) { _, _ in open() }
+        // the screens there are to open, asked each time the line comes up
+        .task(id: model.link) {
+            if model.link == .live { await model.loadScreens() }
+        }
         // another computer: its own screens, from home
         .onChange(of: model.mac?.deviceId) { _, _ in
             path = NavigationPath()
@@ -169,6 +183,7 @@ enum Destination {
 private struct Masthead: View {
     var showMac: () -> Void
     var pairAnother: () -> Void
+    var openScreen: (ScreenRoute) -> Void
     @Environment(RuriModel.self) private var model
     @Environment(\.palette) private var palette
     @State private var now = Date.now
@@ -203,6 +218,24 @@ private struct Masthead: View {
                         }
                     }
                     .pickerStyle(.inline)
+                    // what there is to see there, and drive: its screen and
+                    // the desks its agents are testing in
+                    if let screens = model.screens, screens.any {
+                        Section("Screens") {
+                            if screens.screen {
+                                Button("\(mac)'s Screen", systemImage: "display") {
+                                    openScreen(ScreenRoute(handle: ScreenRoute.own, title: "\(mac)'s Screen"))
+                                }
+                                .accessibilityIdentifier("screens.own")
+                            }
+                            ForEach(screens.desks) { desk in
+                                Button("\(desk.name) on \(desk.host)", systemImage: "macwindow") {
+                                    openScreen(ScreenRoute(handle: desk.handle, title: "\(desk.name) on \(desk.host)"))
+                                }
+                                .accessibilityIdentifier("screens.\(desk.handle)")
+                            }
+                        }
+                    }
                     Button("Pair Another Computer…", systemImage: "plus", action: pairAnother)
                 } label: {
                     HStack(spacing: 6) {
@@ -222,7 +255,7 @@ private struct Masthead: View {
                     .contentShape(.rect)
                 }
                 .accessibilityIdentifier("home.status")
-                .accessibilityHint("Switches to another computer, or pairs one")
+                .accessibilityHint("Switches to another computer, opens its screen, or pairs one")
             }
             Spacer(minLength: 8)
             Button(action: showMac) {

@@ -32,7 +32,7 @@ import { errorMessage, isMissing, warn } from "./log.js";
 import { HOME_ID } from "./manager.js";
 import { MUSIC_CORS, scan as scanMusic, serveTrack } from "./music.js";
 import { contextReport, noteFromCall, requestCompaction } from "./selfCompaction.js";
-import { readScope } from "./sharing.js";
+import { computerName, readScope } from "./sharing.js";
 import { serveStatic } from "./staticFiles.js";
 import { isPhoneChatPath, servePhoneChat } from "./phoneChat.js";
 import { isStatusPath, serveStatus } from "./status.js";
@@ -41,6 +41,8 @@ import { serveUpload } from "./uploads.js";
 import { isMovePath, serveMove } from "./moveProject.js";
 import { isDeskPath, serveDeskCall } from "./deskMcp.js";
 import { serveDeskView } from "./desks.js";
+import { listAgentDesks } from "./deskHosts.js";
+import type { DeskScreens } from "../shared/protocol.js";
 
 /** A request body, whole, or an error past `limit` bytes. */
 function readBody(req: http.IncomingMessage, limit: number): Promise<string> {
@@ -668,6 +670,21 @@ export function createRequestHandler(
         return;
       }
       serveMove(ctx, req, res);
+      return;
+    }
+    // the screens there are to open here, for the phone: this computer's
+    // own and agents' desks — the token on this port, a key through sharing
+    if ((req.url ?? "/").split("?")[0] === "/desk/screens" && req.method === "GET") {
+      if (!admitted && !tokenMatches(presentedToken(req), options.token)) {
+        res.writeHead(401);
+        res.end();
+        return;
+      }
+      void listAgentDesks().then((desks) => {
+        const screens: DeskScreens = { computer: computerName(), screen: ctx.desks.available(), desks };
+        res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+        res.end(JSON.stringify(screens));
+      });
       return;
     }
     // this computer's screen as a page, for another device's window to

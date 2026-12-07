@@ -34,6 +34,14 @@ beforeAll(async () => {
     listeningPort: 0,
     sharing,
     store: { list: () => [], findSession: () => undefined },
+    // no screen helper: no screen of its own, and a screen's script answers empty
+    desks: {
+      available: () => false,
+      serve: (_req: unknown, res: { writeHead: (n: number) => void; end: () => void }) => {
+        res.writeHead(204);
+        res.end();
+      },
+    },
     // nothing a reply showed: every picture asked for is not there
     readable: {
       serveReadFile: (_req: unknown, res: { writeHead: (n: number) => void; end: () => void }) => {
@@ -359,6 +367,23 @@ describe("a phone's QR code", () => {
     const again = await redeem(ticket);
     expect(again.status).toBe(403);
     expect(JSON.parse(again.body).error).toContain("Pair a phone");
+    sharing.forget(paired.deviceId);
+  });
+
+  test("a phone's key sees this computer's screens, and opens their streams", async () => {
+    const paired = await sharing.pairDirect("Screen iPhone", "phone");
+    const screens = await ask("/desk/screens", paired.key);
+    expect(screens.status).toBe(200);
+    expect(JSON.parse(screens.body)).toEqual({ computer: expect.any(String), screen: false, desks: [] });
+    expect((await ask("/desk/embed/phaethon-desk.js", paired.key)).status).toBe(204);
+    expect((await ask("/desk/screens", paired.key, "POST")).status).toBe(403);
+    expect((await ask("/desk/screens", undefined)).status).toBe(401);
+    // a screen's stream lets it in; the window's own socket still doesn't
+    expect(sharing.refusal(undefined, showing(paired.key), "phone")).toBe(0);
+    expect(sharing.refusal(undefined, showing(paired.key))).toBe(403);
+    // a key that reads the status only sees no screen
+    expect((await ask("/desk/screens", phone.key)).status).toBe(403);
+    expect(sharing.refusal(undefined, showing(phone.key), "phone")).toBe(403);
     sharing.forget(paired.deviceId);
   });
 

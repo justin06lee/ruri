@@ -23,7 +23,7 @@ A desktop app for macOS and Linux for managing projects — each one lead agent 
 12. **Bridge** — Hidden Chromium over CDP plus native apps over Accessibility, previews above composer (`server/, desktop/ · 17 files`) → `.ruri/layers/bridge.md`
 13. **iPhone companion app** — SwiftUI phone app talking to the Mac server over its socket: chat, queue, send-now, Stop; XCUITests and TestFlight build (`ios/`) → `.ruri/layers/iphone-companion-app.md`
 14. **Terminal window (ruri tui)** — The desktop window in a terminal: an Ink client of the same server with sidebar, live chat, queue, cards and pickers (`tui/`) → `.ruri/layers/terminal-window-ruri-tui.md`
-15. **Screen helper (desk)** — Go helper that bundles bangboo as a library for live screen view of other computers (`desk/, scripts/, server/ +2 · 4 files`) → `.ruri/layers/screen-helper-desk.md`
+15. **Screen helper (desk)** — Go helper that bundles bangboo as a library for live screen view of other computers (`desk/, scripts/, server/ +2 · 8 files`) → `.ruri/layers/screen-helper-desk.md`
 
 ## How it flows
 
@@ -37,7 +37,7 @@ A desktop app for macOS and Linux for managing projects — each one lead agent 
 - server/ — Node backend: sessions, chats, queue, checkpoints, memory, bridge, vault, accounts, routes, slash commands, design-sheet relay
 - server/readable.ts — keeps copies of local pictures a reply shows, so they survive deletion of the original
 - server/phoneChat.ts, server/drafts.ts — phone chat stream, prompt-box attachments synced between Mac and phone, waiting-card answers
-- server/desks.ts, server/ports.ts, server/tunnel.ts — remote screens, forwarded ports and paired-device tunnel
+- server/desks.ts, server/deskMcp.ts, server/ports.ts, server/tunnel.ts — remote desks and their MCP tools, forwarded ports, paired-device tunnel
 - server/handlers/ — WebSocket/HTTP handlers per surface
 - server/heic.ts — HEIC to JPEG conversion at upload and when serving images
 - server/projectHooks.ts, server/projectWatch.ts, server/handlers/hooks.ts — project hooks and delivery handlers
@@ -87,4 +87,4 @@ A desktop app for macOS and Linux for managing projects — each one lead agent 
 - Arranged sidebar, computer switcher, and split shell pane
 - Component library and design-sheet review: verdicts, pictures, Keep new/old, freshness stamps
 - Model-decided self-compaction with handoff notes; /clear starts fresh, folding history
-- Other computers: live screen view and forwarded ports
+- Other computers: live screen view, forwarded ports, and agent-run Linux desks

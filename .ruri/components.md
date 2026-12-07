@@ -540,6 +540,7 @@ Tags: settings, devices, desks
 
 ## phone-screen-viewer — a screen on the phone
 iPhone full-screen view of a computer's screen or an agent's desk, opened from Screens in the computer switcher: the Mac's /desk/view page in a pinned WKWebView, Done and a keyboard button in a black bar; touch handling lives in server/deskTouch.ts.
-Its files: ios/Ruri/Views/ScreenView.swift, ios/Ruri/Model/Screens.swift
+Starts at: ios/Ruri/Views/ScreenView.swift#ScreenView
+Its files: ios/Ruri/Views/ScreenView.swift
 Reaches into: ios/Ruri/Views/HomeView.swift, server/deskTouch.ts
 Tags: iphone, screen, devices, desks

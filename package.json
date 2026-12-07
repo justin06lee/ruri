@@ -165,7 +165,8 @@
         "from": "desk/build",
         "to": "bin",
         "filter": [
-          "ruri-desk"
+          "ruri-desk",
+          "hollow-linux-amd64"
         ]
       }
     ],

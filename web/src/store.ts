@@ -15,6 +15,9 @@ import {
   type HarnessInfo,
   type SharingInfo,
   type OpenPort,
+  type AgentDesk,
+  type DeskHost,
+  type DeskHostCandidate,
   type IntegrationHarness,
   type Integrations,
   type TalkLetter,
@@ -512,6 +515,25 @@ function appendDraft(channelId: string, text: string): void {
   });
 }
 
+/** The desk that is a computer's own screen (server/desks.ts). */
+export const LOCAL_DESK = "local/desktop";
+
+/** Which screen: the computer the window is onto's own unless said — one of
+ *  its agents' desks (`desk`, host/id), or another paired computer's whole
+ *  screen (`host`, reached by this device's shell). */
+export interface ScreenTarget {
+  desk?: string;
+  host?: { id: string; name: string };
+  /** What its head says. */
+  label?: string;
+}
+
+export interface ScreenState extends ScreenTarget {
+  open: boolean;
+  token?: string;
+  error?: string;
+}
+
 interface RuriState {
   connected: boolean;
   /** In the order the sidebar stands them, as the server keeps them. */
@@ -719,7 +741,15 @@ interface RuriState {
   ports: OpenPort[];
   /** The screen of the computer the window is onto (Screen.tsx): whether
    *  it is open, and the token the server gave for it — or why not. */
-  screen: { open: boolean; desk?: string; token?: string; error?: string };
+  screen: ScreenState;
+  /** The computers agents' desks run on, and the tailnet's that could be
+   *  (server/deskHosts.ts); null until asked. */
+  deskHosts: { hosts: DeskHost[]; candidates: DeskHostCandidate[]; error?: string } | null;
+  /** A computer being made a desk host, by address: its steps so far, and
+   *  how it ended. */
+  deskHostSetup: Record<string, { steps: string[]; done?: { ok: boolean; error?: string; needs?: "password" } }>;
+  /** The desks agents have running, as last asked. */
+  agentDesks: AgentDesk[];
   /** A project on its way to another computer (web/src/lib/move.ts): the
    *  step it is on, or what stopped it. */
   projectMove: { name: string; to: string; step: string; error?: string } | null;
@@ -754,8 +784,9 @@ interface RuriState {
   /** Open or close Settings — at `section`, when it is something sending
    *  you to one (the account chip's "Accounts…"). */
   setSettingsOpen(on: boolean, section?: string): void;
-  /** Open or close the screen of the computer the window is onto. */
-  setScreen(open: boolean): void;
+  /** Open or close a screen: the computer the window is onto's unless
+   *  said — an agent's desk there, or another paired computer's. */
+  setScreen(open: boolean, target?: ScreenTarget): void;
   setProjectMove(move: RuriState["projectMove"]): void;
   clearPicked(): void;
   dismissError(): void;
@@ -899,6 +930,9 @@ export const useRuri = create<RuriState>((set) => ({
   remoteDevice: null,
   ports: [],
   screen: { open: false },
+  deskHosts: null,
+  deskHostSetup: {},
+  agentDesks: [],
   projectMove: null,
   invite: null,
   phonePairing: null,
@@ -941,7 +975,7 @@ export const useRuri = create<RuriState>((set) => ({
       projectsOpen: false,
       unread: on ? s.unread : seen(s.unread, s.activeId),
     })),
-  setScreen: (open) => set({ screen: { open } }),
+  setScreen: (open, target) => set({ screen: { open, ...(open && target ? target : {}) } }),
   setProjectMove: (projectMove) => set({ projectMove }),
   clearPicked: () => set({ picked: null }),
   dismissError: () => set({ lastError: null }),
@@ -2792,15 +2826,51 @@ function apply(msg: ServerMessage): void {
     }
     case "desk": {
       const screen = useRuri.getState().screen;
-      if (!screen.open) break;
+      // a screen of another computer's, or one asked for since, isn't this answer's
+      if (!screen.open || screen.host || (screen.desk ?? undefined) !== (msg.desk === LOCAL_DESK ? undefined : msg.desk))
+        break;
       setState({
         screen: {
-          open: true,
-          ...(msg.desk ? { desk: msg.desk } : {}),
+          ...screen,
           ...(msg.token ? { token: msg.token } : {}),
           ...(msg.error ? { error: msg.error } : {}),
         },
       });
+      break;
+    }
+    case "desk_hosts": {
+      setState({
+        deskHosts: { hosts: msg.hosts, candidates: msg.candidates, ...(msg.error ? { error: msg.error } : {}) },
+      });
+      break;
+    }
+    case "desk_host_step": {
+      const all = useRuri.getState().deskHostSetup;
+      const was = all[msg.address];
+      setState({
+        deskHostSetup: { ...all, [msg.address]: { steps: [...(was && !was.done ? was.steps : []), msg.step] } },
+      });
+      break;
+    }
+    case "desk_host_made": {
+      const all = useRuri.getState().deskHostSetup;
+      setState({
+        deskHostSetup: {
+          ...all,
+          [msg.address]: {
+            steps: all[msg.address]?.steps ?? [],
+            done: {
+              ok: msg.ok,
+              ...(msg.error ? { error: msg.error } : {}),
+              ...(msg.needs ? { needs: msg.needs } : {}),
+            },
+          },
+        },
+      });
+      break;
+    }
+    case "agent_desks": {
+      setState({ agentDesks: msg.desks });
       break;
     }
     case "sharing_invite": {

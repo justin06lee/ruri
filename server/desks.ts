@@ -237,6 +237,12 @@ export class Desks {
     return true;
   }
 
+  /** The hosts changed: the gateway read them as it started, so it goes,
+   *  and the next screen or tool starts it with the new list. */
+  reload(): void {
+    if (this.child) this.stop();
+  }
+
   /** Stop the helper — for the server's own close. */
   stop(): void {
     clearTimeout(this.idle);
@@ -344,8 +350,11 @@ export class Desks {
   hasHosts(): boolean {
     if (!this.available()) return false;
     try {
-      const hosts = JSON.parse(fs.readFileSync(configPath("desk", "hosts.json"), "utf8")) as unknown;
-      return Array.isArray(hosts) && hosts.length > 0;
+      // bangboo's registry: { "hosts": [...] }
+      const file = JSON.parse(fs.readFileSync(configPath("desk", "hosts.json"), "utf8")) as {
+        hosts?: unknown;
+      };
+      return Array.isArray(file.hosts) && file.hosts.length > 0;
     } catch {
       return false;
     }
@@ -445,4 +454,41 @@ export class Desks {
       req.end(data);
     });
   }
+}
+
+const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/**
+ * A screen as a page of its own, for a window on another device showing
+ * this computer's in itself (Screen.tsx, through its shell, which adds the
+ * device's key to these requests alone): the element, full bleed, with a
+ * token minted for it here. Let in only with a key or the token.
+ */
+export function serveDeskView(desks: Desks, req: http.IncomingMessage, res: http.ServerResponse): void {
+  const desk = new URL(req.url ?? "/", "http://ruri").searchParams.get("desk") || LOCAL_DESK;
+  const page = (body: string, status = 200) => {
+    res.writeHead(status, {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "referrer-policy": "no-referrer",
+    });
+    res.end(
+      `<!doctype html><meta charset="utf-8"><title>${escapeHtml(desk)}</title>` +
+        `<style>html,body{margin:0;height:100%;background:#000;color:#c9c9cf;font:14px -apple-system,system-ui,sans-serif}` +
+        `body{display:grid;place-items:center}phaethon-desk{position:fixed;inset:0;width:100%;height:100%}p{margin:0 24px;text-align:center}</style>` +
+        body,
+    );
+  };
+  void (async () => {
+    if (desk === LOCAL_DESK && !desks.running()) {
+      const check = await desks.check();
+      if (!check.ok) return page(`<p>${escapeHtml(check.error ?? "This screen can't be shown.")}</p>`);
+    }
+    const { token } = await desks.embed(desk);
+    page(
+      `<script src="/desk/embed/phaethon-desk.js"></script>` +
+        `<phaethon-desk desk="${escapeHtml(desk)}" token="${escapeHtml(token)}" controls></phaethon-desk>` +
+        `<script>document.querySelector("phaethon-desk").setAttribute("src", location.origin + "/desk")</script>`,
+    );
+  })().catch((err: unknown) => page(`<p>${escapeHtml(errorMessage(err))}</p>`, 503));
 }

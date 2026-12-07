@@ -254,6 +254,10 @@ const samples: { [K in ClientMessage["type"]]: Extract<ClientMessage, { type: K 
   },
   design_keep: { type: "design_keep", projectId: "p1", id: "button", keep: "old" },
   desk_open: { type: "desk_open" },
+  desk_hosts_get: { type: "desk_hosts_get" },
+  desk_host_rm: { type: "desk_host_rm", name: "tenet" },
+  desk_host_make: { type: "desk_host_make", name: "tenet", user: "me", address: "100.97.46.114" },
+  agent_desks_get: { type: "agent_desks_get" },
   taste_learn: { type: "taste_learn", projectId: "p" },
   mcp_add: {
     type: "mcp_add",

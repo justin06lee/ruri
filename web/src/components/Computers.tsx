@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useRuri } from "../store";
+import { send, useRuri } from "../store";
 import { usePresence } from "../lib/presence";
 import { ruriShell, type ShellState } from "../lib/shell";
 
@@ -30,6 +30,7 @@ export function Computers({ user }: { user: string }) {
   const remoteDevice = useRuri((s) => s.remoteDevice);
   const setSettingsOpen = useRuri((s) => s.setSettingsOpen);
   const setScreen = useRuri((s) => s.setScreen);
+  const agentDesks = useRuri((s) => s.agentDesks);
   // a project on its way to another computer: its step, said here
   const projectMove = useRuri((s) => s.projectMove);
   const setProjectMove = useRuri((s) => s.setProjectMove);
@@ -54,6 +55,8 @@ export function Computers({ user }: { user: string }) {
   useEffect(() => {
     if (!open || !ruriShell) return;
     let live = true;
+    // the desks agents are working in now, on the computer the window is onto
+    send({ type: "agent_desks_get" });
     void ruriShell.state().then((state) => live && setShell(state));
     void ruriShell.peers().then((peers) => {
       if (!live) return;
@@ -98,6 +101,10 @@ export function Computers({ user }: { user: string }) {
   }
 
   const current = shell?.using?.id ?? null;
+  // every screen there is to see from here: the computer the window is onto,
+  // the other paired ones, and the desks agents have running
+  const others = shell?.hosts.filter((h) => h.id !== current) ?? [];
+  const screens = current !== null || others.length > 0 || agentDesks.length > 0;
   if (projectMove) {
     const said = projectMove.error ?? `${projectMove.step}…`;
     return (
@@ -152,6 +159,7 @@ export function Computers({ user }: { user: string }) {
               />
             </button>
           ))}
+          {screens && <div className="dropdown-rule" />}
           {current !== null && (
             <button
               className="dropdown-item computers-item"
@@ -164,6 +172,34 @@ export function Computers({ user }: { user: string }) {
               {here}'s screen
             </button>
           )}
+          {others.map((h) => (
+            <button
+              key={`screen:${h.id}`}
+              className="dropdown-item computers-item"
+              onClick={() => {
+                setOpen(false);
+                setScreen(true, { host: { id: h.id, name: h.name } });
+              }}
+            >
+              {CHECK}
+              {h.name}'s screen
+            </button>
+          ))}
+          {agentDesks.map((d) => (
+            <button
+              key={`desk:${d.handle}`}
+              className="dropdown-item computers-item"
+              title={`An agent's desk on ${d.host}`}
+              onClick={() => {
+                setOpen(false);
+                setScreen(true, { desk: d.handle, label: `${d.name} on ${d.host}` });
+              }}
+            >
+              {CHECK}
+              {d.name} on {d.host}
+            </button>
+          ))}
+          <div className="dropdown-rule" />
           <button
             className="dropdown-item computers-item"
             onClick={() => {

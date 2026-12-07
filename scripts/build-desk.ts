@@ -108,3 +108,54 @@ if (built.status !== 0) {
   process.exit(1);
 }
 say(`built ${path.relative(root, out)} (${(fs.statSync(out).size / 1024 / 1024).toFixed(1)} MB)`);
+
+// hollow's own host, for Linux: what ruri copies onto a computer it makes a
+// desk host (server/deskHosts.ts), with the agent every desk fetches from it
+// embedded. Pure Go, so it cross-builds from here.
+const hollowOut = path.join(desk, "build", "hollow-linux-amd64");
+const linux = { ...process.env, CGO_ENABLED: "0", GOOS: "linux", GOARCH: "amd64" };
+const hollowVersion =
+  spawnSync("git", ["-C", hollow.dir, "describe", "--tags", "--match", "v*", "--always"], {
+    encoding: "utf8",
+  }).stdout?.trim() || "dev";
+say("compiling hollow's host for linux/amd64, with its desk agent");
+const beat = setInterval(() => say("still compiling…"), 5000);
+const agent = spawnSync(
+  "go",
+  [
+    "build",
+    "-trimpath",
+    "-ldflags",
+    "-s -w",
+    "-o",
+    path.join(hollow.dir, "internal", "host", "agents", "hollow-agent-linux-amd64"),
+    "./cmd/hollow-agent",
+  ],
+  { cwd: hollow.dir, stdio: "inherit", env: linux },
+);
+const host =
+  agent.status === 0
+    ? spawnSync(
+        "go",
+        [
+          "build",
+          "-trimpath",
+          "-ldflags",
+          `-s -w -X main.version=${hollowVersion}`,
+          "-o",
+          hollowOut,
+          "./cmd/hollow",
+        ],
+        {
+          cwd: hollow.dir,
+          stdio: "inherit",
+          env: linux,
+        },
+      )
+    : agent;
+clearInterval(beat);
+if (host.status !== 0) {
+  console.error(`hollow's host did not build (go exited ${host.status ?? host.signal})`);
+  process.exit(1);
+}
+say(`built ${path.relative(root, hollowOut)} (${(fs.statSync(hollowOut).size / 1024 / 1024).toFixed(1)} MB)`);

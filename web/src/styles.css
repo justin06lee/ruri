@@ -9683,6 +9683,11 @@ button.stop:hover {
   overflow: hidden;
 }
 
+.screen-frame {
+  border: 0;
+  background: #000;
+}
+
 .screen-said {
   max-width: 50ch;
   font-size: 14px;

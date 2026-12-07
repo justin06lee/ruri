@@ -28,6 +28,8 @@ contextBridge.exposeInMainWorld("ruriShell", {
   forget: (hostId: string) => ipcRenderer.invoke("ruri:forget", hostId),
   retry: () => ipcRenderer.invoke("ruri:retry"),
   openPort: (port: number) => ipcRenderer.invoke("ruri:open-port", port),
+  /** Where another paired computer's screen is shown from, for a frame. */
+  screenOf: (ask: unknown) => ipcRenderer.invoke("ruri:screen-of", ask),
   /** Move a project from the computer the window is onto to another —
    *  null for this one — and the window with it. */
   moveProject: (ask: unknown) => ipcRenderer.invoke("ruri:move-project", ask),

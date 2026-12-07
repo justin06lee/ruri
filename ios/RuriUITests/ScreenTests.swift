@@ -23,10 +23,15 @@ final class ScreenTests: XCTestCase {
         add(shot)
 
         own.tap()
-        XCTAssertTrue(app.navigationBars["Justin's MacBook Pro's Screen"].waitForExistence(timeout: 5), "opened")
+        let title = app.descendants(matching: .any)["screen.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5), "opened, its name over it")
         XCTAssertTrue(app.staticTexts["screen.problem"].waitForExistence(timeout: 5), "says it couldn't show it")
+        let opened = XCTAttachment(screenshot: app.screenshot())
+        opened.name = "screen-unreachable"
+        opened.lifetime = .keepAlways
+        add(opened)
         app.buttons["screen.done"].tap()
         XCTAssertTrue(menu.waitForExistence(timeout: 5), "back home")
-        XCTAssertFalse(app.navigationBars["Justin's MacBook Pro's Screen"].exists, "closed")
+        XCTAssertFalse(title.exists, "closed")
     }
 }

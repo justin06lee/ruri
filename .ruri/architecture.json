@@ -16,7 +16,7 @@
     "Arranged sidebar, computer switcher, and split shell pane",
     "Component library and design-sheet review: verdicts, pictures, Keep new/old, freshness stamps",
     "Model-decided self-compaction with handoff notes; /clear starts fresh, folding history",
-    "Other computers: live screen view, forwarded ports, and agent-run Linux desks"
+    "Other computers: live 30 fps screen view, forwarded ports, agent-run Linux desks"
   ],
   "layers": [
     {
@@ -423,6 +423,7 @@
     "server/readable.ts — keeps copies of local pictures a reply shows, so they survive deletion of the original",
     "server/phoneChat.ts, server/drafts.ts — phone chat stream, prompt-box attachments synced between Mac and phone, waiting-card answers",
     "server/desks.ts, server/deskMcp.ts, server/ports.ts, server/tunnel.ts — remote desks and their MCP tools, forwarded ports, paired-device tunnel",
+    "server/deskTouch.ts — touch and control input sent to remote desks",
     "server/handlers/ — WebSocket/HTTP handlers per surface",
     "server/heic.ts — HEIC to JPEG conversion at upload and when serving images",
     "server/projectHooks.ts, server/projectWatch.ts, server/handlers/hooks.ts — project hooks and delivery handlers",
@@ -433,8 +434,7 @@
     "desktop/ — Electron shell, permissions, hidden bridge windows, native apps, port forwards",
     "desk/ — Go helper with bangboo built in for remote screen view",
     "scripts/, docs/, assets/ — capability smoke/dev scripts, Mac notarization, feature docs, app art",
-    "tui/ — Ink terminal client of the same server",
-    "ios/ — SwiftUI iPhone companion app; MacClient fetches chat attachments; AttachmentViews previews and animations; PictureViewer swipe-to-close picture viewer; RuriTests and RuriUITests hold phone unit and UI tests"
+    "tui/ — Ink terminal client of the same server"
   ],
   "run": [
     "make # macOS: build, sign, install ruri.app to /Applications, tidy, launch · Linux: build, install to ~/.local/opt/ruri + .desktop + icon, AppArmor profile and apt deps once (sudo), launch",
@@ -1866,8 +1866,16 @@
             "server/desks.ts",
             "server/deskMcp.ts",
             "server/sharing.ts",
-            "server/handlers/devices.ts",
-            "server/ports.ts"
+            "server/handlers/devices.ts"
+          ]
+        },
+        {
+          "name": "Remote screen frame rate and phone controls",
+          "files": [
+            "server/desks.ts",
+            "server/deskTouch.ts",
+            "scripts/build-desk.ts",
+            "server/desks.test.ts"
           ]
         },
         {
@@ -1911,15 +1919,6 @@
             "shared/sidebar.ts",
             "server/handlers/projects.ts",
             "server/projects.ts"
-          ]
-        },
-        {
-          "name": "Folder agents (a chat per folder that watches its projects)",
-          "files": [
-            "server/folderAgents.ts",
-            "server/handlers/projects.ts",
-            "server/projects.ts",
-            "server/projectWatch.ts"
           ]
         }
       ],
@@ -1977,14 +1976,14 @@
         "server/server.ts — assembles stores, managers, timers, routes and socket on one port",
         "server/context.ts — the shared ServerContext object every part takes first",
         "server/desks.ts — starts and reaches the desk helper's gateway for remote screens",
+        "server/deskTouch.ts — phone-side touch and control bridge for a remote screen",
         "server/deskMcp.ts — desk tools for chats, served over /desk-mcp and /desk-call",
         "server/deskHosts.ts — lists, removes and sets up desk hosts, including Linux over SSH",
         "server/localDesks.ts — runs desks on this Mac under Apple virtualization, woken on demand",
         "server/tunnel.ts — the /tunnel door that carries forwarded ports for a paired device",
         "server/ports.ts — which ports this user's programs listen on, each given to the project whose folder (real path) holds the program, sent to windows as 'ports'",
         "shared/sidebar.ts — the sidebar layout, including folders nested to any depth",
-        "server/folderAgents.ts — each folder's agent chat and its own workspace",
-        "server/projectWatch.ts — notices a project finishing or getting stuck"
+        "server/folderAgents.ts — each folder's agent chat and its own workspace"
       ],
       "rules": [
         "Never put domain logic in routes/socket — dispatch to server/handlers/index.ts; what each message does lives per-domain.",
@@ -2447,14 +2446,6 @@
             "ios/Ruri/Views/MadeScreens.swift",
             "ios/demo/mac/DevMac.swift"
           ]
-        },
-        {
-          "name": "Screens from the computer menu, driven by touch",
-          "files": [
-            "ios/Ruri/Views/ScreenView.swift",
-            "ios/Ruri/Model/Screens.swift",
-            "ios/Ruri/Views/HomeView.swift"
-          ]
         }
       ],
       "flows": [
@@ -2473,6 +2464,7 @@
             "RuriModel opens the status stream while in front",
             "each StatusReport replaces the picture, sidebar, limits and heard time",
             "a chat whose turn ended but whose scripts or agents still run shows as working, with 'A script running in the background'",
+            "a line the Mac closes cleanly is treated as dropped and reopened, so the phone asks again",
             "a dropped line reopens at once after a live one, then after longer waits; unreachable, the last picture shows with its age",
             "HomeView renders Working now, Limits, Needs you, then SidebarList: zzz idle, dragon head working, blue dot needs-you, red mark stopped"
           ]
@@ -2499,7 +2491,7 @@
       ],
       "files": [
         "ios/Ruri/Connection/MacClient.swift — the one door to the Mac's sharing port, pinned and key-bearing",
-        "ios/Ruri/RuriModel.swift — the app's picture of the Mac: link state, status report, pairing",
+        "ios/Ruri/RuriModel.swift — the app's picture of the Mac: link state, status report, pairing, reconnects",
         "ios/Ruri/Views/SidebarList.swift — the phone's sidebar list with nested folders, stars, handle drags and folds",
         "ios/Ruri/Model/Status.swift — the shown-layout filter that turns the Mac's sidebar into the phone's list",
         "ios/Ruri/ChatSession.swift — one chat's live conversation, history pages, outgoing prompts, draft, attachments and reply pictures",
@@ -2512,11 +2504,10 @@
         "The phone must only read and send what its key allows; a readOnly key shows status only and cannot send chats",
         "Every connection, a screen's WKWebView too, stays pinned to the Mac's certificate fingerprint",
         "Live lines are closed in the background (iOS ends those sockets anyway) and reopen in front; only the shown computer's line is open, and answers from one switched away from are dropped",
+        "A line the Mac closes cleanly, as it does when quitting to update, must count as dropped; left marked live, the phone never asks again for what it fetches on open, such as the Screens menu",
         "The Mac owns conversation state, sidebar order, accounts, the prompt box's attachments and the running list; the phone shows what the Mac sent and must not invent turn or script state",
         "A phone attachment is held by the Mac's prompt box; the phone's strip mirrors it and a removal is sent to the Mac, never kept only on the phone",
-        "A prompt sent from the phone carries the attached pictures without the region boxes drawn on them at the desktop",
-        "Sidebar moves start only from the ≡ handle, so scrolling or tapping never reorders rows",
-        "Table rows must grow with their wrapped cell text; a fixed row height makes a wrapped cell run into the row below (TableTests guards this)"
+        "A prompt sent from the phone carries the attached pictures without the region boxes drawn on them at the desktop"
       ],
       "edges": [
         "Mac sharing port — MacClient talks HTTP and the live status stream over a line pinned to the Mac's certificate; pictures from the Mac are fetched through it, and only those a session actually showed",
@@ -2663,7 +2654,7 @@
       "summary": "The screen helper is a single Go program, desk/main.go, that packages bangboo and hollow as libraries so ruri can show and drive other computers' screens and give agents Linux desks, on a tailnet host or on this Mac (hollow's own binary, run on demand), without installing anything beside it. Each subcommand serves one job: a loopback gateway, an MCP tool server, a permission check, or host management. Agent chats reach desks through server/deskMcp.ts over the one shared gateway. Grasp first: the gateway and this Mac's hollow are children whose lifetime is tied to their stdin, and the master token arrives in an environment variable and is never written down.",
       "map": [
         {
-          "name": "Live screen view: the computer the window is onto, another paired one (its /desk/view framed, key added by the shell), an agent's desk, and on the iPhone (ScreenView over /desk/screens and /desk/view, touch turned into clicks, drags, zoom and scrolls)",
+          "name": "Live screen view: the computer the window is onto, another paired one (its /desk/view framed, key added by the shell), an agent's desk, and on the iPhone (ScreenView over /desk/screens and /desk/view, touch turned into clicks, drags, zoom and scrolls, 30 fps stream sized to the phone)",
           "files": [
             "server/desks.ts",
             "server/deskTouch.ts",
@@ -2750,6 +2741,8 @@
         "server/deskMcp.ts — serves the desk tools to agent chats over HTTP and forwards calls to the gateway",
         "scripts/build-desk.ts — builds desk/build/ruri-desk, hollow-linux-amd64 (copied to Linux hosts) and, on Apple silicon, hollow (signed with desk/hollow.entitlements) from the checkouts beside ruri or pinned commits; the app carries all three in Resources/bin",
         "server/desks.ts — starts the gateway on demand (RURI_DESK, else desk/build), stops it 15 min idle, mints embed tokens, passes only the element and a desk's stream through",
+        "server/deskTouch.ts — the phone's screen page: touch into input, the phone's keyboard, and the bridge that lets the phone draw its own controls",
+        "server/desks.test.ts — tests the stream's lifecycle: starts once, falls back when it can't start, stops when idle",
         "web/src/components/Screen.tsx — the glass sheet for a screen: the onto computer's, an agent's desk, or another paired computer's (an iframe of its /desk/view)",
         "server/deskHosts.ts — host list with status, agent desks, removing, and making a Linux computer a host over SSH",
         "server/localDesks.ts — this Mac's own hollow: on/off (pref ruri-desk-local), wake for a desk, stop when idle"

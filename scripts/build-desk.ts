@@ -18,7 +18,7 @@ import * as path from "node:path";
 
 /** The commits a build from GitHub uses: known to build and work together. */
 const PINNED = {
-  bangboo: "7b5441aa1e4eed3de44deff7bb3cfa02eb86f3dd",
+  bangboo: "75b856234c51748cebfec838d5ae5e8ca0488cc2",
   hollow: "7bc4917a7b63a119d3d24f8339de13e78b3fa878",
 } as const;
 

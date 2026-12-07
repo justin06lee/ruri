@@ -16,19 +16,18 @@ A SwiftUI phone client paired with one or more ruri computers over certificate-p
 - **Pictures in replies and attachments, GIFs, and the viewer a tap opens:** ios/Ruri/Views/AttachmentViews.swift, ios/Ruri/Views/PictureViewer.swift, ios/Ruri/ChatSession.swift, ios/RuriUITests/PictureTests.swift
 - **Question cards asked by a chat, with their Back button:** ios/Ruri/Views/AskCards.swift, ios/Ruri/Views/Theme.swift
 - **Markdown in replies, including tables:** ios/Ruri/Views/Markdown.swift, ios/RuriUITests/TableTests.swift, ios/Ruri/Views/MadeScreens.swift, ios/demo/mac/DevMac.swift
-- **Screens from the computer menu, driven by touch:** ios/Ruri/Views/ScreenView.swift, ios/Ruri/Model/Screens.swift, ios/Ruri/Views/HomeView.swift
 
 ## How it works
 
 - **Pairing a computer:** a ruri://pair link is opened, scanned or pasted — first launch, or Pair Another Computer… (PairSheet) → PairingLink parses it and refuses an expired one → MacClient connects pinned to the fingerprint and trades the ticket for this phone's key, kept in Keychain by device id → PairedMacs adds it (same fingerprint replaces the old entry) and RuriModel shows it
-- **Live status to screen:** RuriModel opens the status stream while in front → each StatusReport replaces the picture, sidebar, limits and heard time → a chat whose turn ended but whose scripts or agents still run shows as working, with 'A script running in the background' → a dropped line reopens at once after a live one, then after longer waits; unreachable, the last picture shows with its age → HomeView renders Working now, Limits, Needs you, then SidebarList: zzz idle, dragon head working, blue dot needs-you, red mark stopped
+- **Live status to screen:** RuriModel opens the status stream while in front → each StatusReport replaces the picture, sidebar, limits and heard time → a chat whose turn ended but whose scripts or agents still run shows as working, with 'A script running in the background' → a line the Mac closes cleanly is treated as dropped and reopened, so the phone asks again → a dropped line reopens at once after a live one, then after longer waits; unreachable, the last picture shows with its age → HomeView renders Working now, Limits, Needs you, then SidebarList: zzz idle, dragon head working, blue dot needs-you, red mark stopped
 - **Showing a picture in a reply:** the Mac pulls each picture a reply draws, or a tool opens, and sends it with that reply → ChatSession keeps it as an attachment on the reply; a tool's picture goes with the next text the session says, or shows alone if nothing follows → MacClient fetches the picture from the Mac and AttachmentViews decodes and caches it → ChatView places it under the reply's text; GIFs animate frame by frame → a tap opens it full size
 - **Watching a background script:** ChatSession gets the Mac's running list for the open chat → RunningViews shows a pill row per script or agent above the prompt box: what it is for, its newest line, and 'printing' or 'quiet' with time → a tap opens its page: the status under the title, then the command and output with times, or an agent's own conversation → the open page refreshes every two seconds while it runs
 
 ## Key files
 
 - ios/Ruri/Connection/MacClient.swift — the one door to the Mac's sharing port, pinned and key-bearing
-- ios/Ruri/RuriModel.swift — the app's picture of the Mac: link state, status report, pairing
+- ios/Ruri/RuriModel.swift — the app's picture of the Mac: link state, status report, pairing, reconnects
 - ios/Ruri/Views/SidebarList.swift — the phone's sidebar list with nested folders, stars, handle drags and folds
 - ios/Ruri/Model/Status.swift — the shown-layout filter that turns the Mac's sidebar into the phone's list
 - ios/Ruri/ChatSession.swift — one chat's live conversation, history pages, outgoing prompts, draft, attachments and reply pictures
@@ -42,11 +41,10 @@ A SwiftUI phone client paired with one or more ruri computers over certificate-p
 - The phone must only read and send what its key allows; a readOnly key shows status only and cannot send chats
 - Every connection, a screen's WKWebView too, stays pinned to the Mac's certificate fingerprint
 - Live lines are closed in the background (iOS ends those sockets anyway) and reopen in front; only the shown computer's line is open, and answers from one switched away from are dropped
+- A line the Mac closes cleanly, as it does when quitting to update, must count as dropped; left marked live, the phone never asks again for what it fetches on open, such as the Screens menu
 - The Mac owns conversation state, sidebar order, accounts, the prompt box's attachments and the running list; the phone shows what the Mac sent and must not invent turn or script state
 - A phone attachment is held by the Mac's prompt box; the phone's strip mirrors it and a removal is sent to the Mac, never kept only on the phone
 - A prompt sent from the phone carries the attached pictures without the region boxes drawn on them at the desktop
-- Sidebar moves start only from the ≡ handle, so scrolling or tapping never reorders rows
-- Table rows must grow with their wrapped cell text; a fixed row height makes a wrapped cell run into the row below (TableTests guards this)
 
 ## What it talks to
 

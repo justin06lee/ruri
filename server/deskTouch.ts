@@ -153,3 +153,33 @@ export const DESK_TOUCH_SCRIPT = `(() => {
     }
   };
 })();`;
+
+/**
+ * A screen's page inside the phone's app (ios/Ruri/Views/ScreenView.swift),
+ * which draws its own controls: the element's bar, its messages over the
+ * picture and its toasts are hidden, and what they would have said goes to
+ * the app instead (`webkit.messageHandlers.ruri`), as
+ * `{ kind: "state", state, error? }`, `{ kind: "fps", fps }` once a second,
+ * `{ kind: "held", held }` and `{ kind: "notice", message }`. The app takes
+ * and hands back the desk with ruriTake() and ruriHandBack(). In any other
+ * page (a window's frame) it does nothing.
+ */
+export const DESK_PHONE_SCRIPT = `(() => {
+  const app = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ruri;
+  const desk = document.querySelector("phaethon-desk");
+  if (!app || !desk) return;
+  const tell = (m) => { try { app.postMessage(m); } catch (e) { /* the app went */ } };
+  desk.removeAttribute("controls");
+  const quiet = new CSSStyleSheet();
+  quiet.replaceSync(".bar,.overlay,.toast{display:none!important}");
+  desk.shadowRoot.adoptedStyleSheets = [...desk.shadowRoot.adoptedStyleSheets, quiet];
+  let frames = 0;
+  desk.addEventListener("phaethon-state", (e) => tell({ kind: "state", state: e.detail.state, error: e.detail.error || null, retrying: !!e.detail.attempt }));
+  desk.addEventListener("phaethon-frame", () => frames++);
+  desk.addEventListener("phaethon-takeover", (e) => tell({ kind: "held", held: !!e.detail.held }));
+  desk.addEventListener("phaethon-notice", (e) => tell({ kind: "notice", message: String(e.detail.message || "") }));
+  setInterval(() => { tell({ kind: "fps", fps: frames }); frames = 0; }, 1000);
+  const ask = (p) => p.catch((e) => tell({ kind: "notice", message: String(e && e.message || e) }));
+  window.ruriTake = () => ask(desk.takeOver());
+  window.ruriHandBack = () => ask(desk.handBack());
+})();`;

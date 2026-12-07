@@ -7,7 +7,7 @@ The screen helper is a single Go program, desk/main.go, that packages bangboo an
 
 ## Where to change what
 
-- **Live screen view: the computer the window is onto, another paired one (its /desk/view framed, key added by the shell), an agent's desk, and on the iPhone (ScreenView over /desk/screens and /desk/view, touch turned into clicks, drags, zoom and scrolls):** server/desks.ts, server/deskTouch.ts, web/src/components/Screen.tsx, desktop/main.ts, ios/Ruri/Views/ScreenView.swift
+- **Live screen view: the computer the window is onto, another paired one (its /desk/view framed, key added by the shell), an agent's desk, and on the iPhone (ScreenView over /desk/screens and /desk/view, touch turned into clicks, drags, zoom and scrolls, 30 fps stream sized to the phone):** server/desks.ts, server/deskTouch.ts, web/src/components/Screen.tsx, desktop/main.ts, ios/Ruri/Views/ScreenView.swift
 - **Agent desk tools for chats (MCP over HTTP):** server/deskMcp.ts, desk/main.go
 - **Agent screen and input tools (mcp subcommand):** desk/main.go
 - **Screen Recording and Accessibility permission check:** desk/main.go
@@ -27,6 +27,8 @@ The screen helper is a single Go program, desk/main.go, that packages bangboo an
 - server/deskMcp.ts — serves the desk tools to agent chats over HTTP and forwards calls to the gateway
 - scripts/build-desk.ts — builds desk/build/ruri-desk, hollow-linux-amd64 (copied to Linux hosts) and, on Apple silicon, hollow (signed with desk/hollow.entitlements) from the checkouts beside ruri or pinned commits; the app carries all three in Resources/bin
 - server/desks.ts — starts the gateway on demand (RURI_DESK, else desk/build), stops it 15 min idle, mints embed tokens, passes only the element and a desk's stream through
+- server/deskTouch.ts — the phone's screen page: touch into input, the phone's keyboard, and the bridge that lets the phone draw its own controls
+- server/desks.test.ts — tests the stream's lifecycle: starts once, falls back when it can't start, stops when idle
 - web/src/components/Screen.tsx — the glass sheet for a screen: the onto computer's, an agent's desk, or another paired computer's (an iframe of its /desk/view)
 - server/deskHosts.ts — host list with status, agent desks, removing, and making a Linux computer a host over SSH
 - server/localDesks.ts — this Mac's own hollow: on/off (pref ruri-desk-local), wake for a desk, stop when idle

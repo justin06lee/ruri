@@ -3,7 +3,7 @@
 One layer of ruri's stack, owning `ios/`. The whole stack, and how the layers connect, is in `.ruri/architecture.md`.
 Don't edit this file: ruri writes it. `ruri layer iphone-companion-app` prints it with every line numbered, what git says changed in this layer lately and what sessions learned working here; once you have read it that way, put right what your work changed — `ruri layer iphone-companion-app add|set|drop <section> …`. Where it and the code disagree, the code is right.
 
-A SwiftUI phone client paired with one or more ruri computers over certificate-pinned lines, one shown at a time and switched from home. Home mirrors the shown computer's sidebar, including nested folders, with live status and usage limits; chats can be sent, queued, sent now or stopped, and history loads in pages as the reader scrolls up. Replies can include pictures and animated GIFs, and decoded images are cached to avoid repeated work during redraws. Drafts, attachments, sidebar moves and accounts go back to the Mac, which owns all state.
+A SwiftUI phone client paired with one or more ruri computers over certificate-pinned lines, one shown at a time and switched from home. Home mirrors the shown computer's sidebar, including nested folders, with live status and usage limits; chats can be sent, queued, sent now or stopped, and history loads in pages as the reader scrolls up. Replies can include pictures and animated GIFs, a Mac's screen can be watched live and taken over, and decoded images are cached to avoid repeated work during redraws. Drafts, attachments, sidebar moves, accounts and screen control go back to the Mac, which owns all state.
 
 ## Where to change what
 
@@ -14,8 +14,7 @@ A SwiftUI phone client paired with one or more ruri computers over certificate-p
 - **Sidebar layout: nested folders, stars, reordering and folds:** ios/Ruri/Views/SidebarList.swift, ios/Ruri/Model/Status.swift, ios/Ruri/Views/Rows.swift, ios/Ruri/Views/HomeView.swift
 - **A chat's conversation, history paging and live stream:** ios/Ruri/ChatSession.swift, ios/Ruri/Views/ChatView.swift, ios/Ruri/Connection/MacClient.swift, ios/Ruri/Model/Chat.swift
 - **Pictures in replies and attachments, GIFs, and the viewer a tap opens:** ios/Ruri/Views/AttachmentViews.swift, ios/Ruri/Views/PictureViewer.swift, ios/Ruri/ChatSession.swift, ios/RuriUITests/PictureTests.swift
-- **Question cards asked by a chat, with their Back button:** ios/Ruri/Views/AskCards.swift, ios/Ruri/Views/Theme.swift
-- **Markdown in replies, including tables:** ios/Ruri/Views/Markdown.swift, ios/RuriUITests/TableTests.swift, ios/Ruri/Views/MadeScreens.swift, ios/demo/mac/DevMac.swift
+- **Watching and taking over a Mac's screen:** ios/Ruri/Views/ScreenView.swift, ios/Ruri/Connection/MacClient.swift, ios/RuriUITests/ScreenTests.swift
 
 ## How it works
 
@@ -34,7 +33,6 @@ A SwiftUI phone client paired with one or more ruri computers over certificate-p
 - ios/Ruri/Views/ChatView.swift — the conversation screen with queue, field, earlier-messages button, reply pictures and the chat's account menu
 - ios/Ruri/Views/AttachmentViews.swift — picture and attachment views, animated GIF decoding and caching, and the full-size view
 - ios/Ruri/Views/RunningViews.swift — the running pill rows above the prompt box and a script's or agent's page
-- ios/Ruri/Views/DragonHead.swift — the chomping dragon head drawn for working rows and replies being written
 
 ## Rules and traps
 
@@ -42,13 +40,13 @@ A SwiftUI phone client paired with one or more ruri computers over certificate-p
 - Every connection, a screen's WKWebView too, stays pinned to the Mac's certificate fingerprint
 - Live lines are closed in the background (iOS ends those sockets anyway) and reopen in front; only the shown computer's line is open, and answers from one switched away from are dropped
 - A line the Mac closes cleanly, as it does when quitting to update, must count as dropped; left marked live, the phone never asks again for what it fetches on open, such as the Screens menu
-- The Mac owns conversation state, sidebar order, accounts, the prompt box's attachments and the running list; the phone shows what the Mac sent and must not invent turn or script state
+- The Mac owns conversation state, sidebar order, accounts, the prompt box's attachments, the running list and screen control; the phone shows what the Mac sent and must not invent turn or script state
 - A phone attachment is held by the Mac's prompt box; the phone's strip mirrors it and a removal is sent to the Mac, never kept only on the phone
 - A prompt sent from the phone carries the attached pictures without the region boxes drawn on them at the desktop
 
 ## What it talks to
 
-- Mac sharing port — MacClient talks HTTP and the live status stream over a line pinned to the Mac's certificate; pictures from the Mac are fetched through it, and only those a session actually showed
+- Mac sharing port — MacClient talks HTTP and the live status stream over a line pinned to the Mac's certificate; pictures from the Mac are fetched through it, and only those a session actually showed; screen frames and take-over requests travel the same line
 - Wire contract — the Mac's status, sidebar, usage, running list, chat messages and reply pictures are read as its own types, typed in shared/protocol.ts; the phone must match them
 - Mac sidebar — folds and moves are sent to the Mac's own sidebar handlers, and the sidebar returns in the status report, nested folders included
 - Mac usage gauges — the limits shown on the Limits card are the Mac's own numbers, carried in the status report

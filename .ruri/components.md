@@ -518,7 +518,7 @@ Reaches into: web/src/components/Sidebar.tsx, web/src/styles.css
 Tags: menu, devices, sidebar
 
 ## port-pills — the port pills
-Glass "localhost:N ↗" capsules at the start of a chat's top bar, one per port its project's programs listen on (server/ports.ts); a click opens it in the browser, carried to this device's localhost first when the window is onto another computer.
+Glass "localhost:N ↗" capsules in a chat's top bar, one per port its project's programs listen on (server/ports.ts), in a strip of their own that scrolls sideways (wheel too) when there are more than fit, the chat's name keeping its room; a click opens one in the browser, carried to this device's localhost first when the window is onto another computer.
 Starts at: web/src/components/OpenPorts.tsx#OpenPorts
 Its files: web/src/components/OpenPorts.tsx
 Reaches into: web/src/components/ChatPane.tsx, web/src/styles.css

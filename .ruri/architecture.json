@@ -2367,7 +2367,7 @@
       ]
     },
     "iphone-companion-app": {
-      "summary": "A SwiftUI phone client paired with one or more ruri computers over certificate-pinned lines, one shown at a time and switched from home. Home mirrors the shown computer's sidebar, including nested folders, with live status and usage limits; chats can be sent, queued, sent now or stopped, and history loads in pages as the reader scrolls up. Replies can include pictures and animated GIFs, and decoded images are cached to avoid repeated work during redraws. Drafts, attachments, sidebar moves and accounts go back to the Mac, which owns all state.",
+      "summary": "A SwiftUI phone client paired with one or more ruri computers over certificate-pinned lines, one shown at a time and switched from home. Home mirrors the shown computer's sidebar, including nested folders, with live status and usage limits; chats can be sent, queued, sent now or stopped, and history loads in pages as the reader scrolls up. Replies can include pictures and animated GIFs, a Mac's screen can be watched live and taken over, and decoded images are cached to avoid repeated work during redraws. Drafts, attachments, sidebar moves, accounts and screen control go back to the Mac, which owns all state.",
       "map": [
         {
           "name": "Pairing and the Mac's door",
@@ -2432,19 +2432,11 @@
           ]
         },
         {
-          "name": "Question cards asked by a chat, with their Back button",
+          "name": "Watching and taking over a Mac's screen",
           "files": [
-            "ios/Ruri/Views/AskCards.swift",
-            "ios/Ruri/Views/Theme.swift"
-          ]
-        },
-        {
-          "name": "Markdown in replies, including tables",
-          "files": [
-            "ios/Ruri/Views/Markdown.swift",
-            "ios/RuriUITests/TableTests.swift",
-            "ios/Ruri/Views/MadeScreens.swift",
-            "ios/demo/mac/DevMac.swift"
+            "ios/Ruri/Views/ScreenView.swift",
+            "ios/Ruri/Connection/MacClient.swift",
+            "ios/RuriUITests/ScreenTests.swift"
           ]
         }
       ],
@@ -2497,20 +2489,19 @@
         "ios/Ruri/ChatSession.swift — one chat's live conversation, history pages, outgoing prompts, draft, attachments and reply pictures",
         "ios/Ruri/Views/ChatView.swift — the conversation screen with queue, field, earlier-messages button, reply pictures and the chat's account menu",
         "ios/Ruri/Views/AttachmentViews.swift — picture and attachment views, animated GIF decoding and caching, and the full-size view",
-        "ios/Ruri/Views/RunningViews.swift — the running pill rows above the prompt box and a script's or agent's page",
-        "ios/Ruri/Views/DragonHead.swift — the chomping dragon head drawn for working rows and replies being written"
+        "ios/Ruri/Views/RunningViews.swift — the running pill rows above the prompt box and a script's or agent's page"
       ],
       "rules": [
         "The phone must only read and send what its key allows; a readOnly key shows status only and cannot send chats",
         "Every connection, a screen's WKWebView too, stays pinned to the Mac's certificate fingerprint",
         "Live lines are closed in the background (iOS ends those sockets anyway) and reopen in front; only the shown computer's line is open, and answers from one switched away from are dropped",
         "A line the Mac closes cleanly, as it does when quitting to update, must count as dropped; left marked live, the phone never asks again for what it fetches on open, such as the Screens menu",
-        "The Mac owns conversation state, sidebar order, accounts, the prompt box's attachments and the running list; the phone shows what the Mac sent and must not invent turn or script state",
+        "The Mac owns conversation state, sidebar order, accounts, the prompt box's attachments, the running list and screen control; the phone shows what the Mac sent and must not invent turn or script state",
         "A phone attachment is held by the Mac's prompt box; the phone's strip mirrors it and a removal is sent to the Mac, never kept only on the phone",
         "A prompt sent from the phone carries the attached pictures without the region boxes drawn on them at the desktop"
       ],
       "edges": [
-        "Mac sharing port — MacClient talks HTTP and the live status stream over a line pinned to the Mac's certificate; pictures from the Mac are fetched through it, and only those a session actually showed",
+        "Mac sharing port — MacClient talks HTTP and the live status stream over a line pinned to the Mac's certificate; pictures from the Mac are fetched through it, and only those a session actually showed; screen frames and take-over requests travel the same line",
         "Wire contract — the Mac's status, sidebar, usage, running list, chat messages and reply pictures are read as its own types, typed in shared/protocol.ts; the phone must match them",
         "Mac sidebar — folds and moves are sent to the Mac's own sidebar handlers, and the sidebar returns in the status report, nested folders included",
         "Mac usage gauges — the limits shown on the Limits card are the Mac's own numbers, carried in the status report",
@@ -2654,7 +2645,7 @@
       "summary": "The screen helper is a single Go program, desk/main.go, that packages bangboo and hollow as libraries so ruri can show and drive other computers' screens and give agents Linux desks, on a tailnet host or on this Mac (hollow's own binary, run on demand), without installing anything beside it. Each subcommand serves one job: a loopback gateway, an MCP tool server, a permission check, or host management. Agent chats reach desks through server/deskMcp.ts over the one shared gateway. Grasp first: the gateway and this Mac's hollow are children whose lifetime is tied to their stdin, and the master token arrives in an environment variable and is never written down.",
       "map": [
         {
-          "name": "Live screen view: the computer the window is onto, another paired one (its /desk/view framed, key added by the shell), an agent's desk, and on the iPhone (ScreenView over /desk/screens and /desk/view, touch turned into clicks, drags, zoom and scrolls, 30 fps stream sized to the phone)",
+          "name": "Live screen view: the computer the window is onto, another paired one (its /desk/view framed, key added by the shell), an agent's desk, and on the iPhone (ScreenView over /desk/screens and /desk/view, touch turned into clicks, drags, zoom and scrolls, Take Over and Hand Back, messages fading over the picture, 30 fps stream capped at 1920 wide)",
           "files": [
             "server/desks.ts",
             "server/deskTouch.ts",
@@ -2734,14 +2725,23 @@
             "The gateway boots the desk through the loopback registry entry",
             "hollow stops 5 minutes after its last desk, and with ruri"
           ]
+        },
+        {
+          "name": "Screen stream while someone watches",
+          "steps": [
+            "A screen view opens (the window, the phone, or another paired computer's /desk/view)",
+            "The helper starts a ScreenCaptureKit live stream for that screen",
+            "Frames are sent as the screen changes, up to 30 a second",
+            "The stream stops 3 seconds after the last viewer leaves"
+          ]
         }
       ],
       "files": [
-        "desk/main.go — the single entry point, with one subcommand per job (gateway, mcp, check, hosts with live status, desks, host-add, host-rm, scan)",
+        "desk/main.go — the single entry point, with one subcommand per job (gateway, mcp, check, hosts with live status, desks, host-add, host-rm, scan) and the live screen stream",
         "server/deskMcp.ts — serves the desk tools to agent chats over HTTP and forwards calls to the gateway",
         "scripts/build-desk.ts — builds desk/build/ruri-desk, hollow-linux-amd64 (copied to Linux hosts) and, on Apple silicon, hollow (signed with desk/hollow.entitlements) from the checkouts beside ruri or pinned commits; the app carries all three in Resources/bin",
         "server/desks.ts — starts the gateway on demand (RURI_DESK, else desk/build), stops it 15 min idle, mints embed tokens, passes only the element and a desk's stream through",
-        "server/deskTouch.ts — the phone's screen page: touch into input, the phone's keyboard, and the bridge that lets the phone draw its own controls",
+        "server/deskTouch.ts — the phone's screen page: touch into input, the phone's keyboard, Take Over and Hand Back, and the bridge that lets the phone draw its own controls",
         "server/desks.test.ts — tests the stream's lifecycle: starts once, falls back when it can't start, stops when idle",
         "web/src/components/Screen.tsx — the glass sheet for a screen: the onto computer's, an agent's desk, or another paired computer's (an iframe of its /desk/view)",
         "server/deskHosts.ts — host list with status, agent desks, removing, and making a Linux computer a host over SSH",
@@ -2764,7 +2764,8 @@
         "Server runtime and transport — server/desks.ts starts this helper, reads its port line, and talks to the gateway it opens",
         "Agent chats — server/deskMcp.ts gives each chat the desk tools over HTTP at /desk-mcp/<chat> and /desk-call/<chat>",
         "Bridge — the desks it serves are the same screen-driving capability the bridge exposes; the bridge's instructions now mark it as the fallback for desk work",
-        "iPhone companion app — the phone lists screens at GET /desk/screens and opens /desk/view in a pinned WKWebView; server/deskTouch.ts in that page turns touches into the element's input and takes the phone's keyboard (ruriType, ruriKey)"
+        "iPhone companion app — the phone lists screens at GET /desk/screens and opens /desk/view in a pinned WKWebView; server/deskTouch.ts in that page turns touches into the element's input and takes the phone's keyboard (ruriType, ruriKey)",
+        "Desktop app — desktop/main.ts hosts the same screen view in the window, fed by the same stream"
       ]
     }
   },

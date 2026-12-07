@@ -20,7 +20,7 @@ A desktop app for macOS and Linux for managing projects — each one lead agent 
 9. **Terminals, agents and integrations** — Composer terminals, background scripts, crew agents, music and harness integrations. (`server/, server/handlers/, scripts/ · 22 files`) → `.ruri/layers/terminals-agents-integrations.md`
 10. **Server runtime and transport** — Node HTTP+WebSocket server, routing, auth, uploads, secrets, gauges and shared stores. (`server/, scripts/, scripts/lib/ +2 · 11 files`) → `.ruri/layers/server-runtime-transport.md`
 11. **Agent harnesses** — yagami AgentSession to installed claude/Codex/OpenCode/Gemini/ACP CLIs, models, small-model layer (`server/, scripts/ · 17 files`) → `.ruri/layers/harnesses.md`
-12. **Bridge** — Hidden Chromium over CDP plus native apps over Accessibility, previews above composer (`server/, desktop/ · 16 files`) → `.ruri/layers/bridge.md`
+12. **Bridge** — Hidden Chromium over CDP plus native apps over Accessibility, previews above composer (`server/, desktop/ · 17 files`) → `.ruri/layers/bridge.md`
 13. **iPhone companion app** — SwiftUI phone app talking to the Mac server over its socket: chat, queue, send-now, Stop; XCUITests and TestFlight build (`ios/`) → `.ruri/layers/iphone-companion-app.md`
 14. **Terminal window (ruri tui)** — The desktop window in a terminal: an Ink client of the same server with sidebar, live chat, queue, cards and pickers (`tui/`) → `.ruri/layers/terminal-window-ruri-tui.md`
 15. **Screen helper (desk)** — Go helper that bundles bangboo as a library for live screen view of other computers (`desk/, scripts/, server/ +2 · 4 files`) → `.ruri/layers/screen-helper-desk.md`

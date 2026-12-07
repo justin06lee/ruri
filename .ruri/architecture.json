@@ -342,7 +342,8 @@
         "desktop/headless.ts",
         "desktop/forwards.ts",
         "desktop/preload.ts",
-        "desktop/move.ts"
+        "desktop/move.ts",
+        "desktop/serverProcess.ts"
       ]
     },
     {
@@ -364,14 +365,14 @@
     {
       "name": "Screen helper (desk)",
       "what": "Go helper that bundles bangboo as a library for live screen view of other computers",
+      "slug": "screen-helper-desk",
       "paths": [
         "desk/",
         "scripts/build-desk.ts",
         "server/desks.ts",
         "server/handlers/devices.ts",
         "web/src/components/Screen.tsx"
-      ],
-      "slug": "screen-helper-desk"
+      ]
     }
   ],
   "flows": [
@@ -642,7 +643,7 @@
       ]
     },
     "navigation-projects": {
-      "summary": "This layer moves the user between projects: a sidebar row per project (its lead behind it, the count of teammates at work beside it), HomeBoard projects overview, ⌘K/right-Option Switcher, per-chat Queue list, Rapid Fire line, SessionControls pickers, and Player music bar. It is built as presentational React components over the app store (useRuri/send) plus three small libs (fuzzy scoring, run-note staleness, Web Audio engine). Newcomers must grasp that a project is one chat for the user, its lead; its team's members never show here as their own rows, and these components navigate and display state but never own turn execution.",
+      "summary": "This layer moves the user between projects and computers: a sidebar row per project (its lead behind it, the count of teammates at work beside it), a bottom-left computers menu, the HomeBoard projects overview, the ⌘K/right-Option Switcher, the per-chat Queue list, the Rapid Fire line, SessionControls pickers and the Player music bar. It is built as presentational React components over the app store (useRuri/send) plus three small libs (fuzzy scoring, run-note staleness, Web Audio engine). A newcomer must grasp that a project is one chat for the user, its lead; its team's members never show here as their own rows. These components navigate and display state, but they never own turn execution or the project move itself, which the server and desktop shell run.",
       "map": [
         {
           "name": "Sidebar project rows (one a project, its lead), folders nested to any depth, the order you drag them into, and a folder's agent button",
@@ -655,6 +656,20 @@
           "name": "Team-at-work dragon and count (row and Projects row)",
           "files": [
             "web/src/components/Sidebar.tsx"
+          ]
+        },
+        {
+          "name": "Computers menu (bottom-left of the sidebar): switch computer, and the move's progress line",
+          "files": [
+            "web/src/components/Computers.tsx",
+            "web/src/components/Sidebar.tsx"
+          ]
+        },
+        {
+          "name": "A project's right-click menu (drawing, folder, live components, Move to another computer)",
+          "files": [
+            "web/src/components/Sidebar.tsx",
+            "web/src/components/Computers.tsx"
           ]
         },
         {
@@ -688,24 +703,6 @@
           "files": [
             "web/src/components/SessionControls.tsx"
           ]
-        },
-        {
-          "name": "Fuzzy search scoring",
-          "files": [
-            "web/src/lib/fuzzy.ts"
-          ]
-        },
-        {
-          "name": "Background-run notes and timestamps",
-          "files": [
-            "web/src/lib/runNote.ts"
-          ]
-        },
-        {
-          "name": "A project's right-click menu (drawing, folder, live components)",
-          "files": [
-            "web/src/components/Sidebar.tsx"
-          ]
         }
       ],
       "flows": [
@@ -716,6 +713,16 @@
             "Chat pane renders that chat's transcript; a retired or refreshed teammate falls back to its lead (stillShown)",
             "The project's row is active while any of its sessions is open",
             "Unread pips and recent-note lines update from store (teammates' turns wear none, leadFor)"
+          ]
+        },
+        {
+          "name": "Move a project to another computer",
+          "steps": [
+            "Right-click a project row and choose Move to, then the other computer",
+            "The sidebar's confirm dialog asks before anything starts",
+            "The move runs outside this layer (desktop/move.ts, server/moveProject.ts); its progress line shows at the computers menu, bottom-left",
+            "The server refuses the move while one of the project's chats is working, and the refusal is shown here",
+            "Once it opens on the other computer, the window follows the project there"
           ]
         },
         {
@@ -746,27 +753,18 @@
             "the server changes the one layout value through shared/sidebar.ts and broadcasts sidebar",
             "every window draws it from the store"
           ]
-        },
-        {
-          "name": "Send a queued prompt now",
-          "steps": [
-            "press and hold its card for CUT_IN_HOLD_MS (the composer's cut-in hold), the card filling from its left edge with its words dimmed; letting go early runs the fill back out",
-            "queue_now {projectId, itemId}",
-            "the server sends it in place of the running turn, the rest keeping their order"
-          ]
         }
       ],
       "files": [
-        "web/src/components/Sidebar.tsx — project rows and FolderRow (fold, rename, remove), dragging to arrange, RowMenu (the right-click menu), team-at-work dragons and counts (teamAtWork), star/hide/remove, Home and Projects rows, account bar",
+        "web/src/components/Sidebar.tsx — project rows and FolderRow (fold, rename, remove), dragging to arrange, RowMenu (the right-click menu with Move to), team-at-work dragons and counts (teamAtWork), star/hide/remove, Home and Projects rows, account bar",
+        "web/src/components/Computers.tsx — bottom-left computers menu that replaces the account name, with the move's progress line",
         "web/src/components/HomeBoard.tsx — HomeTab/HomeDeck/ProjectsPage grid of per-project cards: the lead's last lines (LeadLines), the whole team's status",
         "web/src/components/Switcher.tsx — ⌘K/right-Option fuzzy search over places and projects, each opening its lead",
         "web/src/components/Queue.tsx — QueuedList/QueueStandby editable held-prompt cards with drag reorder/merge and the hold-to-send fill",
         "web/src/components/RapidFire.tsx — RapidFire/useRapidFire/RapidBar: one project at a time, each its lead",
         "web/src/components/SessionControls.tsx — composer's per-chat model/effort/permission pickers",
         "web/src/components/Player.tsx — music bar, waveform, seek/volume over AudioEngine",
-        "web/src/lib/audio.ts — two-deck Web Audio engine with crossfade, shuffle, repeat; streams /music/track",
-        "web/src/lib/fuzzy.ts — score() ranked matcher for the switcher",
-        "web/src/lib/runNote.ts — useNoteStale/FINAL_NOTE_MS/since() for background-run last words"
+        "web/src/lib/audio.ts — two-deck Web Audio engine with crossfade, shuffle, repeat; streams /music/track"
       ],
       "rules": [
         "HomeBoard never animates: streaming reply words and anything moving belong only to the open chat.",
@@ -776,15 +774,15 @@
         "Switcher opens on right-Option tap alone; Option held for shortcuts (e.g. ⌥→) must not open it.",
         "Finished run notes expire after FINAL_NOTE_MS (25s) so stale results don't linger across opens.",
         "Row dragons and counts show the team's work, never the lead's: one predicate (teamAtWork in Sidebar.tsx) — every session but leadOf, liaison included, isBusy — lights a project row's dragon, its count and the Projects row; only the remove confirmation still counts the lead.",
-        "A question or permission card the lead is waiting on does not light the sidebar row; the unread dot marks the lead's reply instead.",
-        "The sidebar's order and folders are the server's one value (sidebar in projects.json): change it only by sending sidebar_move / folder_* and never sort rows here — a star marks a project but no longer moves it."
+        "A question or permission card the lead is waiting on does not light the sidebar row; the unread dot marks the lead's reply instead."
       ],
       "edges": [
         "App shell, state and tooling — reads/writes store via useRuri/send/setActive/composeInto and prefs via getPref/setPref",
         "Protocol — all entities typed in shared/protocol.ts (Project, SessionInfo, QueuedPrompt, Playlist/Track, HOME_ID)",
         "Conversation — RapidFire and Queue hand channels/prompts to the ordinary chat pane and composer",
         "Chat runs and queue — QueuedList mirrors server turn queue/held state; dispatches through send",
-        "Management — HomeBoard embeds StatisticsPage for the cost question split off the board"
+        "Management — HomeBoard embeds StatisticsPage for the cost question split off the board",
+        "Devices and moves — the computers menu reads paired computers and move progress from the store (web/src/lib/shell.ts); the move itself runs in desktop/move.ts and server/moveProject.ts"
       ]
     },
     "management-pages": {
@@ -1408,7 +1406,7 @@
       ]
     },
     "projects-memory-history": {
-      "summary": "This layer owns project sessions and everything remembered about them: sessions/chats in projects.json (with the sidebar's order and folders), live transcripts plus history with stable exchange numbers, per-prompt file checkpoints, the project memory, project-wide recall, and the .ruri briefs and sheets. The memory is an append-only event log per project (memory/<id>.jsonl) whose current lines are written to briefs.json; every finished turn is folded in by the memory model as ops, and each line is checked against the code it names. A newcomer must grasp the split: the live session file is rewritten per event, history JSONL is append-only by compaction, the memory changes only through its log, briefs are assembled at send time without calling a model, leads are pure delegators with a hidden liaison for cross-project work, and compaction is the agent's own call, with a notice at its point (500k for a project's own chat) and at four fifths of its window; ruri compacts by itself only at the top of the window. `/clear` starts a fresh session with nothing carried over, and the old conversation folds into history rather than being deleted.",
+      "summary": "This layer owns project sessions and everything remembered about them: sessions/chats in projects.json (with the sidebar's order and folders), live transcripts plus history with stable exchange numbers, per-prompt file checkpoints, the project memory, project-wide recall, the .ruri briefs and sheets, and moving a project with its chats to another computer. The memory is an append-only event log per project (memory/<id>.jsonl) whose current lines are written to briefs.json; every finished turn is folded in by the memory model as ops, and each line is checked against the code it names. A newcomer must grasp the split: the live session file is rewritten per event, history JSONL is append-only by compaction, the memory changes only through its log, briefs are assembled at send time without calling a model, leads are pure delegators with a hidden liaison for cross-project work, and compaction is the agent's own call, with a notice at its point (500k for a project's own chat) and at four fifths of its window; ruri compacts by itself only at the top of the window. `/clear` starts a fresh session with nothing carried over, and the old conversation folds into history rather than being deleted.",
       "map": [
         {
           "name": "Projects (open/close/rename/star/hide), sidebar folders and their layout, leads and the hidden liaison, and their teams' members (stop/refresh/restart/retire, closeMember, the one teardown forgetChat)",
@@ -1463,14 +1461,6 @@
             "server/notes.ts",
             "server/handlers/boards.ts"
           ]
-        },
-        {
-          "name": "Clearing a chat with /clear (fresh session, no carried brief, old conversation folded to history)",
-          "files": [
-            "server/handoff.ts",
-            "server/archive.ts",
-            "server/compaction.ts"
-          ]
         }
       ],
       "flows": [
@@ -1504,14 +1494,14 @@
         }
       ],
       "files": [
-        "server/projects.ts — ProjectStore over projects.json plus per-chat session settings; a project's lead first and its members with duty and layers, plus the hidden liaison session (formTeams at launch, addMember, setMember)",
-        "server/handlers/projects.ts — socket moves for projects, sidebar folder moves, a member off its team (closeMember), an outside chat brought in as a teammate, and a project's account pick",
+        "server/projects.ts — ProjectStore over projects.json plus per-chat session settings; a project's lead first and its members with duty and layers, plus the hidden liaison session (formTeams at launch, addMember, setMember, adopt for a moved project)",
+        "server/handlers/projects.ts — socket moves for projects, sidebar folder moves, a member off its team (closeMember), an outside chat brought in as a teammate, a project's account pick, and the Move to request",
+        "server/moveProject.ts — exports a project's code, chats, memory, library and pictures and imports them on the other computer",
         "server/recent.ts — lists Codex rollouts from one account's home for recent import",
         "server/finder.ts — find_project lookup of projects by name, the fallback Home uses when a project is hard to locate",
         "server/archive.ts — live sessions/<id>.json plus append-only history/<id>.jsonl and turn summaries",
         "server/checkpoints.ts — per-prompt hidden git commits and rewind",
-        "server/compaction.ts — briefs within the token budget, state lines, anchored digest sections",
-        "server/handoff.ts — builds the brief carried across compaction and decides when /clear carries none"
+        "server/compaction.ts — briefs within the token budget, state lines, anchored digest sections"
       ],
       "rules": [
         "Nothing except compaction and /clear appends to history/<id>.jsonl; live session file is the only rewritten transcript.",
@@ -1524,8 +1514,8 @@
       "edges": [
         "Chat runs and queue — supplies prompts, turns, events and rewind entry points this layer archives and checkpoints",
         "Protocol — TranscriptEvent, TurnSummary, MemoryLine, Project/Session and brief sheet types in shared/protocol.ts; the sidebar folder messages and layout in the snapshot also live there",
-        "Server runtime and transport — routing, auth, uploads and stores hosting projects/handlers endpoints",
-        "Sidebar UI — folder layout computed by shared/sidebar.ts and shown in web/src/components/Sidebar.tsx; folder moves reach server/handlers/projects.ts over the socket",
+        "Server runtime and transport — routing, auth, uploads and stores hosting projects/handlers endpoints; the move's receiving side is an endpoint behind the sharing door's full key",
+        "Sidebar UI — folder layout computed by shared/sidebar.ts and shown in web/src/components/Sidebar.tsx; folder moves and Move to reach server/handlers/projects.ts over the socket",
         "Accounts — a project's account is set over the socket in server/handlers/projects.ts; recent import reads Codex rollouts from the chosen account's home (server/recent.ts)"
       ]
     },
@@ -2031,7 +2021,7 @@
         "server/projectWatch.ts — notices a project finishing or getting stuck",
         "server/uploads.ts — stores prompt attachments under the uploads dir with safe unique names",
         "server/heic.ts — converts HEIC/HEIF photos to JPEG, capped at 4096px a side",
-        "server/readable.ts — serves uploads back to windows, HEIC as JPEG",
+        "server/readable.ts — serves pictures transcripts showed (HEIC as JPEG), from ruri's kept copy once the file is gone",
         "server/drafts.ts — prompt-box text and attachments, held on the Mac"
       ],
       "rules": [

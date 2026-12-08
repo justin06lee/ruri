@@ -80,6 +80,40 @@ if [ -z "$BIN" ] && ! alive; then
   BIN="$HOME/.local/opt/ruri/ruri"
 fi
 
+# The user service that keeps it running. A desktop session (KDE, GNOME)
+# hands its DISPLAY and WAYLAND_DISPLAY to the user's systemd, and a
+# service started while someone is logged in would inherit them: ruri would
+# open on that session's screen rather than serve with none, and go down
+# with it at logout. It is told of no screen, always; a ruri opened on the
+# screen later takes over from it (desktop/main.ts).
+UNIT="$HOME/.config/systemd/user/ruri.service"
+write_unit() {
+  mkdir -p "$HOME/.config/systemd/user"
+  cat >"$UNIT" <<UNIT
+[Unit]
+Description=ruri, for your other devices
+After=network-online.target
+
+[Service]
+ExecStart="$BIN" --serve
+UnsetEnvironment=DISPLAY WAYLAND_DISPLAY XAUTHORITY
+Restart=on-failure
+RestartSec=5
+# a ruri opened on this screen takes over from this one (desktop/main.ts)
+KillMode=process
+
+[Install]
+WantedBy=default.target
+UNIT
+}
+
+# A unit an older ruri wrote is brought up to date in place, for its next
+# start; the ruri it runs now is left as it is.
+if [ "$OS" = Linux ] && [ -n "$BIN" ] && [ -f "$UNIT" ] && ! grep -q '^UnsetEnvironment=' "$UNIT"; then
+  write_unit
+  systemctl --user daemon-reload >/dev/null 2>&1 || true
+fi
+
 # Not running: started, and kept running for good — at boot, with or
 # without anyone logged in at its screen. A ruri already running there is
 # left as it was started.
@@ -98,23 +132,7 @@ if ! alive; then
 </dict></plist>
 PLIST
   elif command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
-    UNIT="$HOME/.config/systemd/user/ruri.service"
-    mkdir -p "$HOME/.config/systemd/user"
-    cat >"$UNIT" <<UNIT
-[Unit]
-Description=ruri, for your other devices
-After=network-online.target
-
-[Service]
-ExecStart="$BIN" --serve
-Restart=on-failure
-RestartSec=5
-# a ruri opened on this screen takes over from this one (desktop/main.ts)
-KillMode=process
-
-[Install]
-WantedBy=default.target
-UNIT
+    write_unit
     systemctl --user daemon-reload >/dev/null 2>&1
     systemctl --user enable ruri.service >/dev/null 2>&1
     loginctl enable-linger "$(id -un)" >/dev/null 2>&1 || true

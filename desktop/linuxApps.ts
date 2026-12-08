@@ -92,7 +92,7 @@ function requireX11(doing: string): void {
     (!process.env["DISPLAY"] && process.env["WAYLAND_DISPLAY"])
   ) {
     throw new Error(
-      `${doing} needs an X11 session: this desktop runs Wayland, where one app cannot see, photograph or drive another's windows. Web pages (web_open) and Electron apps (app_launch with a command) still work; for native apps the user can pick "Ubuntu on Xorg" at the login screen.`,
+      `${doing} needs an X11 session: this desktop runs Wayland, where one app cannot see, photograph or drive another's windows. Web pages (web_open) and Electron apps (app_launch with a command) still work; for native apps the user can pick an X11 session ("Ubuntu on Xorg", "Plasma (X11)") at the login screen.`,
     );
   }
   if (!process.env["DISPLAY"])
@@ -106,7 +106,7 @@ async function xdotool(args: string[], timeoutMs = 8_000): Promise<string> {
   } catch (err) {
     if (err instanceof Error && /not installed/.test(err.message)) {
       throw new Error(
-        "driving native apps needs xdotool — ask the user to install it (sudo apt install xdotool)",
+        "driving native apps needs xdotool — ask the user to install it (the xdotool package, or `make` in ruri's checkout installs it)",
         {
           cause: err,
         },
@@ -339,7 +339,7 @@ export async function captureNative(app: AppHandle): Promise<{ png: Buffer; titl
     return { png, title };
   } catch (err) {
     throw new Error(
-      `couldn't photograph ${app.app}: ${err instanceof Error ? err.message : String(err)} (the X server's copy needs ImageMagick: sudo apt install imagemagick)`,
+      `couldn't photograph ${app.app}: ${err instanceof Error ? err.message : String(err)} (the X server's copy needs ImageMagick: the imagemagick package)`,
       { cause: err },
     );
   }
@@ -614,7 +614,7 @@ async function atspi(
     }
     if (/No module named 'gi'|not installed/.test(text)) {
       throw new Error(
-        `${doing} needs python3 with the GObject bindings — ask the user to install them (sudo apt install python3-gi)`,
+        `${doing} needs python3 with the GObject bindings — ask the user to install them (python3-gi on Debian and Ubuntu, python-gobject on Arch, python3-gobject on Fedora)`,
         { cause: err },
       );
     }

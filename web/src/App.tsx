@@ -105,7 +105,6 @@ export function App() {
       <Prewarm />
       <Sidebar />
       <Switcher />
-      <Screen />
       {settingsOpen ? (
         <Settings onClose={() => setSettingsOpen(false)} />
       ) : projectsOpen ? (
@@ -124,6 +123,10 @@ export function App() {
           <div className="rapid-intro-name">{rapid.intro}</div>
         </div>
       )}
+      {/* last, so its close button is last: macOS takes the window's drag
+          regions in page order, not stacking order, so a drag region after
+          it (the chat's header, under the sheet's head) swallowed the click */}
+      <Screen />
     </div>
   );
 }

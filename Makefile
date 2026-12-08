@@ -241,7 +241,8 @@ sandbox:
 # sessions run), and the bridge's hands for native apps — xdotool and
 # wmctrl for windows, python3's GObject bindings to speak AT-SPI to their
 # controls and xprop to find the display's accessibility bus, ImageMagick
-# for pictures off the X server. Each is `command:apt:pacman:dnf` — the
+# for pictures off the X server, and GStreamer for a Wayland screen.
+# Each is `command:apt:pacman:dnf` — the
 # package that brings it, by each package manager's own name. Installed
 # with whichever of apt (Debian, Ubuntu), pacman (Arch) and dnf (Fedora)
 # is there (sudo, only when something is missing); elsewhere, named.
@@ -250,6 +251,12 @@ LINUX_DEPS := expect:expect:expect:expect curl:curl:curl:curl \
   xprop:x11-utils:xorg-xprop:xprop import:imagemagick:imagemagick:ImageMagick
 # python3's GObject bindings, by the same three names
 LINUX_GI := python3-gi:python-gobject:python3-gobject
+# a Wayland desktop's screen, which the screen helper reads from the portal's
+# PipeWire stream with GStreamer: gst-launch, the base plugins (videoconvert)
+# and the PipeWire one (pipewiresrc), by the same three names
+LINUX_GST_TOOLS := gstreamer1.0-tools:gstreamer:gstreamer1
+LINUX_GST_BASE := gstreamer1.0-plugins-base:gst-plugins-base:gstreamer1-plugins-base
+LINUX_GST_PIPEWIRE := gstreamer1.0-pipewire:gst-plugin-pipewire:pipewire-gstreamer
 linux-deps:
 	@if command -v apt-get >/dev/null 2>&1; then pm=apt; \
 	elif command -v pacman >/dev/null 2>&1; then pm=pacman; \
@@ -261,6 +268,9 @@ linux-deps:
 	  command -v $${d%%:*} >/dev/null 2>&1 || missing="$$missing $$(echo $$d | cut -d: -f$$n)"; \
 	done; \
 	python3 -c 'from gi.repository import Gio' 2>/dev/null || missing="$$missing $$(echo $(LINUX_GI) | cut -d: -f$$((n - 1)))"; \
+	command -v gst-launch-1.0 >/dev/null 2>&1 || missing="$$missing $$(echo $(LINUX_GST_TOOLS) | cut -d: -f$$((n - 1)))"; \
+	gst-inspect-1.0 --exists videoconvert 2>/dev/null || missing="$$missing $$(echo $(LINUX_GST_BASE) | cut -d: -f$$((n - 1)))"; \
+	gst-inspect-1.0 --exists pipewiresrc 2>/dev/null || missing="$$missing $$(echo $(LINUX_GST_PIPEWIRE) | cut -d: -f$$((n - 1)))"; \
 	[ -z "$$missing" ] && exit 0; \
 	case $$pm in \
 	  apt) install="sudo apt-get install -y" ;; \
@@ -269,7 +279,7 @@ linux-deps:
 	  *) echo "ruri would like:$$missing — install them with your package manager"; exit 0 ;; \
 	esac; \
 	echo "installing what ruri uses on Linux:$$missing (sudo)"; \
-	$$install $$missing || echo "could not install$$missing — terminals or the bridge's native apps will say what they lack"
+	$$install $$missing || echo "could not install$$missing — terminals, the bridge's native apps or a Wayland screen will say what they lack"
 
 apparmor-profile:
 	@printf '%s\n' 'abi <abi/4.0>,' 'include <tunables/global>' '' \

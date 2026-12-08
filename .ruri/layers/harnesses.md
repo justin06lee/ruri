@@ -8,7 +8,8 @@ This layer drives installed coding CLIs (claude/codex/opencode/gemini/ACP) throu
 ## Where to change what
 
 - **Harness sessions and prompt turns:** server/sessions.ts, server/providers.ts, server/blocked.ts
-- **Accounts: per-account config dirs and sign-in:** server/accounts.ts, server/accountStatus.ts, server/sessions.ts
+- **Accounts: config dirs, sign-in and removal:** server/accounts.ts, server/accountStatus.ts, server/sessions.ts
+- **Signed-out account message in chat:** server/sessions.ts, server/accounts.ts
 - **Chat model and account switching by agents (list_accounts, set_chat_model):** server/sessions.ts, server/models.ts, server/accounts.ts
 - **Model catalog, defaults and picker:** server/modelCatalog.ts, server/models.ts, server/providers.ts
 - **Provider registry and startup probing:** server/providers.ts, server/models.ts
@@ -18,21 +19,19 @@ This layer drives installed coding CLIs (claude/codex/opencode/gemini/ACP) throu
 - **Subagent cards, team roster and logs:** server/agents.ts, server/sessions.ts, scripts/subagents.ts
 - **Harness CLI auto-update:** server/updater.ts
 - **ACP/OpenCode startup retry (locked DB / dead warm process):** scripts/acp-start.ts
-- **Lost/dead Claude session recovery:** scripts/lost-session.ts, server/sessions.ts
-- **Cross-harness event and session parity checks:** scripts/provider-events.ts, scripts/provider-session.ts, scripts/provider-check.ts
 
 ## How it works
 
 - **Prompt turn through a harness:** SessionManager builds/resumes provider session in server/sessions.ts → Session's account (project or Home pick) supplies the CLI config dir → ProviderRegistry resolves harness via server/providers.ts → yagami CLI session streams AgentEvents → sessions.ts normalizes to TranscriptEvents (text, tool chips, patches, questions) → Usage/limits recorded, reply finalized
 - **Account or model switch on a live chat:** Agent asks to switch a chat's model, effort or account (set_chat_model) → Switch is checked against listed models and signed-in accounts only → Chat's model/account is stored and applies from its next turn → An idle chat's process is restarted so the new account really takes effect; a running turn is not cut off
 - **Account sign-in:** Settings → Accounts Sign in opens a shell tab running the CLI's own login command → accountStatus.ts reads the CLI's sign-in state (claude auth status --json, parsed from stdout even on exit 1) → Shell closes once signed in; the account row shows identity and plan
+- **Account removal:** Settings → Accounts Remove on any account except each harness's default → accounts.ts drops an added account from accounts.json, or hides a built-in one, leaving its folder and sign-in on disk → Projects and chats on the removed account fall back to the harness default account → A later add with the same name restores a hidden built-in
 - **Small-model background call:** sessions.ts or memory layer requests title/summary/split → server/smallmodel.ts picks the catalog's newest small model, RURI_SMALL_MODEL fallback, then the catalog default → yagami engine.stream over the signed-in CLI, aborted at a deadline (60s + 20ms/token), stalled model rests and the fallback answers → Result folded back (title, summary, tracker items); skipped when RURI_NO_MEMORY=1
-- **Subagent spawn to card:** Harness emits spawn/task tool call → sessions.ts creates card with SubagentState → Budget gate admits the teammate (teams capped, one-at-a-time waits for a slot) → Agent work streams to per-agent log in server/agents.ts → Card updates in place; report ends it; idle teammates sleep and wake on message; dead process marked stopped
 
 ## Key files
 
-- server/sessions.ts — SessionManager: owns AgentSession lifecycle, event-to-transcript translation, permissions, usage, and idle restart on account change
-- server/accounts.ts — account store in accounts.json with built-in work and personal accounts and their config dirs
+- server/sessions.ts — SessionManager: owns AgentSession lifecycle, event-to-transcript translation, permissions, usage, idle restart on account change, and the signed-out account message
+- server/accounts.ts — account store in accounts.json with built-in work and personal accounts, their config dirs, and removal that hides built-ins
 - server/accountStatus.ts — per-CLI sign-in status reader and sign-in/sign-out commands
 - server/providers.ts — ProviderRegistry: creates/loads yagami providers, parses model refs, capability mapping
 - server/models.ts — Models: startup-probed Claude + harness model picker, live-session replacement
@@ -43,7 +42,6 @@ This layer drives installed coding CLIs (claude/codex/opencode/gemini/ACP) throu
 - server/updater.ts — hourly CLI self-update via native updater/bun/npm/brew, never under a running turn
 - scripts/provider-events.ts — harness-free fake-provider transcript parity check
 - scripts/provider-session.ts — real-harness tool-chip/patch/gauge/rewind parity check
-- scripts/acp-start.ts — ACP restart on closed-pipe/locked-DB startup death
 
 ## Rules and traps
 
@@ -57,14 +55,14 @@ This layer drives installed coding CLIs (claude/codex/opencode/gemini/ACP) throu
 - ACP startup failures (locked SQLite, dead warm process) are retried, not surfaced as turn failures.
 - The account's CLAUDE_CONFIG_DIR or CODEX_HOME is set last in the launch env so nothing else can override it.
 - The built-in work account leaves its dir unset so it keeps Claude's default ~/.claude; personal and other accounts always keep their own dir.
-- Claude's signed-out auth status still prints JSON with exit code 1, so the status parser reads stdout regardless of exit code.
 
 ## What it talks to
 
 - Chat runs and queue — consumes SessionManager turns and TranscriptEvents over the socket
 - Talk and agent switching — list_accounts and set_chat_model (server/chatSwitch.ts) change a chat's model, effort or account; limit failures reach the sender through the talk layer
 - Projects, memory and history — supplies checkpoints/rewind files and receives small-model summaries, titles, folds
-- Projects and chats — a project's or chat's account is passed into session launch to set the CLI config dir
+- Projects and chats — a project's or chat's account is passed into session launch to set the CLI config dir; removing an account moves them back to the default
 - Protocol — every transcript, question, model-choice and subagent message is typed in shared/protocol.ts
+- Settings Accounts page — web/src/components/Accounts.tsx shows accounts and sends remove, add and sign-in requests to accounts.ts
 - Library, skills and sweeps — skills/sweeps feed harness session context and tools
 - Terminals, agents and integrations — Home manager agent drives app actions via MCP or .ruri/open.jsonl drop file; Sign in opens a shell tab running the CLI's own login

@@ -133,17 +133,19 @@ func serveMCP(ctx context.Context) error {
 }
 
 // check answers whether this computer's screen works as a desk: one frame
-// and the pointer. What is missing is said as it is (macOS's grants).
+// and the pointer — or, on a Wayland desktop, whose portal asks the person
+// at the screen before sharing it, everything short of asking, so opening a
+// menu never puts a question on somebody's screen. What is missing is said
+// as it is (macOS's grants, GStreamer's PipeWire plugin).
 func check() error {
 	answer := map[string]any{"ok": false}
 	d, err := local.Open(local.Person)
 	if err == nil {
 		var w, h int
-		if w, h, err = d.Size(); err == nil {
-			if _, err = d.Capture(false); err == nil {
-				if _, err = d.Cursor(context.Background()); err == nil {
-					answer = map[string]any{"ok": true, "width": w, "height": h}
-				}
+		if w, h, err = d.Ready(); err == nil {
+			answer = map[string]any{"ok": true}
+			if w > 0 && h > 0 {
+				answer["width"], answer["height"] = w, h
 			}
 		}
 	}

@@ -250,7 +250,7 @@ Reaches into: web/src/components/Thinking.tsx:60, web/src/components/ChatPane.ts
 
 ## native-question-box — native question box
 Provider questions and typed forms with masked secret answers, defaults and validation.
-Reaches into: web/src/components/Questions.tsx (at `strokeLinejoin="round"`), shared/questionInput.ts (at `export function questionError(question: AskQuestion, values: string[]): string | undefined {`), server/sessions.ts:1342
+Reaches into: web/src/components/Questions.tsx (at `strokeLinejoin="round"`), shared/questionInput.ts (at `export function questionError(question: AskQuestion, values: string[]): string | undefined {`), server/sessions.ts (at `if (this.pending.size === 0 && this.pendingQuestions.size === 0 && this.status === "permission") {`)
 
 ## live-plan — live plan
 One current provider checklist or proposed plan in the transcript.

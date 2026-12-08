@@ -13,7 +13,7 @@ A desktop app for macOS and Linux for managing projects — each one lead agent 
 2. **Navigation: sidebar, projects and queue** — Moving between projects (each its lead), with sidebar, home board, switcher, queue and rapid fire (`web/src/components/, web/src/lib/ · 10 files`) → `.ruri/layers/navigation-projects.md`
 3. **Management: agents, skills and tracking** — Managing agents, integrations, skills, ideas, talk and cost/tracker pages (`web/src/components/, web/src/lib/, scripts/ · 15 files`) → `.ruri/layers/management-pages.md`
 4. **Appearance: theme, art and component library** — Theming, peek band and hero art, dragon gauges and shared UI pieces (`web/src/components/, web/src/, web/src/lib/ +3 · 24 files`) → `.ruri/layers/appearance-library.md`
-5. **App shell, state and tooling** — App entry, store, prefs, global styles, clocks, fixture and art tuner tooling (`web/src/, web/, ./ +2 · 11 files`) → `.ruri/layers/app-shell.md`
+5. **App shell, state and tooling** — App entry, store, prefs, global styles, clocks, fixture and art tuner tooling (`web/src/, web/, ./ +2 · 12 files`) → `.ruri/layers/app-shell.md`
 6. **Chat runs and queue** — Live prompts, queue, turns, rewind and transcript delivery over the socket. (`server/, server/handlers/, scripts/ · 36 files`) → `.ruri/layers/chat-runs-queue.md`
 7. **Projects, memory and history** — Project sessions, checkpoints, working memory, archive, tracker and briefs. (`server/, server/handlers/, scripts/ · 41 files`) → `.ruri/layers/projects-memory-history.md`
 8. **Library, skills and sweeps** — Component library, skills, repo sweeps and their screenshots. (`server/, server/handlers/, shared/ · 12 files`) → `.ruri/layers/library-skills-sweeps.md`
@@ -82,7 +82,7 @@ A desktop app for macOS and Linux for managing projects — each one lead agent 
 - Subagents and background scripts as live cards, with agent pages, output tracking, and phone running list
 - Chats message across projects with interrupt-or-queue delivery, wait/later/none answers, rules, and approvals
 - Bridge preview and takeover for web pages and native apps
-- MCP servers, plugins, marketplaces, and secrets via Settings
+- MCP servers, plugins, marketplaces, accounts, and secrets via Settings
 - Audited project memory, semantic recall, git state, architecture sheets, session notes, and catchup
 - Arranged sidebar, computer switcher, and split shell pane
 - Component library and design-sheet review: verdicts, pictures, Keep new/old, freshness stamps

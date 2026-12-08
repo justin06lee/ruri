@@ -73,11 +73,43 @@ describe("the screen's session", () => {
     ).toBeUndefined();
   });
 
-  test("a Wayland session is said plainly, not as an X error", () => {
-    const said = screenTrouble({ kind: "wayland", env: {}, desktop: "KDE" }, "BadMatch {…}");
-    expect(said).toContain("KDE on Wayland");
-    expect(said).toContain("only X11");
-    expect(said).not.toContain("BadMatch");
+  test("a Wayland session goes through the portal, on the session's bus", () => {
+    const session = parseProperties("Type=wayland\nDesktop=KDE\n");
+    const got = resolveSession(
+      session,
+      {
+        DISPLAY: ":0",
+        WAYLAND_DISPLAY: "wayland-1",
+        DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/1000/bus",
+        XDG_RUNTIME_DIR: "/run/user/1000",
+      },
+      () => undefined,
+    );
+    expect(got).toEqual({
+      kind: "wayland",
+      env: {
+        DISPLAY: ":0",
+        WAYLAND_DISPLAY: "wayland-1",
+        BANGBOO_DISPLAY: "wayland",
+        DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/1000/bus",
+        XDG_RUNTIME_DIR: "/run/user/1000",
+      },
+      desktop: "KDE",
+    });
+    // told it's Wayland even when the manager doesn't name the display
+    expect(resolveSession({ Type: "wayland" }, {}, () => undefined).env).toEqual({
+      BANGBOO_DISPLAY: "wayland",
+    });
+  });
+
+  test("what a Wayland screen lacks is said in the helper's words", () => {
+    const said = screenTrouble(
+      { kind: "wayland", env: {}, desktop: "KDE" },
+      "showing a Wayland screen needs GStreamer's PipeWire plugin, and it is not installed: install gst-plugin-pipewire (Arch)",
+    );
+    expect(said).toStartWith("Showing a Wayland screen needs");
+    expect(said).toContain("gst-plugin-pipewire");
+    expect(screenTrouble({ kind: "wayland", env: {} }, undefined)).toBe("This screen can't be shown.");
     expect(screenTrouble({ kind: "none", env: {} }, undefined)).toContain("Nobody is logged in");
     expect(screenTrouble({ kind: "x11", env: {} }, "no picture")).toBe("no picture");
   });

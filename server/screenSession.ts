@@ -11,9 +11,11 @@
  * it's the active one) and the systemd user manager's environment, where
  * Plasma, GNOME and most others put DISPLAY and XAUTHORITY as they start.
  * Nobody logged in, and there's no screen to show — said so, rather than an
- * X error. A Wayland session is named as one: the helper drives X11, and a
- * Wayland desktop's XWayland is rootless, with no picture of the whole
- * screen to give.
+ * X error. A Wayland session is shown through the desktop's portal (the
+ * helper's ScreenCast + RemoteDesktop session, read with GStreamer), which
+ * needs the session's D-Bus rather than its display: that goes into the
+ * helper's environment too, with BANGBOO_DISPLAY=wayland so it never mistakes
+ * the session's XWayland for the screen.
  */
 import { execFile } from "node:child_process";
 import * as fs from "node:fs";
@@ -102,8 +104,15 @@ export function resolveSession(
   if (display) env["DISPLAY"] = display;
   const auth = xauthority(managerEnv["XAUTHORITY"]);
   if (auth) env["XAUTHORITY"] = auth;
-  if (kind === "wayland" && managerEnv["WAYLAND_DISPLAY"])
-    env["WAYLAND_DISPLAY"] = managerEnv["WAYLAND_DISPLAY"];
+  if (kind === "wayland") {
+    if (managerEnv["WAYLAND_DISPLAY"]) env["WAYLAND_DISPLAY"] = managerEnv["WAYLAND_DISPLAY"];
+    env["BANGBOO_DISPLAY"] = "wayland";
+  }
+  // the portal answers on the session's bus
+  for (const name of ["DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"]) {
+    const value = managerEnv[name];
+    if (value) env[name] = value;
+  }
   const desktop = session["Desktop"] || managerEnv["XDG_CURRENT_DESKTOP"];
   return { kind, env, ...(desktop ? { desktop } : {}) };
 }
@@ -139,12 +148,10 @@ export function screenTrouble(session: ScreenSession, helperSaid: string | undef
   const name = os.hostname();
   if (session.kind === "none")
     return `Nobody is logged in to ${name}'s screen, so there's nothing to show. Log in there and try again.`;
-  if (session.kind === "wayland") {
-    const desktop = session.desktop ? `${session.desktop} on Wayland` : "a Wayland session";
-    return (
-      `${name} is running ${desktop}, and ruri can show only X11 screens for now. ` +
-      `To share it, log in there to an X11 session (on KDE, “Plasma (X11)”, from the plasma-x11-session package).`
-    );
+  if (session.kind === "wayland" && helperSaid) {
+    // the helper says what's missing (the portal, GStreamer's PipeWire
+    // plugin) in a sentence of its own
+    return helperSaid.charAt(0).toUpperCase() + helperSaid.slice(1);
   }
   return helperSaid ?? "This screen can't be shown.";
 }

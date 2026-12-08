@@ -11,7 +11,7 @@
     "Subagents and background scripts as live cards, with agent pages, output tracking, and phone running list",
     "Chats message across projects with interrupt-or-queue delivery, wait/later/none answers, rules, and approvals",
     "Bridge preview and takeover for web pages and native apps",
-    "MCP servers, plugins, marketplaces, and secrets via Settings",
+    "MCP servers, plugins, marketplaces, accounts, and secrets via Settings",
     "Audited project memory, semantic recall, git state, architecture sheets, session notes, and catchup",
     "Arranged sidebar, computer switcher, and split shell pane",
     "Component library and design-sheet review: verdicts, pictures, Keep new/old, freshness stamps",
@@ -137,7 +137,8 @@
         "scripts/build-main.ts",
         "scripts/make-icon.sh",
         "build/",
-        "scripts/notarize.sh"
+        "scripts/notarize.sh",
+        "scripts/self-update.sh"
       ]
     },
     {
@@ -1065,7 +1066,7 @@
       ]
     },
     "app-shell": {
-      "summary": "This layer is the web app shell: entry HTML, React root, global zustand store with socket wiring, local-first prefs, global theme styles, and the build and tooling scripts. It freezes a window nobody can see (minimised, hidden, another Space, or fully covered, not merely unfocused): inbound updates are held with only the latest kept and applied in one redraw on wake, while agents and terminals keep running. It also holds the computer switcher, which lists every paired computer's screen and running desks, the Devices page for desk hosts, the open-ports control and the full-window remote screen. styles.css carries the manga theme tokens and the glass shapes, and the beat/awake/spin clocks define how anything may move.",
+      "summary": "This layer is the web app shell: entry HTML, React root, global zustand store with socket wiring, local-first prefs, global theme styles, and the build and tooling scripts. It freezes a window nobody can see (minimised, hidden, another Space, or fully covered, not merely unfocused): inbound updates are held with only the latest kept and applied in one redraw on wake, while agents and terminals keep running. It also holds the computer switcher, which lists every paired computer's screen and running desks, the Devices page for desk hosts, the open-ports control and the full-window remote screen. styles.css carries the manga theme tokens and the glass shapes, and the beat/awake/spin clocks define how anything may move. The updater restarts ruri only when no chat is working, and a failed status check must wait just as a busy one does.",
       "map": [
         {
           "name": "App root and page routing",
@@ -1099,9 +1100,16 @@
           ]
         },
         {
+          "name": "Accounts page and Remove per account",
+          "files": [
+            "web/src/components/Accounts.tsx"
+          ]
+        },
+        {
           "name": "Open ports control",
           "files": [
             "web/src/components/OpenPorts.tsx",
+            "web/src/styles.css",
             "web/src/lib/shell.ts",
             "web/src/store.ts"
           ]
@@ -1131,20 +1139,13 @@
           ]
         },
         {
+          "name": "Self-update restart gate",
+          "files": [
+            "scripts/self-update.sh"
+          ]
+        },
+        {
           "name": "Global manga theme and glass styles",
-          "files": [
-            "web/src/styles.css"
-          ]
-        },
-        {
-          "name": "Glass sidebar, top bar and prompt box shapes",
-          "files": [
-            "web/src/styles.css",
-            "web/src/components/Sidebar.tsx"
-          ]
-        },
-        {
-          "name": "Empty-chat prompt box width",
           "files": [
             "web/src/styles.css"
           ]
@@ -1172,6 +1173,15 @@
           ]
         },
         {
+          "name": "Update restart gate",
+          "steps": [
+            "scripts/self-update.sh runs the update and then waits to restart ruri",
+            "it asks ruri every 5 seconds whether any chat is working",
+            "a timed-out or empty check is treated as busy and the restart waits",
+            "the restart goes ahead only on a real answer showing no chat working, or when ruri is not running"
+          ]
+        },
+        {
           "name": "Open a remote computer's screen",
           "steps": [
             "web/src/components/Computers.tsx lists paired computers and running desks, the chosen one shows in the label",
@@ -1190,16 +1200,6 @@
             "the server installs the desk runner on the computer over SSH",
             "hosts that cannot run desks show a plain reason such as ARM"
           ]
-        },
-        {
-          "name": "Design sheet review",
-          "steps": [
-            "project page menu in web/src/components/ChatPane.tsx opens Design sheet beside Components",
-            "web/src/store.ts requests the project's sheet over the protocol and re-reads it every 5 seconds while on screen",
-            "web/src/components/DesignSheet.tsx groups items by layer with the inbox of unsorted components",
-            "a verdict and note are saved per item, with pictures pasted or dropped into the note",
-            "a changed item shows Approved and Now side by side with Keep new / Keep old"
-          ]
         }
       ],
       "files": [
@@ -1212,8 +1212,9 @@
         "web/src/prefs.ts — localStorage-first pref cache in front of server prefs",
         "web/src/components/Computers.tsx — computers menu listing screens and desks, sidebar foot",
         "web/src/components/Devices.tsx — Settings → Devices page for desk hosts and their set-up",
+        "web/src/components/Accounts.tsx — Settings → Accounts list with Remove on every account but each harness's default",
         "web/src/components/Screen.tsx — full-window remote screen for any paired computer",
-        "web/src/components/OpenPorts.tsx — top-bar control for forwarded ports"
+        "web/src/components/OpenPorts.tsx — top-bar port pills in a sideways-scrolling strip"
       ],
       "rules": [
         "No CSS animations for ambient motion — drive steps from lib/beat.ts or lib/spin.ts so Chromium composites one layer instead of repainting at display rate.",
@@ -1861,12 +1862,29 @@
           ]
         },
         {
+          "name": "Accounts (built-in and added, removal, default fallback, signed-out message)",
+          "files": [
+            "server/accounts.ts",
+            "server/sessions.ts",
+            "server/accounts.test.ts",
+            "shared/protocol.ts"
+          ]
+        },
+        {
           "name": "Screens (window and phone), desk tools for chats, ports",
           "files": [
             "server/desks.ts",
             "server/deskMcp.ts",
             "server/sharing.ts",
             "server/handlers/devices.ts"
+          ]
+        },
+        {
+          "name": "Remote screen session state",
+          "files": [
+            "server/screenSession.ts",
+            "server/screenSession.test.ts",
+            "server/desks.ts"
           ]
         },
         {
@@ -1903,22 +1921,6 @@
             "server/handlers/prompts.ts",
             "server/phoneChat.ts",
             "shared/protocol.ts"
-          ]
-        },
-        {
-          "name": "Pictures a session shows, sent to the phone under its replies",
-          "files": [
-            "server/phoneChat.ts",
-            "server/sharing.ts",
-            "server/routes.ts"
-          ]
-        },
-        {
-          "name": "Nested folders in the sidebar layout",
-          "files": [
-            "shared/sidebar.ts",
-            "server/handlers/projects.ts",
-            "server/projects.ts"
           ]
         }
       ],
@@ -1976,14 +1978,14 @@
         "server/server.ts — assembles stores, managers, timers, routes and socket on one port",
         "server/context.ts — the shared ServerContext object every part takes first",
         "server/desks.ts — starts and reaches the desk helper's gateway for remote screens",
+        "server/screenSession.ts — session state for remote screens",
         "server/deskTouch.ts — phone-side touch and control bridge for a remote screen",
         "server/deskMcp.ts — desk tools for chats, served over /desk-mcp and /desk-call",
         "server/deskHosts.ts — lists, removes and sets up desk hosts, including Linux over SSH",
         "server/localDesks.ts — runs desks on this Mac under Apple virtualization, woken on demand",
         "server/tunnel.ts — the /tunnel door that carries forwarded ports for a paired device",
         "server/ports.ts — which ports this user's programs listen on, each given to the project whose folder (real path) holds the program, sent to windows as 'ports'",
-        "shared/sidebar.ts — the sidebar layout, including folders nested to any depth",
-        "server/folderAgents.ts — each folder's agent chat and its own workspace"
+        "server/accounts.ts — built-in and added accounts, their removal and fallback to the default"
       ],
       "rules": [
         "Never put domain logic in routes/socket — dispatch to server/handlers/index.ts; what each message does lives per-domain.",
@@ -1993,8 +1995,9 @@
         "Persist carefully: uploads as URL-backed files, never inline base64 in transcript events; stores keep their config folder fixed when created.",
         "HEIC/HEIF is converted to JPEG on upload and again when served; a HEIC file must never reach a window as-is.",
         "Saved sidebar layouts from before folder nesting must still load unchanged.",
-        "Session picture names must retain their file extensions so the phone's Quick Look can identify the image format.",
-        "A chat's account or model change must restart its idle process; otherwise the old account keeps serving turns and can hit the same limit again."
+        "Session picture names keep their extensions: the phone's Quick Look reads the format from them.",
+        "A chat's account or model change restarts its idle process, or the old account keeps serving turns.",
+        "Wayland asks at the screen once; helper check never captures."
       ],
       "edges": [
         "Protocol — every socket message is typed and validated in shared/protocol.ts and shared/clientSchema.ts",
@@ -2005,7 +2008,7 @@
         "Terminal app — reads the nested sidebar layout from shared/sidebar.ts",
         "Component library (mycelium) — design sheet handlers start each project's playground and relay its sheet API",
         "Screen helper (desk/) — server/desks.ts launches the Go helper that streams a computer's screen; hollow runs as the Linux desk host and on this Mac",
-        "Web window — the screen and ports views call /desk/ at the server's base address; Settings → Devices and the computers menu read the desk host list and running desks"
+        "Web window — the screen and ports views call /desk/ at the server's base address; Settings → Devices and the computers menu read the desk host list and running desks; Settings → Accounts lists accounts and sends removals through the protocol"
       ]
     },
     "harnesses": {
@@ -2020,11 +2023,18 @@
           ]
         },
         {
-          "name": "Accounts: per-account config dirs and sign-in",
+          "name": "Accounts: config dirs, sign-in and removal",
           "files": [
             "server/accounts.ts",
             "server/accountStatus.ts",
             "server/sessions.ts"
+          ]
+        },
+        {
+          "name": "Signed-out account message in chat",
+          "files": [
+            "server/sessions.ts",
+            "server/accounts.ts"
           ]
         },
         {
@@ -2091,21 +2101,6 @@
           "files": [
             "scripts/acp-start.ts"
           ]
-        },
-        {
-          "name": "Lost/dead Claude session recovery",
-          "files": [
-            "scripts/lost-session.ts",
-            "server/sessions.ts"
-          ]
-        },
-        {
-          "name": "Cross-harness event and session parity checks",
-          "files": [
-            "scripts/provider-events.ts",
-            "scripts/provider-session.ts",
-            "scripts/provider-check.ts"
-          ]
         }
       ],
       "flows": [
@@ -2138,6 +2133,15 @@
           ]
         },
         {
+          "name": "Account removal",
+          "steps": [
+            "Settings → Accounts Remove on any account except each harness's default",
+            "accounts.ts drops an added account from accounts.json, or hides a built-in one, leaving its folder and sign-in on disk",
+            "Projects and chats on the removed account fall back to the harness default account",
+            "A later add with the same name restores a hidden built-in"
+          ]
+        },
+        {
           "name": "Small-model background call",
           "steps": [
             "sessions.ts or memory layer requests title/summary/split",
@@ -2145,21 +2149,11 @@
             "yagami engine.stream over the signed-in CLI, aborted at a deadline (60s + 20ms/token), stalled model rests and the fallback answers",
             "Result folded back (title, summary, tracker items); skipped when RURI_NO_MEMORY=1"
           ]
-        },
-        {
-          "name": "Subagent spawn to card",
-          "steps": [
-            "Harness emits spawn/task tool call",
-            "sessions.ts creates card with SubagentState",
-            "Budget gate admits the teammate (teams capped, one-at-a-time waits for a slot)",
-            "Agent work streams to per-agent log in server/agents.ts",
-            "Card updates in place; report ends it; idle teammates sleep and wake on message; dead process marked stopped"
-          ]
         }
       ],
       "files": [
-        "server/sessions.ts — SessionManager: owns AgentSession lifecycle, event-to-transcript translation, permissions, usage, and idle restart on account change",
-        "server/accounts.ts — account store in accounts.json with built-in work and personal accounts and their config dirs",
+        "server/sessions.ts — SessionManager: owns AgentSession lifecycle, event-to-transcript translation, permissions, usage, idle restart on account change, and the signed-out account message",
+        "server/accounts.ts — account store in accounts.json with built-in work and personal accounts, their config dirs, and removal that hides built-ins",
         "server/accountStatus.ts — per-CLI sign-in status reader and sign-in/sign-out commands",
         "server/providers.ts — ProviderRegistry: creates/loads yagami providers, parses model refs, capability mapping",
         "server/models.ts — Models: startup-probed Claude + harness model picker, live-session replacement",
@@ -2169,8 +2163,7 @@
         "server/agents.ts — per-subagent JSON logs under config agents/<channel>/<key>.json with debounce and cap; team-aware roster, idle sleep/wake and budget gating",
         "server/updater.ts — hourly CLI self-update via native updater/bun/npm/brew, never under a running turn",
         "scripts/provider-events.ts — harness-free fake-provider transcript parity check",
-        "scripts/provider-session.ts — real-harness tool-chip/patch/gauge/rewind parity check",
-        "scripts/acp-start.ts — ACP restart on closed-pipe/locked-DB startup death"
+        "scripts/provider-session.ts — real-harness tool-chip/patch/gauge/rewind parity check"
       ],
       "rules": [
         "Never bypass SessionManager to call a CLI directly; session resume, permissions and usage accounting live there.",
@@ -2182,15 +2175,15 @@
         "Small-model calls are one per sent prompt and per finished reply, honor RURI_NO_MEMORY=1, and each runs through client.engine.stream with an AbortSignal and a deadline (smallmodel.ts ask) — never messages.create, which takes no signal, so a harness that never answers would keep its process and its place in line for good.",
         "ACP startup failures (locked SQLite, dead warm process) are retried, not surfaced as turn failures.",
         "The account's CLAUDE_CONFIG_DIR or CODEX_HOME is set last in the launch env so nothing else can override it.",
-        "The built-in work account leaves its dir unset so it keeps Claude's default ~/.claude; personal and other accounts always keep their own dir.",
-        "Claude's signed-out auth status still prints JSON with exit code 1, so the status parser reads stdout regardless of exit code."
+        "The built-in work account leaves its dir unset so it keeps Claude's default ~/.claude; personal and other accounts always keep their own dir."
       ],
       "edges": [
         "Chat runs and queue — consumes SessionManager turns and TranscriptEvents over the socket",
         "Talk and agent switching — list_accounts and set_chat_model (server/chatSwitch.ts) change a chat's model, effort or account; limit failures reach the sender through the talk layer",
         "Projects, memory and history — supplies checkpoints/rewind files and receives small-model summaries, titles, folds",
-        "Projects and chats — a project's or chat's account is passed into session launch to set the CLI config dir",
+        "Projects and chats — a project's or chat's account is passed into session launch to set the CLI config dir; removing an account moves them back to the default",
         "Protocol — every transcript, question, model-choice and subagent message is typed in shared/protocol.ts",
+        "Settings Accounts page — web/src/components/Accounts.tsx shows accounts and sends remove, add and sign-in requests to accounts.ts",
         "Library, skills and sweeps — skills/sweeps feed harness session context and tools",
         "Terminals, agents and integrations — Home manager agent drives app actions via MCP or .ruri/open.jsonl drop file; Sign in opens a shell tab running the CLI's own login"
       ]

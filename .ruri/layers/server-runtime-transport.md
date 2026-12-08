@@ -11,13 +11,13 @@ The Node HTTP + WebSocket transport everything rides on: one port serves the UI,
 - **HTTP routing (health, uploads, static UI, desk and tunnel doors):** server/routes.ts, server/mime.ts, server/readable.ts
 - **WebSocket server and client fan-out:** server/socket.ts, server/clients.ts, server/context.ts, shared/protocol.ts
 - **Auth gate (origin + token):** server/auth.ts, server/socket.ts, server/routes.ts
+- **Accounts (built-in and added, removal, default fallback, signed-out message):** server/accounts.ts, server/sessions.ts, server/accounts.test.ts, shared/protocol.ts
 - **Screens (window and phone), desk tools for chats, ports:** server/desks.ts, server/deskMcp.ts, server/sharing.ts, server/handlers/devices.ts
+- **Remote screen session state:** server/screenSession.ts, server/screenSession.test.ts, server/desks.ts
 - **Remote screen frame rate and phone controls:** server/desks.ts, server/deskTouch.ts, scripts/build-desk.ts, server/desks.test.ts
 - **Desk hosts (list, Linux setup over SSH, Mac desks on demand):** server/deskHosts.ts, server/localDesks.ts, server/handlers/devices.ts, server/desks.ts
 - **Prompt attachment uploads and HEIC conversion:** server/uploads.ts, server/heic.ts, server/mime.ts, scripts/uploads-sweep.ts
 - **Prompt-box attachments shared between phone and desktop:** server/drafts.ts, server/handlers/prompts.ts, server/phoneChat.ts, shared/protocol.ts
-- **Pictures a session shows, sent to the phone under its replies:** server/phoneChat.ts, server/sharing.ts, server/routes.ts
-- **Nested folders in the sidebar layout:** shared/sidebar.ts, server/handlers/projects.ts, server/projects.ts
 
 ## How it works
 
@@ -32,14 +32,14 @@ The Node HTTP + WebSocket transport everything rides on: one port serves the UI,
 - server/server.ts — assembles stores, managers, timers, routes and socket on one port
 - server/context.ts — the shared ServerContext object every part takes first
 - server/desks.ts — starts and reaches the desk helper's gateway for remote screens
+- server/screenSession.ts — session state for remote screens
 - server/deskTouch.ts — phone-side touch and control bridge for a remote screen
 - server/deskMcp.ts — desk tools for chats, served over /desk-mcp and /desk-call
 - server/deskHosts.ts — lists, removes and sets up desk hosts, including Linux over SSH
 - server/localDesks.ts — runs desks on this Mac under Apple virtualization, woken on demand
 - server/tunnel.ts — the /tunnel door that carries forwarded ports for a paired device
 - server/ports.ts — which ports this user's programs listen on, each given to the project whose folder (real path) holds the program, sent to windows as 'ports'
-- shared/sidebar.ts — the sidebar layout, including folders nested to any depth
-- server/folderAgents.ts — each folder's agent chat and its own workspace
+- server/accounts.ts — built-in and added accounts, their removal and fallback to the default
 
 ## Rules and traps
 
@@ -50,8 +50,9 @@ The Node HTTP + WebSocket transport everything rides on: one port serves the UI,
 - Persist carefully: uploads as URL-backed files, never inline base64 in transcript events; stores keep their config folder fixed when created.
 - HEIC/HEIF is converted to JPEG on upload and again when served; a HEIC file must never reach a window as-is.
 - Saved sidebar layouts from before folder nesting must still load unchanged.
-- Session picture names must retain their file extensions so the phone's Quick Look can identify the image format.
-- A chat's account or model change must restart its idle process; otherwise the old account keeps serving turns and can hit the same limit again.
+- Session picture names keep their extensions: the phone's Quick Look reads the format from them.
+- A chat's account or model change restarts its idle process, or the old account keeps serving turns.
+- Wayland asks at the screen once; helper check never captures.
 
 ## What it talks to
 
@@ -63,4 +64,4 @@ The Node HTTP + WebSocket transport everything rides on: one port serves the UI,
 - Terminal app — reads the nested sidebar layout from shared/sidebar.ts
 - Component library (mycelium) — design sheet handlers start each project's playground and relay its sheet API
 - Screen helper (desk/) — server/desks.ts launches the Go helper that streams a computer's screen; hollow runs as the Linux desk host and on this Mac
-- Web window — the screen and ports views call /desk/ at the server's base address; Settings → Devices and the computers menu read the desk host list and running desks
+- Web window — the screen and ports views call /desk/ at the server's base address; Settings → Devices and the computers menu read the desk host list and running desks; Settings → Accounts lists accounts and sends removals through the protocol

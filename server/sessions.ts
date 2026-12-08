@@ -31,7 +31,7 @@ import {
   type PreToolUseHookSpecificOutput,
   type SessionStartHookSpecificOutput,
 } from "@anthropic-ai/claude-agent-sdk";
-import { claudeSessionEnv, providerSessionEnv } from "./accounts.js";
+import { accountByConfigDir, claudeSessionEnv, providerSessionEnv, signedOutWords } from "./accounts.js";
 import { buildDiff, parseUnifiedDiff, readBefore } from "./diff.js";
 import { CostMeter, type CallUsage } from "./turnCost.js";
 import { trimCommand } from "./trimOutput.js";
@@ -1063,6 +1063,8 @@ class ProjectSession implements ChannelSession {
    *  model that call ran on — the result names that model's window. */
   private lastContext = 0;
   private mainModel: string | undefined;
+  /** The Claude account this session runs on, by name (accounts.ts). */
+  private readonly accountName: string | undefined;
   /** This turn's call was refused for the account's usage — the CLI says
    *  so on the message (`error`) and in a rate-limit event. Cleared when
    *  the turn's result lands. */
@@ -1158,6 +1160,8 @@ class ProjectSession implements ChannelSession {
     // The project's Claude account, as it stands now: every chat, teammate
     // and agent of the user's is built here, so this is where it lands
     const env = claudeSessionEnv(project, resume, extras?.options?.env);
+    // named in a turn that fails for want of its sign-in
+    this.accountName = accountByConfigDir("claude", env["CLAUDE_CONFIG_DIR"])?.name;
     this.session = new AgentSession({
       cwd: project.path,
       appName: "ruri",
@@ -2127,11 +2131,14 @@ class ProjectSession implements ChannelSession {
       }
       // the CLI already said it in full, as a message in the transcript —
       // the line under it only has to name it, so it takes the first sentence
-      const failure = apiError
+      const said = apiError
         ? (firstSentence(finished.result) ?? `API error${status ? ` ${status}` : ""}`)
         : "errors" in msg && msg.errors.length > 0
           ? msg.errors.join("; ")
           : msg.subtype;
+      // "Not logged in · Please run /login" says nothing of which account
+      // or where to sign in: the chat is told both
+      const failure = signedOutWords(said, this.accountName) ?? said;
       const limited = this.limited;
       this.limited = false;
       const blocked = ok || stopped ? undefined : limited ? "limit" : blockedBy(failure, status);

@@ -4,6 +4,7 @@ Release notes, taken from the annotated `vX.Y.Z` tags (`git tag -n99`). Versions
 
 ## Unreleased
 
+- Any account can be removed in Settings → Accounts except each harness's default (Work for Claude, Codex for Codex), the built-in Personal included. Removing one takes it off the list everywhere; its folder and sign-in stay on disk, and the projects and chats on it go back to the default. A built-in taken off comes back by adding an account under its name. And a turn that stops because its account isn't signed in now says which account and what to do ("This chat's account, Brother, isn't signed in. Sign in to it in Settings → Accounts, or put this chat on another account.") instead of the harness's bare "Not logged in · Please run /login".
 ## v0.78.0 — 2026-12-07
 
 - fix(linux): `make` on Arch (and Fedora) installs what terminals and the bridge use with `pacman` (or `dnf`), by those systems' own package names (`xorg-xprop`, `imagemagick`, `python-gobject`), where it only knew `apt-get`; still with `sudo` only when something is missing. The AppArmor step is skipped where AppArmor is not running. The bridge's install hints name each distribution's package, not `apt`'s alone.

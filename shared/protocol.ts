@@ -224,8 +224,9 @@ export function isAccountProvider(provider: string | undefined): provider is Acc
 
 /**
  * One sign-in, as the Accounts page and the account chip show it. "work",
- * "personal" and "codex" are always there (built in: renamed, never
- * removed); any others are the user's own, each with a folder of its own.
+ * "personal" and "codex" are built in (renamed, and any but a harness's
+ * default — DEFAULT_ACCOUNTS — taken off the list, its folder kept); any
+ * others are the user's own, each with a folder of its own.
  */
 export interface AccountInfo {
   id: string;

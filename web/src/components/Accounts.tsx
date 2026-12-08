@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import { ACCOUNT_PROVIDERS, type AccountInfo, type AccountProvider } from "../../../shared/protocol";
+import {
+  ACCOUNT_PROVIDERS,
+  DEFAULT_ACCOUNTS,
+  type AccountInfo,
+  type AccountProvider,
+} from "../../../shared/protocol";
 import { accountIn, accountLine } from "../lib/accounts";
 import { send, useRuri } from "../store";
 import { AccountMeters } from "./AccountPicker";
@@ -163,7 +168,8 @@ function AccountRow({ account }: { account: AccountInfo }) {
         <button className="ghost" onClick={() => setNaming(account.name)}>
           Rename
         </button>
-        {!account.builtIn && (
+        {/* any but its harness's default, which everything falls back on */}
+        {account.id !== DEFAULT_ACCOUNTS[account.provider] && (
           <button
             className="ghost"
             title={

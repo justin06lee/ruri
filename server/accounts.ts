@@ -47,12 +47,15 @@ export interface Account {
   builtIn: boolean;
 }
 
-/** An account as accounts.json keeps it: a built-in's only its name. */
+/** An account as accounts.json keeps it: a built-in's only its name, and
+ *  whether the user took it off the list. */
 interface Stored {
   id: string;
   name: string;
   provider: AccountProvider;
   dir?: string;
+  /** A built-in removed: left out of the list, its folder left alone. */
+  hidden?: boolean;
 }
 
 const BUILT_IN: ReadonlyArray<Omit<Stored, "dir">> = [
@@ -83,6 +86,7 @@ function stored(): Stored[] {
         name: entry.name,
         provider: entry.provider,
         ...(typeof entry.dir === "string" && entry.dir ? { dir: entry.dir } : {}),
+        ...(entry.hidden === true ? { hidden: true } : {}),
       });
     }
   } catch (err) {
@@ -142,8 +146,9 @@ export function listAccounts(): Account[] {
   const all: Account[] = [];
   for (const provider of ["claude", "codex"] as const) {
     for (const base of BUILT_IN.filter((b) => b.provider === provider)) {
-      const renamed = own.find((x) => x.id === base.id)?.name;
-      all.push(resolve({ ...base, ...(renamed ? { name: renamed } : {}) }, true));
+      const kept = own.find((x) => x.id === base.id);
+      if (kept?.hidden) continue;
+      all.push(resolve({ ...base, ...(kept?.name ? { name: kept.name } : {}) }, true));
     }
     for (const entry of own) {
       if (entry.provider !== provider || BUILT_IN.some((b) => b.id === entry.id) || !entry.dir) continue;
@@ -231,8 +236,15 @@ function slug(name: string): string {
  * user signed in to by hand) is taken as it is.
  */
 export function addAccount(provider: AccountProvider, name: string): Account {
-  const taken = new Set(listAccounts().map((a) => a.id));
   const base = slug(name);
+  // a built-in taken off the list comes back by its own name, its folder
+  // and sign-in as they were
+  const hidden = stored().find((x) => x.hidden && x.id === base && x.provider === provider);
+  if (hidden) {
+    save(stored().map((x) => (x.id === base ? { id: x.id, name: name.trim(), provider: x.provider } : x)));
+    return findAccount(base)!;
+  }
+  const taken = new Set([...listAccounts().map((a) => a.id), ...BUILT_IN.map((b) => b.id)]);
   let id = base;
   for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
   const dir = path.join(accountHomesDir(), `.${provider}-${id}`);
@@ -256,13 +268,51 @@ export function renameAccount(id: string, name: string): boolean {
   return true;
 }
 
-/** Forget one of the user's own accounts. Its folder — sign-in and
- *  transcripts — stays on disk; the built-in three are never removed. */
+/** Whether an account may be taken off the list: any but its harness's
+ *  default, which everything falls back on. */
+export function removable(account: Pick<Account, "id" | "provider">): boolean {
+  return account.id !== DEFAULT_ACCOUNTS[account.provider];
+}
+
+/** Take an account off the list. Its folder — sign-in and transcripts —
+ *  stays on disk: one the user added is forgotten, a built-in is kept as
+ *  hidden (addAccount under its name brings it back). A harness's default
+ *  is never removed. */
 export function removeAccount(id: string): Account | undefined {
   const account = findAccount(id);
-  if (!account || account.builtIn) return undefined;
-  save(stored().filter((x) => x.id !== id));
+  if (!account || !removable(account)) return undefined;
+  if (account.builtIn) {
+    const own = stored();
+    save(
+      own.some((x) => x.id === id)
+        ? own.map((x) => (x.id === id ? { ...x, hidden: true } : x))
+        : [...own, { id, name: account.name, provider: account.provider, hidden: true }],
+    );
+  } else {
+    save(stored().filter((x) => x.id !== id));
+  }
   return account;
+}
+
+/** The account a harness's sign-in folder belongs to (CLAUDE_CONFIG_DIR as
+ *  a session was started with; unset is the default's). */
+export function accountByConfigDir(
+  provider: AccountProvider,
+  configDir: string | undefined,
+): Account | undefined {
+  const list = listAccounts().filter((a) => a.provider === provider);
+  return configDir
+    ? list.find((a) => a.configDir === configDir)
+    : list.find((a) => a.id === DEFAULT_ACCOUNTS[provider]);
+}
+
+/** A harness's "Not logged in · Please run /login", said plainly for the
+ *  chat it stopped: which account isn't signed in and what to do about it.
+ *  Undefined for any other failure. */
+export function signedOutWords(text: string | undefined, account: string | undefined): string | undefined {
+  if (!text || !/not logged in|please run \/login/i.test(text)) return undefined;
+  const who = account ? `This chat's account, ${account},` : "This chat's account";
+  return `${who} isn't signed in. Sign in to it in Settings → Accounts, or put this chat on another account.`;
 }
 
 /** The CLAUDE_CONFIG_DIR a session on this account is started with;

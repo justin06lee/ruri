@@ -5,6 +5,7 @@ import * as path from "node:path";
 import type { Project } from "../shared/protocol.js";
 import { usageKey } from "../shared/protocol.js";
 import {
+  accountByConfigDir,
   accountEnv,
   accountFor,
   accountKeychainService,
@@ -20,12 +21,16 @@ import {
   claudeSessionEnv,
   codexHome,
   codexHomes,
+  findAccount,
   keychainService,
   listAccounts,
   providerSessionEnv,
+  reloadAccounts,
+  removable,
   removeAccount,
   renameAccount,
   shareDefaults,
+  signedOutWords,
 } from "./accounts.js";
 import { claudeSessionGone, claudeSessionHas } from "./recent.js";
 
@@ -244,6 +249,40 @@ describe("the accounts ruri knows", () => {
     expect(listAccounts().map((a) => a.id)).toEqual(["work", "personal", "codex"]);
     // its folder, sign-in and all, stays where it was
     expect(fs.existsSync(side.dir)).toBe(true);
+  });
+
+  test("a built-in other than its harness's default is taken off the list, kept on disk, and comes back by name", () => {
+    expect(removable({ id: "work", provider: "claude" })).toBe(false);
+    expect(removable({ id: "codex", provider: "codex" })).toBe(false);
+    expect(removable({ id: "personal", provider: "claude" })).toBe(true);
+    renameAccount("personal", "Brother");
+    expect(removeAccount("codex")).toBeUndefined();
+    expect(removeAccount("personal")?.name).toBe("Brother");
+    expect(listAccounts().map((a) => a.id)).toEqual(["work", "codex"]);
+    expect(findAccount("personal")).toBeUndefined();
+    // a project or a chat on it runs on the default from here
+    expect(accountOf({ accounts: { claude: "personal" } }, "claude")).toBe("work");
+    expect(
+      chatAccountOf({ accounts: { claude: "work" } }, { accounts: { claude: "personal" } }, "claude"),
+    ).toBe("work");
+    // read again, as the next launch would: still off the list
+    reloadAccounts();
+    expect(listAccounts().map((a) => a.id)).toEqual(["work", "codex"]);
+    // a new account doesn't take its id; one added by its name brings it back
+    expect(addAccount("claude", "Personal").id).toBe("personal");
+    expect(findAccount("personal")?.builtIn).toBe(true);
+    expect(listAccounts().map((a) => a.id)).toEqual(["work", "personal", "codex"]);
+  });
+
+  test("a turn stopped for want of a sign-in says which account and what to do", () => {
+    expect(signedOutWords("Not logged in · Please run /login", "Brother")).toBe(
+      "This chat's account, Brother, isn't signed in. Sign in to it in Settings → Accounts, or put this chat on another account.",
+    );
+    expect(signedOutWords("Not logged in · Please run /login", undefined)).toContain(
+      "This chat's account isn't",
+    );
+    expect(signedOutWords("API Error: 529 Overloaded", "Work")).toBeUndefined();
+    expect(accountByConfigDir("claude", undefined)?.id).toBe("work");
   });
 
   test("a project's pick holds while it is an account for that harness; otherwise the default", () => {

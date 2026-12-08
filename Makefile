@@ -224,9 +224,12 @@ desktop-entry:
 # .deb would install, for ruri's own path (and its superseded copies, which
 # a running ruri may still start helpers from). Written with sudo once and
 # left alone while it says the same; skipped where namespaces are not
-# restricted.
+# restricted or AppArmor is not running (Arch, Fedora and most others:
+# nothing there stops the sandbox).
 sandbox:
 	@[ "$$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ] || exit 0; \
+	[ "$$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null)" = Y ] || exit 0; \
+	command -v apparmor_parser >/dev/null 2>&1 || exit 0; \
 	want=$$($(MAKE) -s --no-print-directory apparmor-profile); \
 	[ "$$(cat $(APPARMOR) 2>/dev/null)" = "$$want" ] && exit 0; \
 	echo "ruri's sandbox needs an AppArmor profile on this system — installing $(APPARMOR) (sudo, once)"; \
@@ -238,18 +241,35 @@ sandbox:
 # sessions run), and the bridge's hands for native apps — xdotool and
 # wmctrl for windows, python3's GObject bindings to speak AT-SPI to their
 # controls and xprop to find the display's accessibility bus, ImageMagick
-# for pictures off the X server. Installed with apt when it is there (sudo,
-# only when something is missing); elsewhere, named.
-LINUX_DEPS := expect:expect curl:curl xdotool:xdotool wmctrl:wmctrl xprop:x11-utils import:imagemagick
+# for pictures off the X server. Each is `command:apt:pacman:dnf` — the
+# package that brings it, by each package manager's own name. Installed
+# with whichever of apt (Debian, Ubuntu), pacman (Arch) and dnf (Fedora)
+# is there (sudo, only when something is missing); elsewhere, named.
+LINUX_DEPS := expect:expect:expect:expect curl:curl:curl:curl \
+  xdotool:xdotool:xdotool:xdotool wmctrl:wmctrl:wmctrl:wmctrl \
+  xprop:x11-utils:xorg-xprop:xprop import:imagemagick:imagemagick:ImageMagick
+# python3's GObject bindings, by the same three names
+LINUX_GI := python3-gi:python-gobject:python3-gobject
 linux-deps:
-	@missing=""; \
-	for d in $(LINUX_DEPS); do command -v $${d%%:*} >/dev/null 2>&1 || missing="$$missing $${d#*:}"; done; \
-	python3 -c 'from gi.repository import Gio' 2>/dev/null || missing="$$missing python3-gi"; \
+	@if command -v apt-get >/dev/null 2>&1; then pm=apt; \
+	elif command -v pacman >/dev/null 2>&1; then pm=pacman; \
+	elif command -v dnf >/dev/null 2>&1; then pm=dnf; \
+	else pm=; fi; \
+	case $$pm in pacman) n=3 ;; dnf) n=4 ;; *) n=2 ;; esac; \
+	missing=""; \
+	for d in $(LINUX_DEPS); do \
+	  command -v $${d%%:*} >/dev/null 2>&1 || missing="$$missing $$(echo $$d | cut -d: -f$$n)"; \
+	done; \
+	python3 -c 'from gi.repository import Gio' 2>/dev/null || missing="$$missing $$(echo $(LINUX_GI) | cut -d: -f$$((n - 1)))"; \
 	[ -z "$$missing" ] && exit 0; \
-	if command -v apt-get >/dev/null 2>&1; then \
-	  echo "installing what ruri uses on Linux:$$missing (sudo)"; \
-	  sudo apt-get install -y $$missing || echo "could not install$$missing — terminals or the bridge's native apps will say what they lack"; \
-	else echo "ruri would like:$$missing — install them with your package manager"; fi
+	case $$pm in \
+	  apt) install="sudo apt-get install -y" ;; \
+	  pacman) install="sudo pacman -S --needed --noconfirm" ;; \
+	  dnf) install="sudo dnf install -y" ;; \
+	  *) echo "ruri would like:$$missing — install them with your package manager"; exit 0 ;; \
+	esac; \
+	echo "installing what ruri uses on Linux:$$missing (sudo)"; \
+	$$install $$missing || echo "could not install$$missing — terminals or the bridge's native apps will say what they lack"
 
 apparmor-profile:
 	@printf '%s\n' 'abi <abi/4.0>,' 'include <tunables/global>' '' \

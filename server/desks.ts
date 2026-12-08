@@ -30,6 +30,7 @@ import { fileURLToPath } from "node:url";
 import { configPath } from "./configDir.js";
 import { DESK_PHONE_SCRIPT, DESK_TOUCH_SCRIPT } from "./deskTouch.js";
 import { errorMessage, warn } from "./log.js";
+import { screenSession, screenTrouble, type ScreenSession } from "./screenSession.js";
 
 /** How long the gateway stays up once the last screen stopped being watched. */
 const IDLE_MS = 10 * 60_000;
@@ -103,6 +104,8 @@ export class Desks {
   private idle: NodeJS.Timeout | undefined;
   /** Streams open through ruri right now. */
   private streams = 0;
+  /** The screen the running gateway was started for (screenSession.ts). */
+  private screenAt: string | undefined;
 
   /** Whether this ruri carries the helper at all. */
   available(): boolean {
@@ -121,13 +124,22 @@ export class Desks {
 
   /** Whether this computer's screen can be seen and driven — and if not,
    *  what is missing, in the system's words. */
-  check(): Promise<{ ok: boolean; error?: string }> {
+  async check(): Promise<{ ok: boolean; error?: string }> {
     const bin = deskBinary();
-    if (!bin) return Promise.resolve({ ok: false, error: "This ruri was built without its screen helper." });
+    if (!bin) return { ok: false, error: "This ruri was built without its screen helper." };
+    // the screen as it is now: somebody may have logged in, or out, since
+    const session = await screenSession();
+    if (session.kind === "none") return { ok: false, error: screenTrouble(session, undefined) };
+    const answer = await this.ask(bin, session);
+    return answer.ok ? answer : { ok: false, error: screenTrouble(session, answer.error) };
+  }
+
+  /** The helper's own `check`, run with the screen's environment. */
+  private ask(bin: string, session: ScreenSession): Promise<{ ok: boolean; error?: string }> {
     // its answer is its first line: the process is ended once it has
     // said it, since the screen's frameworks can hold it open after
     return new Promise((resolve) => {
-      const child = spawn(bin, ["check"], { env: this.env(), stdio: ["ignore", "pipe", "pipe"] });
+      const child = spawn(bin, ["check"], { env: this.env(session), stdio: ["ignore", "pipe", "pipe"] });
       let said = "";
       const done = (answer: { ok: boolean; error?: string }) => {
         clearTimeout(timer);
@@ -155,6 +167,14 @@ export class Desks {
 
   /** An embed token for one desk — this computer's screen unless said. */
   async embed(desk = LOCAL_DESK): Promise<{ desk: string; token: string }> {
+    // a gateway started for another screen (before a login, or for the
+    // hosts' desks alone) is started again for this one
+    if (
+      desk === LOCAL_DESK &&
+      this.running() &&
+      this.screenAt !== JSON.stringify((await screenSession()).env)
+    )
+      this.stop();
     const port = await this.ensure();
     const answer = await this.call<{ token?: string; error?: string }>(port, "POST", "/v1/embed", {
       desk,
@@ -257,10 +277,16 @@ export class Desks {
 
   /* ── underneath ───────────────────────────────────────────────────── */
 
-  private env(): NodeJS.ProcessEnv {
+  private env(session: ScreenSession): NodeJS.ProcessEnv {
     // hosts and the screen's share live in a folder of ruri's own, not in
-    // a bangboo that may or may not be installed beside it
-    return { ...process.env, BANGBOO_HOME: configPath("desk"), RURI_DESK_TOKEN: this.token };
+    // a bangboo that may or may not be installed beside it; the screen is
+    // the one somebody is logged in to (screenSession.ts)
+    return {
+      ...process.env,
+      ...session.env,
+      BANGBOO_HOME: configPath("desk"),
+      RURI_DESK_TOKEN: this.token,
+    };
   }
 
   /** What goes upstream: the request's own headers, as the gateway's own
@@ -296,12 +322,14 @@ export class Desks {
     return this.starting;
   }
 
-  private start(): Promise<number> {
+  private async start(): Promise<number> {
     const bin = deskBinary();
-    if (!bin) return Promise.reject(new Error("This ruri was built without its screen helper."));
+    if (!bin) throw new Error("This ruri was built without its screen helper.");
     fs.mkdirSync(configPath("desk"), { recursive: true, mode: 0o700 });
+    const session = await screenSession();
     return new Promise((resolve, reject) => {
-      const child = spawn(bin, ["gateway"], { env: this.env(), stdio: ["pipe", "pipe", "pipe"] });
+      const child = spawn(bin, ["gateway"], { env: this.env(session), stdio: ["pipe", "pipe", "pipe"] });
+      this.screenAt = JSON.stringify(session.env);
       this.child = child;
       const timer = setTimeout(() => {
         reject(new Error("The screen helper didn't start."));

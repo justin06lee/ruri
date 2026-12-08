@@ -4,6 +4,8 @@ Release notes, taken from the annotated `vX.Y.Z` tags (`git tag -n99`). Versions
 
 ## Unreleased
 
+## v0.78.0 — 2026-12-07
+
 - fix(linux): `make` on Arch (and Fedora) installs what terminals and the bridge use with `pacman` (or `dnf`), by those systems' own package names (`xorg-xprop`, `imagemagick`, `python-gobject`), where it only knew `apt-get`; still with `sudo` only when something is missing. The AppArmor step is skipped where AppArmor is not running. The bridge's install hints name each distribution's package, not `apt`'s alone.
 - fix(linux): `ruri --serve` set up over SSH as a user service no longer opens on a desktop's Wayland or X11 session. A KDE or GNOME login hands `DISPLAY` and `WAYLAND_DISPLAY` to the user's systemd, and the service started while someone was logged in took them, so it ran on that screen and went down at logout; the unit now unsets them (`UnsetEnvironment=`), and a unit an older ruri wrote is brought up to date the next time the computer is set up.
 

@@ -46,9 +46,15 @@ while [ $i -lt 360 ]; do
   # asked to go now (make self-update NOW=1, or touching $DIR/now): a
   # moment for the chat that asked to finish its reply, then go
   if [ -e "$DIR/now" ]; then rm -f "$DIR/now"; say "asked to go now"; sleep 15; break; fi
+  # only a real answer with nothing at work lets it go: a check that timed
+  # out or came back empty (ruri busy) is no news, and waits like "working"
+  # does — one such check used to restart ruri under chats at work
   case "$status" in
     *'"working"'*) sleep 5; i=$((i + 1)) ;;
-    *) break ;;
+    *'"projects"'*) break ;;
+    *)
+      [ -z "$(running)" ] && break
+      sleep 5; i=$((i + 1)) ;;
   esac
 done
 [ $i -ge 360 ] && say "still at work after 30 minutes: updating anyway (chats carry on after the relaunch)"

@@ -23,12 +23,12 @@ export function offlinePage(opts: {
 }): string {
   const { name, detail, addresses, unpaired, moving = false } = opts;
   const heading = moving
-    ? `Moving to ${escape(name)}…`
+    ? `Opening ${escape(name)}…`
     : unpaired
       ? `${escape(name)} doesn't know this device any more`
       : `Can't reach ${escape(name)}`;
   const line = moving
-    ? "This computer's chats are closing down; the window opens on the other one in a moment."
+    ? "This computer's chats keep running here; the window opens on the other one in a moment."
     : unpaired
       ? escape(detail)
       : `Still trying — this window picks up again by itself the moment ${escape(name)} answers.`;

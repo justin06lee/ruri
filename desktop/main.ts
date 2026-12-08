@@ -584,18 +584,6 @@ async function main(): Promise<void> {
     return true;
   };
 
-  /** Close this computer's server down — every chat on it stopped,
-   *  everything written — waiting no longer than a quit would. */
-  const stopLocal = async (): Promise<void> => {
-    const stopping = server;
-    server = undefined;
-    running = undefined;
-    if (!stopping) return;
-    const deadline = new Promise<void>((resolve) => setTimeout(resolve, QUIT_TIMEOUT_MS).unref?.());
-    forwards.closeAll();
-    await Promise.race([Promise.allSettled([bridge.closeAll(), stopping.close()]), deadline]);
-  };
-
   const stopWatching = (): void => {
     clearTimeout(watch);
     watch = undefined;
@@ -679,14 +667,15 @@ async function main(): Promise<void> {
     if (await startLocal()) show(localTarget());
   };
 
-  /** The window onto another computer — and this one's server stopped. */
+  /** The window onto another computer. This one's server keeps running:
+   *  its chats go on working, the phone and other devices still reach it,
+   *  and coming back shows it at once. Only the window goes over. */
   const useHost = async (host: Host): Promise<void> => {
     forwards.closeAll();
     remote.use(host.id);
     away = { host, address: "" };
-    // off this computer's page first: it is about to have no server
+    // a page saying where it's going while the other computer is found
     if (running) present({ origin: "", url: movingPage(host.name) }, false);
-    await stopLocal();
     await goRemote(host, true);
   };
 
@@ -854,14 +843,13 @@ async function main(): Promise<void> {
     const fromHost = away?.host;
     if ((fromHost?.id ?? null) === (toHost?.id ?? null)) return { ok: false, error: "It's there already." };
     moving = true;
-    const startedHere = !running;
     const step = (line: string) => {
       if (!event.sender.isDestroyed()) event.sender.send("ruri:move-step", line);
     };
     const sideOf = async (host: Host | undefined): Promise<Side> => {
       if (!host) {
-        // the window onto another computer: this one's server is down,
-        // and the project needs it to land in
+        // this computer's server, which runs whichever computer the window
+        // is onto (started now if it never came up)
         if (!(await startLocal())) throw new Error("ruri on this computer could not start.");
         return localSide(computerName(), running!.port, token);
       }
@@ -876,8 +864,6 @@ async function main(): Promise<void> {
       setTimeout(() => void (toHost ? useHost(toHost) : useLocal()), 600);
       return { ok: true, name: moved.name, path: moved.path, to: to.name };
     } catch (err) {
-      // started only for this: down again, as it was
-      if (startedHere && away && !sharingOn()) void stopLocal();
       return { ok: false, error: errorMessage(err) };
     } finally {
       moving = false;
@@ -912,6 +898,9 @@ async function main(): Promise<void> {
   const onto = SERVE ? undefined : remote.current();
   if (onto) {
     away = { host: onto, address: "" };
+    // this computer's server starts too, whichever computer the window
+    // shows: its chats, its phone and the devices that use it go on here
+    void startLocal();
     await goRemote(onto, true);
   } else {
     if (!(await startLocal())) {
@@ -978,7 +967,7 @@ async function main(): Promise<void> {
   });
   app.on("window-all-closed", () => {
     if (MAC) return;
-    if (!away && (SERVE || sharingOn())) return;
+    if (SERVE || sharingOn()) return;
     app.quit();
   });
   // Quit waits for the teardown: nothing a session launched outlives ruri,

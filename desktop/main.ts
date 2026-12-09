@@ -28,6 +28,7 @@ import { localSide, moveProject, remoteSide, type Side } from "./move.js";
 import { computerName, Remote, Unreachable, type Host, type Spot } from "./remote.js";
 import { ServerProcess, type ServerUp } from "./serverProcess.js";
 import { setUpOverSsh } from "./sshSetup.js";
+import { HANDOVER_EXIT, handoverArgs, waitForOtherRuri } from "./handover.js";
 import { configPath } from "../server/configDir.js";
 import { readWords, urlHost } from "../server/invite.js";
 import { errorMessage, warn } from "../server/log.js";
@@ -404,6 +405,15 @@ async function main(): Promise<void> {
       "--ozone-platform=headless",
     ]);
   }
+  // …and the other way: told to draw nowhere but given a screen (a ruri
+  // handed a screen by an older one, desktop/handover.ts) — its first
+  // window would ask GTK, never loaded, for its frame and crash
+  if (!HEADLESS && process.platform === "linux" && process.argv.includes("--ozone-platform=headless")) {
+    process.execve?.(
+      process.execPath,
+      process.argv.filter((a) => a !== "--ozone-platform=headless"),
+    );
+  }
   // `ruri --invite` is a question for the ruri already running, not a
   // second one: asked, answered on the terminal, and gone
   if (process.argv.includes("--invite")) {
@@ -425,6 +435,10 @@ async function main(): Promise<void> {
     WAYLAND_DISPLAY: process.env["WAYLAND_DISPLAY"] ?? "",
     XAUTHORITY: process.env["XAUTHORITY"] ?? "",
   };
+  // serving while another ruri has this computer (one opened on its
+  // screen): wait for it to go, then serve — not quit, which would leave
+  // nothing serving once it closed (desktop/handover.ts)
+  if (SERVE) waitForOtherRuri(app.getPath("userData"), (line) => console.log(line));
   if (!app.requestSingleInstanceLock(screenEnv)) {
     app.quit();
     return;
@@ -930,6 +944,9 @@ async function main(): Promise<void> {
     else if (running) show(localTarget());
   };
 
+  // what the process ends with: 0, or HANDOVER_EXIT when it hands this
+  // computer to a ruri opened on its screen (below)
+  let exitCode = 0;
   app.on("second-instance", (_event, argv, _cwd, data) => {
     if (argv.includes("--quit")) {
       app.quit();
@@ -944,7 +961,10 @@ async function main(): Promise<void> {
     const screen = data as Partial<typeof screenEnv> | undefined;
     if (HEADLESS && (screen?.DISPLAY || screen?.WAYLAND_DISPLAY)) {
       for (const [name, value] of Object.entries(screen)) if (value) process.env[name] = value;
-      app.relaunch({ args: process.argv.slice(1).filter((a) => a !== "--serve") });
+      // not a service, and not drawing nowhere: it has a screen now
+      app.relaunch({ args: handoverArgs(process.argv.slice(1)) });
+      // stepped aside, not done: systemd starts this again to wait its turn
+      exitCode = HANDOVER_EXIT;
       app.quit();
       return;
     }
@@ -984,7 +1004,7 @@ async function main(): Promise<void> {
     stopWatching();
     const teardown = Promise.allSettled([bridge.closeAll(), server?.close()]);
     const deadline = new Promise<void>((resolve) => setTimeout(resolve, QUIT_TIMEOUT_MS).unref?.());
-    void Promise.race([teardown, deadline]).then(() => app.quit());
+    void Promise.race([teardown, deadline]).then(() => (exitCode ? app.exit(exitCode) : app.quit()));
   });
   // a signal to stop is a quit like Cmd+Q: SIGTERM (a plain `kill`, a
   // supervisor) used to end the process on the spot, and with it whatever

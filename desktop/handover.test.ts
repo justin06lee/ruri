@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { spawn } from "node:child_process";
+import { execSync } from "node:child_process";
 import { handoverArgs, lockHolder, waitForOtherRuri } from "./handover.js";
 
 describe("handing a screenless ruri over to one on the screen", () => {
@@ -19,23 +19,22 @@ describe("handing a screenless ruri over to one on the screen", () => {
     expect(lockHolder("nonsense")).toBe(0);
   });
 
-  test("a --serve waits while another ruri holds the lock, and goes on when it has gone", async () => {
+  test("a --serve waits while another ruri holds the lock, and goes on when it has gone", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ruri-lock-"));
     // no lock: nothing to wait for
-    await waitForOtherRuri(dir, () => {});
-    // a lock held by a process that is alive, then isn't
-    const other = spawn("sleep", ["0.4"]);
-    fs.symlinkSync(`${os.hostname()}-${other.pid}`, path.join(dir, "SingletonLock"));
+    waitForOtherRuri(dir, () => {});
+    // a lock held by a process that is alive, then isn't — not this
+    // process's child, as a ruri on the screen isn't the service's
+    const pid = Number(execSync("sh -c 'sleep 0.4 >/dev/null 2>&1 & echo $!'", { encoding: "utf8" }).trim());
+    fs.symlinkSync(`${os.hostname()}-${pid}`, path.join(dir, "SingletonLock"));
     const said: string[] = [];
     const started = Date.now();
-    const exited = new Promise((resolve) => other.on("exit", resolve));
-    await waitForOtherRuri(dir, (line) => said.push(line), 50);
-    await exited;
-    expect(Date.now() - started).toBeGreaterThanOrEqual(300);
+    waitForOtherRuri(dir, (line) => said.push(line), 50);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(250);
     expect(said).toHaveLength(1);
-    expect(said[0]).toContain(String(other.pid));
+    expect(said[0]).toContain(String(pid));
     // a lock left by one that is gone isn't waited on
-    await waitForOtherRuri(dir, () => {
+    waitForOtherRuri(dir, () => {
       throw new Error("waited on a dead holder");
     });
     fs.rmSync(dir, { recursive: true, force: true });

@@ -55,12 +55,15 @@ export function alive(pid: number): boolean {
  * screen), checking every few seconds, and return once it has gone. Read
  * from the lock's link rather than by asking for the lock, which would tell
  * that ruri each time that another had started.
+ *
+ * Synchronous on purpose, sleeping without spinning (Atomics.wait): it runs
+ * before Electron is ready, and an await would let Electron become ready
+ * underneath it — after which what must come before ready (turning the GPU
+ * off, for one) throws, and the ruri that waited serves nothing. Held here,
+ * a waiting ruri is a sleeping process and no more.
  */
-export async function waitForOtherRuri(
-  userData: string,
-  said: (line: string) => void,
-  every = 3000,
-): Promise<void> {
+export function waitForOtherRuri(userData: string, said: (line: string) => void, every = 3000): void {
+  const sleeper = new Int32Array(new SharedArrayBuffer(4));
   let told = false;
   for (;;) {
     let target: string;
@@ -75,6 +78,6 @@ export async function waitForOtherRuri(
       said(`ruri is open on this computer's screen (pid ${pid}); serving again when it closes`);
       told = true;
     }
-    await new Promise((resolve) => setTimeout(resolve, every));
+    Atomics.wait(sleeper, 0, 0, every);
   }
 }

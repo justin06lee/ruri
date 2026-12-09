@@ -438,7 +438,7 @@ async function main(): Promise<void> {
   // serving while another ruri has this computer (one opened on its
   // screen): wait for it to go, then serve — not quit, which would leave
   // nothing serving once it closed (desktop/handover.ts)
-  if (SERVE) await waitForOtherRuri(app.getPath("userData"), (line) => console.log(line));
+  if (SERVE) waitForOtherRuri(app.getPath("userData"), (line) => console.log(line));
   if (!app.requestSingleInstanceLock(screenEnv)) {
     app.quit();
     return;

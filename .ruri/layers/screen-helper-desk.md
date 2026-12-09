@@ -7,7 +7,7 @@ The screen helper is a single Go program, desk/main.go, that packages bangboo an
 
 ## Where to change what
 
-- **Live screen view: the computer the window is onto, another paired one (its /desk/view framed, key added by the shell), an agent's desk, and on the iPhone (ScreenView over /desk/screens and /desk/view, touch turned into clicks, drags, zoom and scrolls, Take Over and Hand Back, messages fading over the picture, 30 fps stream capped at 1920 wide):** server/desks.ts, server/deskTouch.ts, web/src/components/Screen.tsx, desktop/main.ts, ios/Ruri/Views/ScreenView.swift
+- **Live screen view: the computer the window is onto, another paired one (its /desk/view framed, key added by the shell), an agent's desk, and on the iPhone (ScreenView over /desk/screens and /desk/view, touch turned into clicks, drags, zoom and scrolls, Take Over and Hand Back, messages fading over the picture, 30 fps stream capped at 1920 wide):** web/src/components/Screen.tsx, server/desks.ts, desktop/main.ts, desktop/preload.ts, server/deskTouch.ts
 - **Wayland screen view on Linux (desktop screen-sharing portal: consent once, remembered, screen and input):** server/screenSession.ts, server/screenSession.test.ts, desk/main.go
 - **Agent desk tools for chats (MCP over HTTP):** server/deskMcp.ts, desk/main.go
 - **Agent screen and input tools (mcp subcommand):** desk/main.go
@@ -15,6 +15,7 @@ The screen helper is a single Go program, desk/main.go, that packages bangboo an
 - **Hollow hosts: list, add, remove, scan the tailnet, and use a host for desks:** desk/main.go, server/desks.ts
 - **Desk hosts in Settings: list, default host, make one over SSH:** server/deskHosts.ts, server/handlers/devices.ts, web/src/components/DeskHosts.tsx
 - **Desks on this Mac (hollow under Apple's Virtualization framework, woken on demand):** server/localDesks.ts, desk/hollow.entitlements
+- **Screen sheet load failures (a frame that won't load says why: refused key, network error, or no answer after 20 seconds):** web/src/components/Screen.tsx, desktop/main.ts, desktop/preload.ts
 
 ## How it works
 
@@ -33,7 +34,7 @@ The screen helper is a single Go program, desk/main.go, that packages bangboo an
 - server/desks.test.ts — tests the stream's lifecycle: starts once, falls back when it can't start, stops when idle
 - server/screenSession.ts — the Wayland screen session through the desktop's screen-sharing portal, with the remembered consent and the 30-second idle stop
 - server/screenSession.test.ts — tests the Wayland session's consent wait and idle stop
-- web/src/components/Screen.tsx — the glass sheet for a screen: the onto computer's, an agent's desk, or another paired computer's (an iframe of its /desk/view)
+- web/src/components/Screen.tsx — the glass sheet for a screen: the onto computer's, an agent's desk, or another paired computer's (an iframe of its /desk/view), with load failures reported in place of a blank frame
 
 ## Rules and traps
 
@@ -51,5 +52,5 @@ The screen helper is a single Go program, desk/main.go, that packages bangboo an
 - Agent chats — server/deskMcp.ts gives each chat the desk tools over HTTP at /desk-mcp/<chat> and /desk-call/<chat>
 - Bridge — the desks it serves are the same screen-driving capability the bridge exposes; the bridge's instructions now mark it as the fallback for desk work
 - iPhone companion app — the phone lists screens at GET /desk/screens and opens /desk/view in a pinned WKWebView; server/deskTouch.ts in that page turns touches into the element's input and takes the phone's keyboard (ruriType, ruriKey)
-- Desktop app — desktop/main.ts hosts the same screen view in the window, fed by the same stream
+- Desktop app — desktop/main.ts hosts the same screen view in the window, fed by the same stream, and reports frame load failures back to the sheet through desktop/preload.ts
 - Linux desktop — the Wayland screen and input come through xdg-desktop-portal, which shows the one-time consent dialog on that computer

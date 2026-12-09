@@ -80,6 +80,9 @@ export interface RuriShell {
    *  a frame in this window; the shell adds this device's key to it.
    *  Missing from a shell older than the page. */
   screenOf?(ask: { host: string; desk?: string }): Promise<{ ok: boolean; src?: string; error?: string }>;
+  /** A screen's page that didn't load in its frame, and why (a refused
+   *  key, an unreachable address). Missing from a shell older than the page. */
+  onScreenFailed?(listener: (failed: { src: string; error: string }) => void): () => void;
   /** Move a project from the computer the window is onto to another
    *  (`to` a paired host's id, null for this device), its chats and code
    *  with it; the window follows. Missing from a shell older than the page. */

@@ -854,9 +854,16 @@ async function main(): Promise<void> {
       } catch {
         key = undefined;
       }
-      callback({
-        requestHeaders: key ? { ...details.requestHeaders, "x-ruri-token": key } : details.requestHeaders,
-      });
+      if (!key) return callback({ requestHeaders: details.requestHeaders });
+      // asked in full every time: a kept copy revalidated here came back a
+      // 304 the framed page saw with no type, and refused the screen's
+      // script — a black screen (a computer's older ruri still answers 304)
+      const requestHeaders: Record<string, string> = {};
+      for (const [name, value] of Object.entries(details.requestHeaders)) {
+        if (!/^if-(none-match|modified-since)$/i.test(name)) requestHeaders[name] = value;
+      }
+      requestHeaders["x-ruri-token"] = key;
+      callback({ requestHeaders });
     },
   );
   ipcMain.handle("ruri:screen-of", async (event, raw: unknown) => {

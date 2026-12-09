@@ -199,7 +199,14 @@ export class Desks {
         const upstream = http.request(
           { host: "127.0.0.1", port, method: req.method, path: rest, headers: this.headers(req, port) },
           (answer) => {
-            res.writeHead(answer.statusCode ?? 502, answer.headers);
+            // always the whole answer, never kept: a framed screen in the
+            // desktop app revalidated its kept copy of the element's script,
+            // and the 304 reached the page with no type — refused, the
+            // screen stayed blank
+            const headers = { ...answer.headers, "cache-control": "no-store" };
+            delete headers.etag;
+            delete headers["last-modified"];
+            res.writeHead(answer.statusCode ?? 502, headers);
             answer.pipe(res);
           },
         );
@@ -294,7 +301,19 @@ export class Desks {
   private headers(req: http.IncomingMessage, port: number): http.OutgoingHttpHeaders {
     const out: http.OutgoingHttpHeaders = {};
     for (const [name, value] of Object.entries(req.headers)) {
-      if (["host", "origin", "cookie", "x-ruri-token", "authorization", "referer"].includes(name)) continue;
+      if (
+        [
+          "host",
+          "origin",
+          "cookie",
+          "x-ruri-token",
+          "authorization",
+          "referer",
+          "if-none-match",
+          "if-modified-since",
+        ].includes(name)
+      )
+        continue;
       out[name] = value;
     }
     out.host = `127.0.0.1:${port}`;

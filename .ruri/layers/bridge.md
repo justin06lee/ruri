@@ -25,7 +25,7 @@ This layer lets an agent session see and drive what it built in a hidden window:
 - **Drive a desktop app:** desktop/apps.ts launches Electron with remote-debugging-port or native app with open -g → Electron apps driven over CdpSocket with same PageDriver; native apps driven via Accessibility tree (System Events) → Photographed off window server / compositor without stealing focus → desktop/bridge.ts returns preview and handles quit on session end
 - **Capture component targets:** desktop/capture.ts loads project page in hidden window → Finds each selector and captures rectangle around it → Refuses blank/collapsed captures → Walks app links (never buttons) to find missing selectors
 - **Open a port on a remote computer:** Ports control in the window asks the desktop shell through desktop/preload.ts → desktop/main.ts handles the request and calls desktop/forwards.ts → desktop/forwards.ts forwards the port first when the window is on another computer, checking the pinned certificate → The forwarded port opens in the user's browser
-- **View a paired computer's screen:** Computers menu lists paired computers' screens and running agent desks → Window asks the desktop shell through desktop/preload.ts → desktop/main.ts attaches that computer's key only to its screen requests → The screen shows in the window for watching or taking over
+- **View a paired computer's screen:** Computers menu lists paired computers' screens and running agent desks → Window asks the desktop shell through desktop/preload.ts → desktop/main.ts attaches that computer's key only to its screen requests → The screen shows in the window for watching or taking over → If the computer's screen page fails to load, the sheet shows why (refused key, network error, or no load after 20 seconds) instead of a blank frame
 
 ## Key files
 
@@ -52,7 +52,6 @@ This layer lets an agent session see and drive what it built in a hidden window:
 - With no screen, every BrowserWindow must be frameless: a framed window on Linux calls into GTK, which isn't loaded headless, and Electron segfaults at window creation.
 - Any new BrowserWindow in this layer must go through the no-screen check, or it will crash the headless Linux build.
 - A ruri that is handed the screen must not carry the headless flag; the handover launch omits it, and a ruri told to draw nowhere that does have a screen restarts itself without it.
-- The handover wait must sleep until the on-screen ruri is gone; starting Electron during the wait left the service holding the lock but serving nothing.
 
 ## What it talks to
 

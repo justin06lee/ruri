@@ -1068,7 +1068,7 @@
       ]
     },
     "app-shell": {
-      "summary": "This layer is the web app shell: entry HTML, React root, global zustand store with socket wiring, local-first prefs, global theme styles, and the build and tooling scripts. It freezes a window nobody can see (minimised, hidden, another Space, or fully covered, not merely unfocused): inbound updates are held with only the latest kept and applied in one redraw on wake, while agents and terminals keep running. It also holds the computer switcher, which lists every paired computer's screen and running desks, the Devices page for desk hosts, the open-ports control and the full-window remote screen. styles.css carries the manga theme tokens and the glass shapes, and the beat/awake/spin clocks define how anything may move. The updater restarts ruri only when no chat is working, and a failed status check must wait just as a busy one does.",
+      "summary": "This layer is the web app shell: entry HTML, React root, global zustand store with socket wiring, local-first prefs, global theme styles, and the build and tooling scripts. It freezes a window nobody can see (minimised, hidden, another Space, or fully covered, not merely unfocused): inbound updates are held with only the latest kept and applied in one redraw on wake, while agents and terminals keep running. It also holds the computer switcher, which lists every paired computer's screen and running desks, the Devices page for desk hosts, the open-ports control and the full-window remote screen, which now says why it is blank when a computer's page does not load. styles.css carries the manga theme tokens and the glass shapes, and the beat/awake/spin clocks define how anything may move. The updater restarts ruri only when no chat is working, and a failed status check must wait just as a busy one does.",
       "map": [
         {
           "name": "App root and page routing",
@@ -1117,9 +1117,10 @@
           ]
         },
         {
-          "name": "Remote screen view",
+          "name": "Remote screen view and load failure reasons",
           "files": [
             "web/src/components/Screen.tsx",
+            "web/src/lib/shell.ts",
             "web/src/store.ts",
             "web/src/styles.css"
           ]
@@ -1144,12 +1145,6 @@
           "name": "Self-update restart gate",
           "files": [
             "scripts/self-update.sh"
-          ]
-        },
-        {
-          "name": "Global manga theme and glass styles",
-          "files": [
-            "web/src/styles.css"
           ]
         }
       ],
@@ -1190,6 +1185,7 @@
             "web/src/lib/presence.ts keeps the menu mounted while it animates out",
             "web/src/store.ts asks the server to open a screen for that computer",
             "web/src/components/Screen.tsx mounts full window with bangboo's element against the server's base address",
+            "the frame shows black while loading, and if the page never loads it reports why: refused key, network error, or no load after 20 seconds",
             "web/src/components/OpenPorts.tsx opens forwarded ports through web/src/lib/shell.ts when the window is on another computer"
           ]
         },
@@ -1214,9 +1210,7 @@
         "web/src/prefs.ts — localStorage-first pref cache in front of server prefs",
         "web/src/components/Computers.tsx — computers menu listing screens and desks, sidebar foot",
         "web/src/components/Devices.tsx — Settings → Devices page for desk hosts and their set-up",
-        "web/src/components/Accounts.tsx — Settings → Accounts list with Remove on every account but each harness's default",
-        "web/src/components/Screen.tsx — full-window remote screen for any paired computer",
-        "web/src/components/OpenPorts.tsx — top-bar port pills in a sideways-scrolling strip"
+        "web/src/components/Accounts.tsx — Settings → Accounts list with Remove on every account but each harness's default"
       ],
       "rules": [
         "No CSS animations for ambient motion — drive steps from lib/beat.ts or lib/spin.ts so Chromium composites one layer instead of repainting at display rate.",
@@ -1226,8 +1220,7 @@
         "Menus opened from the prompt box must stay nearly solid — a see-through menu let the conversation show sharp under every row.",
         "Menus must animate out through lib/presence.ts — a menu removed at once on close snaps shut, which the brief forbids.",
         "Derive presence during render, not inside an effect — the linter rejects setting state in an effect.",
-        "The remote screen uses the server's base address, never the page's origin — in dev the page and server run on different ports.",
-        "A paired computer's key is sent only with that computer's own screen requests, never with another screen."
+        "The remote screen uses the server's base address, never the page's origin — in dev the page and server run on different ports."
       ],
       "edges": [
         "Protocol — store.ts types every client/server message from shared/protocol.ts",
@@ -1236,9 +1229,7 @@
         "Chat runs and queue — store watchers deliver server transcripts, queue, progress and permissions",
         "Background scripts — the newest script line and quiet time arrive from the server over the protocol typed in shared/protocol.ts, and AgentCard and AgentsPage render them",
         "Design sheet — store.ts requests a project's sheet and review/keep actions over the protocol typed in shared/protocol.ts, and server/designSheet.ts relays them from the project's mycelium playground",
-        "Computers, screens and desks — store.ts requests screens, computer state and desk hosts over the protocol typed in shared/protocol.ts, and the server opens each screen's door and runs the desk hosts",
-        "Desktop shell — lib/shell.ts calls the desktop preload to open port forwards and to hand a screen to the window",
-        "Terminals, agents and integrations — prefs.ts cache fronts server/prefs.ts over the socket"
+        "Computers, screens and desks — store.ts requests screens, computer state and desk hosts over the protocol typed in shared/protocol.ts, and the server opens each screen's door and runs the desk hosts"
       ]
     },
     "chat-runs-queue": {
@@ -2321,7 +2312,8 @@
             "Computers menu lists paired computers' screens and running agent desks",
             "Window asks the desktop shell through desktop/preload.ts",
             "desktop/main.ts attaches that computer's key only to its screen requests",
-            "The screen shows in the window for watching or taking over"
+            "The screen shows in the window for watching or taking over",
+            "If the computer's screen page fails to load, the sheet shows why (refused key, network error, or no load after 20 seconds) instead of a blank frame"
           ]
         }
       ],
@@ -2347,8 +2339,7 @@
         "Never pin a blank/collapsed screenshot to a component entry.",
         "With no screen, every BrowserWindow must be frameless: a framed window on Linux calls into GTK, which isn't loaded headless, and Electron segfaults at window creation.",
         "Any new BrowserWindow in this layer must go through the no-screen check, or it will crash the headless Linux build.",
-        "A ruri that is handed the screen must not carry the headless flag; the handover launch omits it, and a ruri told to draw nowhere that does have a screen restarts itself without it.",
-        "The handover wait must sleep until the on-screen ruri is gone; starting Electron during the wait left the service holding the lock but serving nothing."
+        "A ruri that is handed the screen must not carry the headless flag; the handover launch omits it, and a ruri told to draw nowhere that does have a screen restarts itself without it."
       ],
       "edges": [
         "Desktop shell — owns the visible window, permissions/TCC, and hidden bridge windows that desktop/bridge.ts drives",
@@ -2642,11 +2633,11 @@
         {
           "name": "Live screen view: the computer the window is onto, another paired one (its /desk/view framed, key added by the shell), an agent's desk, and on the iPhone (ScreenView over /desk/screens and /desk/view, touch turned into clicks, drags, zoom and scrolls, Take Over and Hand Back, messages fading over the picture, 30 fps stream capped at 1920 wide)",
           "files": [
-            "server/desks.ts",
-            "server/deskTouch.ts",
             "web/src/components/Screen.tsx",
+            "server/desks.ts",
             "desktop/main.ts",
-            "ios/Ruri/Views/ScreenView.swift"
+            "desktop/preload.ts",
+            "server/deskTouch.ts"
           ]
         },
         {
@@ -2696,6 +2687,14 @@
           "files": [
             "server/localDesks.ts",
             "desk/hollow.entitlements"
+          ]
+        },
+        {
+          "name": "Screen sheet load failures (a frame that won't load says why: refused key, network error, or no answer after 20 seconds)",
+          "files": [
+            "web/src/components/Screen.tsx",
+            "desktop/main.ts",
+            "desktop/preload.ts"
           ]
         }
       ],
@@ -2748,7 +2747,7 @@
         "server/desks.test.ts — tests the stream's lifecycle: starts once, falls back when it can't start, stops when idle",
         "server/screenSession.ts — the Wayland screen session through the desktop's screen-sharing portal, with the remembered consent and the 30-second idle stop",
         "server/screenSession.test.ts — tests the Wayland session's consent wait and idle stop",
-        "web/src/components/Screen.tsx — the glass sheet for a screen: the onto computer's, an agent's desk, or another paired computer's (an iframe of its /desk/view)"
+        "web/src/components/Screen.tsx — the glass sheet for a screen: the onto computer's, an agent's desk, or another paired computer's (an iframe of its /desk/view), with load failures reported in place of a blank frame"
       ],
       "rules": [
         "The master token comes from RURI_DESK_TOKEN and must never be written down",
@@ -2764,7 +2763,7 @@
         "Agent chats — server/deskMcp.ts gives each chat the desk tools over HTTP at /desk-mcp/<chat> and /desk-call/<chat>",
         "Bridge — the desks it serves are the same screen-driving capability the bridge exposes; the bridge's instructions now mark it as the fallback for desk work",
         "iPhone companion app — the phone lists screens at GET /desk/screens and opens /desk/view in a pinned WKWebView; server/deskTouch.ts in that page turns touches into the element's input and takes the phone's keyboard (ruriType, ruriKey)",
-        "Desktop app — desktop/main.ts hosts the same screen view in the window, fed by the same stream",
+        "Desktop app — desktop/main.ts hosts the same screen view in the window, fed by the same stream, and reports frame load failures back to the sheet through desktop/preload.ts",
         "Linux desktop — the Wayland screen and input come through xdg-desktop-portal, which shows the one-time consent dialog on that computer"
       ]
     }

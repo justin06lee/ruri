@@ -20,7 +20,7 @@ A desktop app for macOS and Linux for managing projects — each one lead agent 
 9. **Terminals, agents and integrations** — Composer terminals, background scripts, crew agents, music and harness integrations. (`server/, server/handlers/, scripts/ · 22 files`) → `.ruri/layers/terminals-agents-integrations.md`
 10. **Server runtime and transport** — Node HTTP+WebSocket server, routing, auth, uploads, secrets, gauges and shared stores. (`server/, scripts/, scripts/lib/ +2 · 11 files`) → `.ruri/layers/server-runtime-transport.md`
 11. **Agent harnesses** — yagami AgentSession to installed claude/Codex/OpenCode/Gemini/ACP CLIs, models, small-model layer (`server/, scripts/ · 17 files`) → `.ruri/layers/harnesses.md`
-12. **Bridge** — Hidden Chromium over CDP plus native apps over Accessibility, previews above composer (`server/, desktop/ · 17 files`) → `.ruri/layers/bridge.md`
+12. **Bridge** — Hidden Chromium over CDP plus native apps over Accessibility, previews above composer (`server/, desktop/ · 19 files`) → `.ruri/layers/bridge.md`
 13. **iPhone companion app** — SwiftUI phone app talking to the Mac server over its socket: chat, queue, send-now, Stop; XCUITests and TestFlight build (`ios/`) → `.ruri/layers/iphone-companion-app.md`
 14. **Terminal window (ruri tui)** — The desktop window in a terminal: an Ink client of the same server with sidebar, live chat, queue, cards and pickers (`tui/`) → `.ruri/layers/terminal-window-ruri-tui.md`
 15. **Screen helper (desk)** — Go helper that bundles bangboo as a library for live screen view of other computers (`desk/, scripts/, server/ +2 · 9 files`) → `.ruri/layers/screen-helper-desk.md`
@@ -38,6 +38,7 @@ A desktop app for macOS and Linux for managing projects — each one lead agent 
 - server/readable.ts — keeps copies of local pictures a reply shows, so they survive deletion of the original
 - server/phoneChat.ts, server/drafts.ts — phone chat stream, prompt-box attachments synced between Mac and phone, waiting-card answers
 - server/desks.ts, server/deskMcp.ts, server/ports.ts, server/tunnel.ts — remote desks and their MCP tools, forwarded ports, paired-device tunnel
+- server/screenSession.ts — Linux Wayland screen via the desktop's screen-sharing portal, with remembered consent
 - server/deskTouch.ts — touch and control input sent to remote desks
 - server/handlers/ — WebSocket/HTTP handlers per surface
 - server/heic.ts — HEIC to JPEG conversion at upload and when serving images
@@ -46,10 +47,9 @@ A desktop app for macOS and Linux for managing projects — each one lead agent 
 - web/src/components/ — chat, attachments, bridge, agents, architecture, ideas, tracker, accounts, computers, screens, ports, design-sheet views (DesignSheet.tsx)
 - web/src/components/Hooks.tsx, Terminal.tsx — hook settings and bottom shell pane
 - shared/ — wire contract, client schema, question input, sidebar layout
-- desktop/ — Electron shell, permissions, hidden bridge windows, native apps, port forwards
-- desk/ — Go helper with bangboo built in for remote screen view
-- scripts/, docs/, assets/ — capability smoke/dev scripts, Mac notarization, feature docs, app art
-- tui/ — Ink terminal client of the same server
+- desktop/ — Electron shell, permissions, hidden bridge windows, native apps, port forwards, startup lock
+- desktop/handover.ts — hands the Linux service over to an on-screen ruri (exit 75, restart on failure)
+- desk/ — Go helper with bangboo built in for remote screen view, X11 and Wayland
 
 ## How to run it
 
@@ -87,4 +87,4 @@ A desktop app for macOS and Linux for managing projects — each one lead agent 
 - Arranged sidebar, computer switcher, and split shell pane
 - Component library and design-sheet review: verdicts, pictures, Keep new/old, freshness stamps
 - Model-decided self-compaction with handoff notes; /clear starts fresh, folding history
-- Other computers: live 30 fps screen view, forwarded ports, agent-run Linux desks
+- Other computers: live 30 fps screen view on X11 and Wayland, forwarded ports, agent-run Linux desks

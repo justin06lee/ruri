@@ -810,6 +810,40 @@ async function main(): Promise<void> {
    *  take this device's key there, which the page never holds: it is added
    *  here, to requests for that computer's /desk/ alone. */
   const screenKeys = new Map<string, string>();
+  /** Whose screen is at each address:port, for saying which one failed. */
+  const screenNames = new Map<string, string>();
+  /** A screen's page that didn't load says why, in the sheet, instead of
+   *  leaving the frame blank: refused (its key), or never reached. */
+  const screenFailed = (url: string, error: string): void => {
+    let host: string;
+    try {
+      host = new URL(url).host;
+    } catch {
+      return;
+    }
+    const name = screenNames.get(host);
+    if (!name) return;
+    warn("screen", error, `${name}'s screen at ${url}`);
+    const win = appWindow;
+    if (win && !win.isDestroyed()) win.webContents.send("ruri:screen-failed", { src: url, error });
+  };
+  const screenPages = { urls: ["https://*/desk/view*"] };
+  session.defaultSession.webRequest.onCompleted(screenPages, (details) => {
+    if (details.statusCode < 400) return;
+    const name = screenNames.get(new URL(details.url).host) ?? "That computer";
+    screenFailed(
+      details.url,
+      details.statusCode === 401 || details.statusCode === 403
+        ? `${name} didn't accept this computer's key (${details.statusCode}). Pair again with an invite from ${name}.`
+        : `${name} answered ${details.statusCode} for its screen.`,
+    );
+  });
+  session.defaultSession.webRequest.onErrorOccurred(screenPages, (details) => {
+    // a frame closed while it loaded
+    if (details.error === "net::ERR_ABORTED") return;
+    const name = screenNames.get(new URL(details.url).host) ?? "that computer";
+    screenFailed(details.url, `Couldn't load ${name}'s screen (${details.error}).`);
+  });
   session.defaultSession.webRequest.onBeforeSendHeaders(
     { urls: ["https://*/desk/*", "wss://*/desk/*"] },
     (details, callback) => {
@@ -835,6 +869,7 @@ async function main(): Promise<void> {
       const address = away?.host.id === host.id && away.address ? away.address : await remote.reach(host);
       const base = new URL(`https://${urlHost(address)}:${host.port}/`);
       screenKeys.set(base.host, host.key);
+      screenNames.set(base.host, host.name);
       const desk = typeof ask.desk === "string" && ask.desk ? ask.desk : "local/desktop";
       return { ok: true, src: `${base.origin}/desk/view?${new URLSearchParams({ desk })}` };
     } catch (err) {

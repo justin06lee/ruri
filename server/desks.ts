@@ -539,9 +539,11 @@ export function serveDeskView(desks: Desks, req: http.IncomingMessage, res: http
     }
     const { token } = await desks.embed(desk);
     page(
-      `<script src="/desk/embed/phaethon-desk.js"></script>` +
-        `<phaethon-desk desk="${escapeHtml(desk)}" token="${escapeHtml(token)}"${settings} controls></phaethon-desk>` +
+      // the element is given its address before its script defines it: one
+      // defined first connects at once, without it, to the wrong path
+      `<phaethon-desk desk="${escapeHtml(desk)}" token="${escapeHtml(token)}"${settings} controls></phaethon-desk>` +
         `<script>document.querySelector("phaethon-desk").setAttribute("src", location.origin + "/desk")</script>` +
+        `<script src="/desk/embed/phaethon-desk.js"></script>` +
         `<script>${DESK_TOUCH_SCRIPT}</script>` +
         `<script>${DESK_PHONE_SCRIPT}</script>`,
     );

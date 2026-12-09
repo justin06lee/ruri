@@ -3,6 +3,10 @@ import { HTTP_BASE, LOCAL_DESK, send, useRuri } from "../store";
 import { usePresence } from "../lib/presence";
 import { ruriShell } from "../lib/shell";
 
+/** How long another computer's screen page may take to load before the
+ *  sheet says it hasn't. */
+const FRAME_WAIT_S = 20;
+
 /** bangboo's element, loaded once from this window's own server
  *  (server/desks.ts passes it through from the screen helper). */
 let loading: Promise<void> | undefined;
@@ -77,6 +81,30 @@ export function Screen() {
     );
   }, [screen.open, hostId, screen.desk]);
 
+  // another computer's page that doesn't load says why (the shell hears
+  // the refusal or the network's error) — and one that never answers says
+  // so too, rather than leaving the frame blank
+  const [loaded, setLoaded] = useState<string | undefined>();
+  useEffect(() => {
+    if (!frame || failed) return;
+    const key = asked;
+    const fail = (error: string) => setHeard({ for: key, failed: error });
+    const stop = ruriShell?.onScreenFailed?.((got) => {
+      if (got.src === frame) fail(got.error);
+    });
+    const late =
+      loaded === frame
+        ? undefined
+        : setTimeout(
+            () => fail(`${name}'s screen hasn't loaded after ${FRAME_WAIT_S} seconds.`),
+            FRAME_WAIT_S * 1000,
+          );
+    return () => {
+      stop?.();
+      if (late) clearTimeout(late);
+    };
+  }, [frame, failed, asked, loaded, name]);
+
   if (!shown) return null;
   const error = screen.error ?? failed;
   return (
@@ -101,7 +129,12 @@ export function Screen() {
           <p className="screen-said">{error}</p>
         ) : hostId ? (
           frame ? (
-            <iframe className="screen-desk screen-frame" src={frame} title={`${name}'s screen`} />
+            <iframe
+              className="screen-desk screen-frame"
+              src={frame}
+              title={`${name}'s screen`}
+              onLoad={() => setLoaded(frame)}
+            />
           ) : (
             <p className="screen-said">Connecting to {name}…</p>
           )

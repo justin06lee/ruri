@@ -30,6 +30,13 @@ contextBridge.exposeInMainWorld("ruriShell", {
   openPort: (port: number) => ipcRenderer.invoke("ruri:open-port", port),
   /** Where another paired computer's screen is shown from, for a frame. */
   screenOf: (ask: unknown) => ipcRenderer.invoke("ruri:screen-of", ask),
+  /** A screen's page that didn't load, and why; returns the way to stop
+   *  listening. */
+  onScreenFailed: (listener: (failed: { src: string; error: string }) => void) => {
+    const heard = (_event: unknown, failed: { src: string; error: string }) => listener(failed);
+    ipcRenderer.on("ruri:screen-failed", heard);
+    return () => ipcRenderer.off("ruri:screen-failed", heard);
+  },
   /** Move a project from the computer the window is onto to another —
    *  null for this one — and the window with it. */
   moveProject: (ask: unknown) => ipcRenderer.invoke("ruri:move-project", ask),

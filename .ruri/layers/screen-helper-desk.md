@@ -8,6 +8,7 @@ The screen helper is a single Go program, desk/main.go, that packages bangboo an
 ## Where to change what
 
 - **Live screen view: the computer the window is onto, another paired one (its /desk/view framed, key added by the shell), an agent's desk, and on the iPhone (ScreenView over /desk/screens and /desk/view, touch turned into clicks, drags, zoom and scrolls, Take Over and Hand Back, messages fading over the picture, 30 fps stream capped at 1920 wide):** server/desks.ts, server/deskTouch.ts, web/src/components/Screen.tsx, desktop/main.ts, ios/Ruri/Views/ScreenView.swift
+- **Wayland screen view on Linux (desktop screen-sharing portal: consent once, remembered, screen and input):** server/screenSession.ts, server/screenSession.test.ts, desk/main.go
 - **Agent desk tools for chats (MCP over HTTP):** server/deskMcp.ts, desk/main.go
 - **Agent screen and input tools (mcp subcommand):** desk/main.go
 - **Screen Recording and Accessibility permission check:** desk/main.go
@@ -30,9 +31,9 @@ The screen helper is a single Go program, desk/main.go, that packages bangboo an
 - server/desks.ts — starts the gateway on demand (RURI_DESK, else desk/build), stops it 15 min idle, mints embed tokens, passes only the element and a desk's stream through
 - server/deskTouch.ts — the phone's screen page: touch into input, the phone's keyboard, Take Over and Hand Back, and the bridge that lets the phone draw its own controls
 - server/desks.test.ts — tests the stream's lifecycle: starts once, falls back when it can't start, stops when idle
+- server/screenSession.ts — the Wayland screen session through the desktop's screen-sharing portal, with the remembered consent and the 30-second idle stop
+- server/screenSession.test.ts — tests the Wayland session's consent wait and idle stop
 - web/src/components/Screen.tsx — the glass sheet for a screen: the onto computer's, an agent's desk, or another paired computer's (an iframe of its /desk/view)
-- server/deskHosts.ts — host list with status, agent desks, removing, and making a Linux computer a host over SSH
-- server/localDesks.ts — this Mac's own hollow: on/off (pref ruri-desk-local), wake for a desk, stop when idle
 
 ## Rules and traps
 
@@ -43,10 +44,6 @@ The screen helper is a single Go program, desk/main.go, that packages bangboo an
 - Chats share ruri's one gateway connection through server/deskMcp.ts; never start a separate helper process per chat
 - Never run 'ruri-desk check' while the gateway is up: a second process can't open the screen and check hangs without printing, so desk_open checks only when the gateway isn't running
 - A bangboo or hollow change the app needs means bumping PINNED in scripts/build-desk.ts: builds without the checkouts beside ruri use those commits
-- Bangboo's hosts.json is {"hosts": [...]}, not a list; reading it as a list hid desk tools from every chat
-- This Mac's hollow must be signed with com.apple.security.virtualization (desk/hollow.entitlements; build/entitlements.mac.plist for the app) or no VM starts
-- A loopback desk host is accepted by bangboo only from a code naming this machine's short hostname (charizard, not charizard.local)
-- A phone-scoped key reaches only phoneScreenPath routes and a desk stream (Sharing.refusal with also: phone); the window's own socket must keep refusing every scoped key
 
 ## What it talks to
 
@@ -55,3 +52,4 @@ The screen helper is a single Go program, desk/main.go, that packages bangboo an
 - Bridge — the desks it serves are the same screen-driving capability the bridge exposes; the bridge's instructions now mark it as the fallback for desk work
 - iPhone companion app — the phone lists screens at GET /desk/screens and opens /desk/view in a pinned WKWebView; server/deskTouch.ts in that page turns touches into the element's input and takes the phone's keyboard (ruriType, ruriKey)
 - Desktop app — desktop/main.ts hosts the same screen view in the window, fed by the same stream
+- Linux desktop — the Wayland screen and input come through xdg-desktop-portal, which shows the one-time consent dialog on that computer

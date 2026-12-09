@@ -9692,6 +9692,9 @@ button.stop:hover {
 .screen-frame {
   border: 0;
   background: #000;
+  /* the page in it declares no scheme: matching it keeps the frame clear
+     (black beneath) while it loads, where a dark window's would paint it white */
+  color-scheme: normal;
 }
 
 .screen-said {

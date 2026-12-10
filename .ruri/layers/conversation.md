@@ -1,6 +1,6 @@
 # ruri — Conversation: composer and chat
 
-One layer of ruri's stack, owning `web/src/components/Composer.tsx, web/src/components/Attachments.tsx, web/src/components/Markers.tsx, web/src/components/Sketch.tsx, web/src/components/CommandMenu.tsx, web/src/components/ChatPane.tsx, web/src/components/EventView.tsx, web/src/components/Exchange.tsx, web/src/components/Diff.tsx, web/src/components/Questions.tsx, web/src/components/PermissionBanner.tsx, web/src/components/Thinking.tsx, web/src/components/Selection.tsx, web/src/components/Terminal.tsx, web/src/markdown.tsx, web/src/lib/markers.ts, web/src/lib/files.ts, web/src/lib/commandLine.ts, web/src/lib/markdownHtml.ts, web/src/lib/highlighter.ts, web/src/lib/highlight.worker.ts, web/src/lib/transcript.ts, web/src/lib/scrollGate.ts, web/src/lib/rapid.ts`. The whole stack, and how the layers connect, is in `.ruri/architecture.md`.
+One layer of ruri's stack, owning `web/src/components/Composer.tsx, web/src/components/Attachments.tsx, web/src/components/Markers.tsx, web/src/components/Sketch.tsx, web/src/components/CommandMenu.tsx, web/src/components/ChatPane.tsx, web/src/components/EventView.tsx, web/src/components/Exchange.tsx, web/src/components/Diff.tsx, web/src/components/Questions.tsx, web/src/components/PermissionBanner.tsx, web/src/components/Thinking.tsx, web/src/components/Selection.tsx, web/src/components/Terminal.tsx, web/src/markdown.tsx, web/src/lib/markers.ts, web/src/lib/files.ts, web/src/lib/commandLine.ts, web/src/lib/markdownHtml.ts, web/src/lib/highlighter.ts, web/src/lib/highlight.worker.ts, web/src/lib/transcript.ts, web/src/lib/scrollGate.ts, web/src/lib/rapid.ts, web/src/components/PromptRail.tsx, web/src/components/CodePanel.tsx, web/src/components/Changes.tsx, web/src/lib/codePanel.ts, web/src/lib/railLabel.ts`. The whole stack, and how the layers connect, is in `.ruri/architecture.md`.
 Don't edit this file: ruri writes it. `ruri layer conversation` prints it with every line numbered, what git says changed in this layer lately and what sessions learned working here; once you have read it that way, put right what your work changed — `ruri layer conversation add|set|drop <section> …`. Where it and the code disagree, the code is right.
 
 This layer is the conversation surface: composing prompts in Composer.tsx and reading replies in ChatPane.tsx as grouped transcript turns. Rendering is componentized per event kind (EventView, Exchange, Diff, Thinking, Questions), with markdown sanitized to HTML and code highlighting cached and offloaded to a worker. A newcomer must grasp that the prompt is plain text with markers ([image #n], /commands) mirrored as chips, and that the transcript is a flat event stream grouped into turns at render time.
@@ -13,6 +13,7 @@ This layer is the conversation surface: composing prompts in Composer.tsx and re
 - **Sketch pad drawing to image:** web/src/components/Sketch.tsx, web/src/components/Composer.tsx
 - **Marker chips mirror over textarea:** web/src/components/Markers.tsx, web/src/lib/markers.ts
 - **Transcript pane, turns and autoscroll:** web/src/components/ChatPane.tsx, web/src/lib/scrollGate.ts, web/src/components/Exchange.tsx, web/src/lib/transcript.ts
+- **Chat look: painting, prompt card and placeholders:** web/src/components/ChatPane.tsx, web/src/components/Composer.tsx, web/src/look.css
 - **Transcript event rendering:** web/src/components/EventView.tsx, web/src/components/Exchange.tsx
 - **Reply markdown and code blocks:** web/src/markdown.tsx, web/src/lib/markdownHtml.ts, web/src/lib/highlighter.ts, web/src/lib/highlight.worker.ts
 - **Diff display:** web/src/components/Diff.tsx, web/src/components/EventView.tsx
@@ -22,6 +23,7 @@ This layer is the conversation surface: composing prompts in Composer.tsx and re
 - **Transcript text selection flags:** web/src/components/Selection.tsx, web/src/components/ChatPane.tsx
 - **Carry-on after an agent compacted itself:** web/src/components/EventView.tsx, web/src/components/Exchange.tsx, shared/protocol.ts
 - **Native design sheet review in the chat window:** web/src/components/ChatPane.tsx, shared/protocol.ts
+- **Prompt rail (marks at the pane's left edge, jump to a prompt):** web/src/components/PromptRail.tsx, web/src/components/ChatPane.tsx
 
 ## How it works
 
@@ -59,3 +61,4 @@ This layer is the conversation surface: composing prompts in Composer.tsx and re
 - Terminals, agents and integrations — the shell pane's tabs and output (server/terminal.ts); a running script's card line and its timed page come from server/scriptWatch.ts and server/scripts.ts, drawn in web/src/components/chat/AgentCard.tsx and AgentsPage.tsx with web/src/lib/quiet.ts
 - Uploads and served files — attachments are stored and served by server/uploads.ts and server/readable.ts; a HEIC there is converted to JPEG by server/heic.ts, so the window receives a picture it can show
 - Design playground — the design sheet is read and reviewed through server/designSheet.ts; its message types are defined in shared/protocol.ts
+- Look and theme — the palette, font and painting come from web/src/look.css and web/src/lib/backdrop.ts; the chat pane and prompt box draw on them, so colour and font changes belong there, not in component code

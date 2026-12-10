@@ -47,7 +47,12 @@
         "web/src/lib/highlight.worker.ts",
         "web/src/lib/transcript.ts",
         "web/src/lib/scrollGate.ts",
-        "web/src/lib/rapid.ts"
+        "web/src/lib/rapid.ts",
+        "web/src/components/PromptRail.tsx",
+        "web/src/components/CodePanel.tsx",
+        "web/src/components/Changes.tsx",
+        "web/src/lib/codePanel.ts",
+        "web/src/lib/railLabel.ts"
       ]
     },
     {
@@ -138,7 +143,8 @@
         "scripts/make-icon.sh",
         "build/",
         "scripts/notarize.sh",
-        "scripts/self-update.sh"
+        "scripts/self-update.sh",
+        "web/src/look.css"
       ]
     },
     {
@@ -432,12 +438,12 @@
     "server/heic.ts — HEIC to JPEG conversion at upload and when serving images",
     "server/projectHooks.ts, server/projectWatch.ts, server/handlers/hooks.ts — project hooks and delivery handlers",
     "web/src/ — React UI: ChatPane, Composer, Queue, Sidebar, Settings, theming, lib helpers",
+    "web/src/look.css — solid caveira-style look and painting backdrop, layered over styles.css",
     "web/src/components/ — chat, attachments, bridge, agents, architecture, ideas, tracker, accounts, computers, screens, ports, design-sheet views (DesignSheet.tsx)",
     "web/src/components/Hooks.tsx, Terminal.tsx — hook settings and bottom shell pane",
     "shared/ — wire contract, client schema, question input, sidebar layout",
     "desktop/ — Electron shell, permissions, hidden bridge windows, native apps, port forwards, startup lock",
-    "desktop/handover.ts — hands the Linux service over to an on-screen ruri (exit 75, restart on failure)",
-    "desk/ — Go helper with bangboo built in for remote screen view, X11 and Wayland"
+    "desktop/handover.ts — hands the Linux service over to an on-screen ruri (exit 75, restart on failure)"
   ],
   "run": [
     "make # macOS: build, sign, install ruri.app to /Applications, tidy, launch · Linux: build, install to ~/.local/opt/ruri + .desktop + icon, AppArmor profile and apt deps once (sudo), launch",
@@ -508,6 +514,15 @@
           ]
         },
         {
+          "name": "Chat look: painting, prompt card and placeholders",
+          "files": [
+            "web/src/components/ChatPane.tsx",
+            "web/src/components/Composer.tsx",
+            "web/src/lib/backdrop.ts",
+            "web/src/look.css"
+          ]
+        },
+        {
           "name": "Transcript event rendering",
           "files": [
             "web/src/components/EventView.tsx",
@@ -572,6 +587,13 @@
           "files": [
             "web/src/components/ChatPane.tsx",
             "shared/protocol.ts"
+          ]
+        },
+        {
+          "name": "Prompt rail (marks at the pane's left edge, jump to a prompt)",
+          "files": [
+            "web/src/components/PromptRail.tsx",
+            "web/src/components/ChatPane.tsx"
           ]
         }
       ],
@@ -648,7 +670,8 @@
       "edges": [
         "Terminals, agents and integrations — the shell pane's tabs and output (server/terminal.ts); a running script's card line and its timed page come from server/scriptWatch.ts and server/scripts.ts, drawn in web/src/components/chat/AgentCard.tsx and AgentsPage.tsx with web/src/lib/quiet.ts",
         "Uploads and served files — attachments are stored and served by server/uploads.ts and server/readable.ts; a HEIC there is converted to JPEG by server/heic.ts, so the window receives a picture it can show",
-        "Design playground — the design sheet is read and reviewed through server/designSheet.ts; its message types are defined in shared/protocol.ts"
+        "Design playground — the design sheet is read and reviewed through server/designSheet.ts; its message types are defined in shared/protocol.ts",
+        "Look and theme — the palette, font and painting come from web/src/look.css and web/src/lib/backdrop.ts; the chat pane and prompt box draw on them, so colour and font changes belong there, not in component code"
       ]
     },
     "navigation-projects": {
@@ -1055,7 +1078,7 @@
         "A visible window keeps streaming, clocks and animated pictures live even without focus; only hidden/minimized/covered goes quiet, so visible-but-unfocused ruri still uses CPU.",
         "The Components page never shows a stored screenshot at full size in a card or thumbnail — lib/thumbs.ts makes small copies; a shot whose file is gone counts as needing a picture, not as one.",
         "The window cannot decode HEIC/HEIF, so a picture reaching this layer must be the JPEG the server makes (server/heic.ts); never point an img at a raw HEIC.",
-        "The look is caveira's (web/src/look.css over styles.css's tokens): solid surfaces, Poppins, ink accent, the forest painting behind the chat in dark/ember moved by lib/backdrop.ts from ChatPane's scroll; dragons and band are ruri's own."
+        "caveira's styling, not its vibe (web/src/look.css): what floats is glass (sidebars, Settings rows as panes on a tray, wells inside), plus its prompt rail and code sidebar; ruri keeps its own font, band art and dragons, and has no background painting. Colours in styles.css's tokens are still caveira's palette with ink as the accent."
       ],
       "edges": [
         "App shell, state and tooling — store, prefs, beat clock, styles and tuner drive all live copies",
@@ -1069,7 +1092,7 @@
       ]
     },
     "app-shell": {
-      "summary": "This layer is the web app shell: entry HTML, React root, global zustand store with socket wiring, local-first prefs, global theme styles, and the build and tooling scripts. It freezes a window nobody can see (minimised, hidden, another Space, or fully covered, not merely unfocused): inbound updates are held with only the latest kept and applied in one redraw on wake, while agents and terminals keep running. It also holds the computer switcher, which lists every paired computer's screen and running desks, the Devices page for desk hosts, the open-ports control and the full-window remote screen, which now says why it is blank when a computer's page does not load. styles.css carries the manga theme tokens and the glass shapes, and the beat/awake/spin clocks define how anything may move. The updater restarts ruri only when no chat is working, and a failed status check must wait just as a busy one does.",
+      "summary": "This layer is the web app shell: entry HTML, React root, global zustand store with socket wiring, local-first prefs, global theme styles, look assets, and the build and tooling scripts. It freezes a window nobody can see (minimised, hidden, another Space, or fully covered), holding inbound updates with only the latest of each kind kept for one redraw on wake, while agents and terminals keep running. It also holds the computer switcher, the Devices page, the open-ports control and the remote screen, which says why it is blank when a computer's page does not load.",
       "map": [
         {
           "name": "App root and page routing",
@@ -1084,6 +1107,23 @@
           "files": [
             "web/src/store.ts",
             "web/src/prefs.ts"
+          ]
+        },
+        {
+          "name": "Look: palette, font, painting backdrop",
+          "files": [
+            "web/src/look.css",
+            "web/src/lib/backdrop.ts",
+            "web/src/styles.css",
+            "web/src/assets/forest.webp"
+          ]
+        },
+        {
+          "name": "Chat pane and prompt box",
+          "files": [
+            "web/src/components/ChatPane.tsx",
+            "web/src/components/Composer.tsx",
+            "web/src/styles.css"
           ]
         },
         {
@@ -1207,11 +1247,13 @@
         "web/src/lib/held.ts — asleep hold queue keeping latest per kind with single-redraw catch-up",
         "web/src/App.tsx — root component, page switch, connect-once and transcript prewarm",
         "web/src/main.tsx — boot entry, pref-first paint, copy installer, fixture switch",
-        "web/src/styles.css — manga theme tokens, glass capsules and rounded surfaces, motion-layer rules",
+        "web/src/styles.css — manga theme tokens, solid capsules and rounded surfaces, motion-layer rules",
+        "web/src/look.css — caveira-matched palette, Poppins font and shell surfaces",
+        "web/src/lib/backdrop.ts — painting behind the top of dark chats and its scroll fade",
+        "web/src/components/ChatPane.tsx — transcript with capsule user messages and quieter tool rows",
+        "web/src/components/Composer.tsx — solid prompt box card with filled pickers and state-based placeholder",
         "web/src/prefs.ts — localStorage-first pref cache in front of server prefs",
-        "web/src/components/Computers.tsx — computers menu listing screens and desks, sidebar foot",
-        "web/src/components/Devices.tsx — Settings → Devices page for desk hosts and their set-up",
-        "web/src/components/Accounts.tsx — Settings → Accounts list with Remove on every account but each harness's default"
+        "web/src/components/Computers.tsx — computers menu listing screens and desks, sidebar foot"
       ],
       "rules": [
         "No CSS animations for ambient motion — drive steps from lib/beat.ts or lib/spin.ts so Chromium composites one layer instead of repainting at display rate.",
@@ -1221,7 +1263,8 @@
         "Menus opened from the prompt box must stay nearly solid — a see-through menu let the conversation show sharp under every row.",
         "Menus must animate out through lib/presence.ts — a menu removed at once on close snaps shut, which the brief forbids.",
         "Derive presence during render, not inside an effect — the linter rejects setting state in an effect.",
-        "The remote screen uses the server's base address, never the page's origin — in dev the page and server run on different ports."
+        "The remote screen uses the server's base address, never the page's origin — in dev the page and server run on different ports.",
+        "When restyling, keep the dragon artwork unchanged; the look pass changes colours, font and surfaces around it."
       ],
       "edges": [
         "Protocol — store.ts types every client/server message from shared/protocol.ts",

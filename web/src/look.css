@@ -1,50 +1,38 @@
-/* ── caveira's look, over ruri's own (2026-12-10) ─────────────────────
-   Justin: "make ruri almost identical to caveira in terms of UI; keep the
-   dragons". The window is drawn the way caveira's desktop app is: the
-   sidebar a rounded panel standing a little off the window's edge, a
-   shade above the page; the pane beside it with no bar, only its title at
-   the left and capsules at the right; the prompt box a rounded card a
-   step above the page, its pickers filled capsules; the burning mountains
-   across the window's top in the dark, fading into the black as a chat
-   scrolls. The palette and the face (Poppins) are in the tokens at the
-   top of styles.css. The dragons, the band and every piece of ruri that
-   caveira has no twin for keep their own shapes, in these colours. */
-
-/* ── the painting ─────────────────────────────────────────────────── */
-
-.app {
-  isolation: isolate;
-}
-.backdrop {
-  display: none;
-}
-:root:is([data-theme="dark"], [data-theme="ember"]) .backdrop {
-  display: block;
-  position: absolute;
-  inset: 0 0 auto;
-  z-index: -1;
-  height: 64%;
-  background: url("./assets/forest.webp") 50% 35% / cover no-repeat;
-  opacity: 0.34;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 80%);
-  mask-image: linear-gradient(to bottom, #000 0%, transparent 80%);
-  pointer-events: none;
-  will-change: transform;
-}
-/* the pane lets the painting through: the page's own paper is the body's */
-.chat,
-.home-deck {
-  background: transparent;
-}
-
-/* ── the sidebar ──────────────────────────────────────────────────── */
+/* ── caveira's styling, over ruri's own (2026-12-10) ──────────────────
+   Justin: copy caveira's styling, not its vibe — "all the glass", the
+   prompt rail, the side panels, Settings; no painting, ruri's own face.
+   caveira's desktop app makes what floats out of the system's Liquid
+   Glass: both sidebars, the prompt box, menus, the pane's buttons, the
+   buttons under a reply, the rail's preview, and in Settings every row a
+   pane of its own, several floating together on a tray. Glass goes two
+   layers deep and no further: what sits inside a row caves in as a well.
+   Chromium has no such material, so here it is ruri's own (--glass-*,
+   the last section of styles.css): a translucent fill, a blur, a lit top
+   edge and a rim, a soft lift. The dragons and the band are ruri's. */
 
 :root {
   --sidebar-w: 256px;
+  /* a well: what caves into a pane of glass rather than standing on it */
+  --well: color-mix(in srgb, var(--ink) 7%, transparent);
+  --well-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 0.1), inset 0 0 0 0.5px color-mix(in srgb, var(--ink) 8%, transparent);
+  /* glass that opens over the page takes a tint of its own solid colour,
+     so what it says is not read through a bright patch behind it */
+  --glass-tint: color-mix(in srgb, var(--raised) 72%, transparent);
 }
-/* solid, as caveira's: a shade above the page, no rim and no shadow */
-.sidebar {
-  box-shadow: none;
+:root:is([data-theme="dark"], [data-theme="ember"]) {
+  --well: rgb(0 0 0 / 0.28);
+  --well-shadow: inset 0 1px 3px rgb(0 0 0 / 0.4), inset 0 0 0 0.5px rgb(0 0 0 / 0.3);
+}
+
+/* ── the sidebar: a pane of glass ─────────────────────────────────── */
+
+.sidebar,
+.settings-navigation {
+  background: color-mix(in srgb, var(--sidebar-bg) 64%, transparent);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-rim), var(--glass-lift);
 }
 .project-list {
   padding: 6px 8px 8px;
@@ -55,7 +43,7 @@
   padding: 0 10px;
   gap: 10px;
   border-radius: 9px;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-md);
   letter-spacing: 0;
   color: var(--ink-soft);
   transition:
@@ -63,15 +51,12 @@
     color 0.12s;
 }
 .project-row:hover {
-  background: var(--fill);
+  background: var(--glass-key);
   color: var(--ink);
 }
 .project-row.active {
-  background: var(--selection);
+  background: var(--glass-key-hover);
   color: var(--ink);
-}
-.project-row .project-name {
-  font-weight: 400;
 }
 .group-label {
   padding: 16px 10px 6px 12px;
@@ -84,22 +69,13 @@
 .account-bar {
   padding: 8px 10px 10px 18px;
 }
-.account-name {
-  font-size: var(--fs-sm);
-  color: var(--ink-soft);
-}
 
-/* ── the pane's top ───────────────────────────────────────────────── */
+/* ── the pane's top: glass capsules ───────────────────────────────── */
 
-/* the chat's title at the left, in ink, over the painting */
 .chat-title {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-md);
   font-weight: 600;
-  text-shadow:
-    0 1px 8px var(--paper),
-    0 0 2px var(--paper);
 }
-/* the actions: solid capsules, 28px, a wash of ink — not glass */
 .header-controls {
   gap: 6px;
 }
@@ -108,23 +84,10 @@
   height: 28px;
   min-height: 28px;
   border-radius: 999px;
-  color: var(--ink-soft);
-  background: var(--fill);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  box-shadow: none;
 }
 .header-controls .icon-button svg {
   width: 15px;
   height: 15px;
-}
-.header-controls .icon-button:hover {
-  color: var(--ink);
-  background: var(--selection);
-}
-.header-controls .icon-button.active {
-  color: var(--ink);
-  background: var(--selection);
 }
 .port-pill {
   height: 28px;
@@ -132,127 +95,391 @@
   padding: 0 12px;
   border-radius: 999px;
   font-size: var(--fs-sm);
-  color: var(--ink-soft);
-  background: var(--fill);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  box-shadow: none;
-}
-.port-pill:hover {
-  color: var(--ink);
-  background: var(--selection);
-}
-/* Chat · Statistics: a track of filled capsules, solid */
-.home-tabs-group {
-  background: var(--fill);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  box-shadow: none;
-}
-.home-tab-glide,
-[data-theme="dark"] .home-tab-glide,
-[data-theme="ember"] .home-tab-glide {
-  background: var(--selection);
-  box-shadow: none;
 }
 
 /* ── the conversation ─────────────────────────────────────────────── */
 
-.msg.assistant {
-  font-size: var(--fs-md);
-  line-height: 1.68;
-}
-/* the user's own message: a capsule, as in Messages, a step sunk below
-   the page */
+/* the user's own message: a capsule, as in Messages */
 .msg.user {
   max-width: 82%;
   padding: 10px 16px;
   border-radius: 18px;
+}
+/* a turn gone to from the rail stops clear of the floating top */
+.turn[data-turn] {
+  scroll-margin-top: calc(var(--toolbar-h) + 8px);
+}
+/* the buttons under a prompt and a reply: glass circles */
+.rewind-pencil,
+.md .code-copy {
+  border-radius: 999px;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-rim);
+}
+.rewind-pencil:hover,
+.md .code-copy:hover {
+  background: color-mix(in srgb, var(--ink) 7%, var(--glass-bg));
+}
+
+/* ── the prompt rail (PromptRail.tsx) ─────────────────────────────── */
+
+/* a fixed, compact index at the pane's left edge, clear of the
+   conversation's column at any width */
+.prompt-rail {
+  position: absolute;
+  z-index: var(--z-pill);
+  top: 50%;
+  left: 8px;
+  transform: translateY(-50%);
+}
+.prompt-rail-track {
+  position: relative;
+  display: grid;
+  width: 24px;
+  max-height: min(42vh, 280px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.prompt-rail-track::-webkit-scrollbar {
+  display: none;
+}
+.prompt-rail-mark {
+  display: flex;
+  align-items: center;
+  height: 12px;
+  min-height: 0;
+  padding: 0 4px;
+  border: none;
+  border-radius: 3px;
+  background: none;
+  box-shadow: none;
+}
+.prompt-rail-mark span {
+  display: block;
+  width: 8px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ink-faint);
+  opacity: 0.5;
+  transition:
+    width 160ms ease-out,
+    background 160ms ease-out,
+    opacity 160ms ease-out;
+}
+.prompt-rail-mark[aria-current] span {
+  width: 12px;
+  background: var(--ink-soft);
+  opacity: 1;
+}
+.prompt-rail-mark.near-2 span {
+  width: 10px;
+  opacity: 0.7;
+}
+.prompt-rail-mark.near-1 span {
+  width: 13px;
+  opacity: 0.85;
+}
+.prompt-rail-mark.hot span,
+.prompt-rail-mark:focus-visible span {
+  width: 16px;
+  background: var(--ink);
+  opacity: 1;
+}
+.prompt-rail-preview {
+  position: absolute;
+  left: calc(100% + 6px);
+  transform: translateY(-50%);
+  width: max-content;
+  max-width: min(270px, 55vw);
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--glass-tint);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-rim), var(--glass-lift);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  animation: rail-in var(--quick);
+}
+.prompt-rail-preview.leaving {
+  animation: rail-out var(--quick) forwards;
+}
+@keyframes rail-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes rail-out {
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .prompt-rail-mark span {
+    transition: none;
+  }
+}
+
+/* ── Settings: every row a pane of glass ──────────────────────────── */
+
+/* a row alone is its own pane; several float together on a tray of
+   glass, each standing 6px in from its edge, their corners following
+   the tray's */
+.settings-tray {
+  gap: 6px;
+  padding: 6px;
+  border-radius: calc(var(--radius-l) + 6px);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-rim), var(--glass-lift);
+}
+.settings-tray > .settings-row,
+.settings-tray > .settings-row + .settings-row {
+  border-radius: var(--radius-l);
+  background: var(--glass-key);
+  box-shadow: var(--glass-rim);
+}
+.settings-tray:not(:has(> .settings-row ~ .settings-row)) {
+  padding: 0;
+  border-radius: var(--radius-l);
+}
+.settings-tray:not(:has(> .settings-row ~ .settings-row)) > .settings-row {
+  background: none;
+  box-shadow: none;
+}
+/* glass goes two layers deep and no further: a field or a picker inside
+   a row caves into it, a shade darker with its edge in shadow */
+.settings-tray
+  :is(input[type="text"], input[type="number"], input[type="password"], input:not([type]), textarea, select) {
+  background: var(--well);
+  border-color: transparent;
+  box-shadow: var(--well-shadow);
+}
+/* a row that is a group's own (no tray): a pane of glass by itself */
+.settings-group > .settings-row:nth-child(n) {
+  border-radius: var(--radius-l);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-rim), var(--glass-lift);
+}
+.settings-group > .settings-row + .settings-row:nth-child(n) {
+  margin-top: 6px;
+}
+/* the track of a segmented control in a row is a well; its picked key
+   stands back up out of it */
+.settings-row .seg {
+  background: var(--well);
+  box-shadow: var(--well-shadow);
+}
+
+/* ── a turn's changes, closing it (Changes.tsx) ───────────────────── */
+
+.changes {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  margin: 8px 0 4px;
+  padding: 8px 6px 6px;
+  border-radius: var(--radius-m);
   background: var(--paper-dim);
-  font-size: var(--fs-md);
-  line-height: 1.55;
+  animation: rise var(--move);
 }
-/* a tool: a quiet row, its name in the soft ink and what it was given in
-   mono, faint */
-.tool-chip {
-  padding: 4px 8px;
-  margin-left: -8px;
-  min-height: 28px;
-  border-radius: 8px;
-  background: transparent;
-  font-family: var(--sans);
-  font-size: var(--fs-xs);
+.changes-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 8px 6px;
+  font-size: var(--fs-sm);
+  color: var(--ink-soft);
 }
-.tool-chip .icon {
+.changes-head svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
   color: var(--ink-faint);
 }
-.tool-name {
-  color: var(--ink-soft);
+.changes-title {
   font-weight: 500;
-}
-.tool-summary {
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
-  color: var(--ink-faint);
-}
-/* a prompt waiting its turn: solid, the page's step up */
-.queued-card {
-  background: var(--paper-bright);
-  box-shadow: 0 0 0 1px var(--paper-deep);
-}
-
-/* ── the prompt box ───────────────────────────────────────────────── */
-
-/* a rounded card a step above the page, ringed by the border colour and
-   resting on a soft shadow; solid, not glass */
-.composer-box,
-.composer-box:focus-within {
-  background: var(--raised);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  border-radius: 22px;
-}
-.composer-box {
-  box-shadow:
-    0 0 0 1px var(--paper-deep),
-    0 6px 24px rgb(0 0 0 / 0.08);
-}
-.composer-box:focus-within {
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--ink) 16%, var(--paper-deep)),
-    0 6px 24px rgb(0 0 0 / 0.08);
-}
-:root:is([data-theme="dark"], [data-theme="ember"]) .composer-box {
-  box-shadow:
-    0 0 0 1px var(--paper-deep),
-    0 8px 28px rgb(0 0 0 / 0.4);
-}
-:root:is([data-theme="dark"], [data-theme="ember"]) .composer-box:focus-within {
-  box-shadow:
-    0 0 0 1px #32322f,
-    0 8px 28px rgb(0 0 0 / 0.4);
-}
-.composer-box textarea {
-  font-size: var(--fs-md);
-}
-/* the pickers: filled capsules, a shade more under the pointer */
-.composer-controls .dropdown-trigger,
-.composer-actions > button:not(.send, .stop),
-.composer-actions > .more-actions > button {
-  background: var(--fill);
-}
-.composer-controls .dropdown-trigger {
-  font-size: var(--fs-xs);
-  color: var(--ink-soft);
-}
-.composer-controls .dropdown-trigger:hover,
-.composer-controls .dropdown-trigger.open,
-.composer-actions > button:not(.send, .stop):hover:not(:disabled),
-.composer-actions > .more-actions > button:hover:not(:disabled) {
-  background: var(--selection);
   color: var(--ink);
 }
-/* a menu opened from it is solid too */
-.composer-box :is(.dropdown-menu, .dropdown-flyout, .command-menu) {
-  background: var(--raised);
+.changes-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 2px 8px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  text-align: left;
+  font-size: var(--fs-sm);
+  color: var(--ink);
+  transition: background var(--quick);
+}
+.changes-file:hover,
+.changes-file.open {
+  background: var(--fill);
+}
+.changes-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+}
+.changes-note {
+  flex: none;
+  font-size: var(--fs-xs);
+  color: var(--ink-faint);
+}
+.changes :is(.diff-added, .diff-removed),
+.code-panel-head :is(.diff-added, .diff-removed) {
+  flex: none;
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+}
+
+/* ── the code sidebar (CodePanel.tsx) ─────────────────────────────── */
+
+/* the left sidebar's twin: a rounded pane of glass the window's whole
+   height, standing the same 8px off its edge. It opens by widening out
+   from the edge, the chat giving way as it does, and closes the same way
+   back; its contents keep their width meanwhile, cut off at its edge. */
+.code-panel {
+  position: relative;
+  flex: none;
+  width: min(440px, 42%);
+  margin: 8px 8px 8px 0;
+  border-radius: 18px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--sidebar-bg) 64%, transparent);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-rim), var(--glass-lift);
+  animation: code-panel-in 0.24s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.code-panel.leaving {
+  animation: code-panel-out 0.24s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+  pointer-events: none;
+}
+@keyframes code-panel-in {
+  from {
+    width: 0;
+    margin-right: 0;
+    opacity: 0;
+  }
+}
+@keyframes code-panel-out {
+  to {
+    width: 0;
+    margin-right: 0;
+    opacity: 0;
+  }
+}
+.code-panel-inner {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 320px;
+}
+.code-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: var(--toolbar-h);
+  padding: 0 10px 0 16px;
+  -webkit-app-region: drag;
+}
+.code-panel-head button {
+  -webkit-app-region: no-drag;
+}
+.code-panel-head > svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--ink-soft);
+}
+.code-panel-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.code-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  user-select: text;
+}
+.code-panel-patch + .code-panel-patch {
+  margin-top: 12px;
+  border-top: 1px solid var(--hairline);
+}
+.code-panel .diff-path {
+  flex: none;
+}
+/* its handle: a short bar on its left edge, to drag it wider or narrower */
+.code-panel-handle {
+  position: absolute;
+  z-index: var(--z-raised);
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 10px;
+  cursor: col-resize;
+  -webkit-app-region: no-drag;
+}
+.code-panel-handle::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 4px;
+  width: 3px;
+  height: 36px;
+  border-radius: 3px;
+  background: var(--ink-faint);
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity var(--quick);
+}
+.code-panel-handle:hover::after,
+.code-panel-handle:active::after {
+  opacity: 0.6;
+}
+@media (prefers-reduced-motion: reduce) {
+  .code-panel,
+  .code-panel.leaving {
+    animation-duration: 1ms;
+  }
+}
+/* in a window too narrow for both it lies over the chat instead of
+   squeezing it, tinted so what it says isn't read through the
+   conversation behind it */
+@media (max-width: 1500px) {
+  .code-panel {
+    position: absolute;
+    z-index: var(--z-command);
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background: var(--glass-tint);
+  }
 }

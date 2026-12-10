@@ -1,12 +1,12 @@
 import { Screen } from "./components/Screen";
 import { useEffect, useState } from "react";
 import { ChatPane } from "./components/ChatPane";
+import { CodePanel } from "./components/CodePanel";
 import { Settings } from "./components/Settings";
 import { RapidWaiting, useRapidFire } from "./components/RapidFire";
 import { ProjectsPage } from "./components/HomeBoard";
 import { Sidebar } from "./components/Sidebar";
 import { Switcher } from "./components/Switcher";
-import { backdropRef } from "./lib/backdrop";
 import { prewarmMarkdown } from "./lib/markdownHtml";
 import { connect, useRuri } from "./store";
 
@@ -103,8 +103,6 @@ export function App() {
 
   return (
     <div className={`app${settingsOpen ? " settings-open" : ""}`}>
-      {/* the painting across the window's top (look.css, .backdrop) */}
-      <div className="backdrop" ref={backdropRef} aria-hidden="true" />
       <Prewarm />
       <Sidebar />
       <Switcher />
@@ -119,6 +117,8 @@ export function App() {
       ) : (
         <ChatPane key={showing ?? "active"} {...(showing ? { channelId: showing } : {})} rapid={rapid} />
       )}
+      {/* the code sidebar: beside the pane, which gives way to it */}
+      <CodePanel />
       {/* the hand-off card sits over the pane, not inside it: the pane
           remounts underneath while this is up, which is the point */}
       {rapid.intro && (

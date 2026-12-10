@@ -492,7 +492,7 @@ Reaches into: ios/Ruri/Views/Composer.swift, ios/Ruri/Model/Chat.swift, server/p
 Tags: phone, scripts, agents, dock
 
 ## liquid-glass — the liquid glass
-The iPhone app's glass on the desktop window: --glass-* tokens (translucent fill, blur, a lit top edge and rim, a soft lift) worn by what floats: the sidebar and Settings column as rounded panels off the window's edge, the top bar's round buttons, the Home strip, the jump pill, queued cards. Push buttons and segmented controls are capsules; the prompt box's pickers and tools are capsules and circles on its glass. Cards in a conversation stay rimless. A menu inside a glass box must be near-solid: the box is its backdrop root, so it has nothing to blur.
+ruri's glass (--glass-* tokens: translucent fill, blur, lit top edge and rim, soft lift), worn as caveira wears the system's: both sidebars, the prompt box, menus, the top bar's capsules, the rail's preview, the pencil under a prompt, and in Settings every row a pane on a glass tray with wells (--well) inside. Two layers deep at most.
 Reaches into: web/src/styles.css (at `/* ── glass, as the iPhone app wears it (2026-11-25) ──────────────────`)
 Tags: theme, glass, look, styles
 
@@ -544,3 +544,15 @@ Starts at: ios/Ruri/Views/ScreenView.swift#ScreenView
 Its files: ios/Ruri/Views/ScreenView.swift
 Reaches into: ios/Ruri/Views/HomeView.swift, server/deskTouch.ts
 Tags: iphone, screen, devices, desks
+
+## prompt-rail — the prompt rail
+Short marks at the chat pane's left edge, one per prompt; they swell toward the pointer, the one under it shows the prompt in a glass card, a click scrolls there. Shown from two prompts up.
+Its files: web/src/components/PromptRail.tsx
+
+## code-sidebar — the code sidebar
+The left sidebar's twin on the right: a full-height rounded glass pane showing a file a turn changed, as its patches. Opens from the Changed files card; Esc or × closes; its left edge drags it wider. Lies over the chat under 1500px of window.
+Its files: web/src/components/CodePanel.tsx
+
+## changed-files-card — the changed files card
+Closes a finished turn that changed files: Changed N files +a −r, then a row per file that opens it in the code sidebar.
+Its files: web/src/components/Changes.tsx

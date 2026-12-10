@@ -9,11 +9,11 @@ A desktop app for macOS and Linux for managing projects — each one lead agent 
 
 ## The stack, top to bottom
 
-1. **Conversation: composer and chat** — Composing prompts and reading replies, with attachments, markdown, diffs and questions (`web/src/components/, web/src/, web/src/lib/ · 24 files`) → `.ruri/layers/conversation.md`
+1. **Conversation: composer and chat** — Composing prompts and reading replies, with attachments, markdown, diffs and questions (`web/src/components/, web/src/, web/src/lib/ · 29 files`) → `.ruri/layers/conversation.md`
 2. **Navigation: sidebar, projects and queue** — Moving between projects (each its lead), with sidebar, home board, switcher, queue and rapid fire (`web/src/components/, web/src/lib/ · 10 files`) → `.ruri/layers/navigation-projects.md`
 3. **Management: agents, skills and tracking** — Managing agents, integrations, skills, ideas, talk and cost/tracker pages (`web/src/components/, web/src/lib/, scripts/ · 15 files`) → `.ruri/layers/management-pages.md`
 4. **Appearance: theme, art and component library** — Theming, peek band and hero art, dragon gauges and shared UI pieces (`web/src/components/, web/src/, web/src/lib/ +3 · 24 files`) → `.ruri/layers/appearance-library.md`
-5. **App shell, state and tooling** — App entry, store, prefs, global styles, clocks, fixture and art tuner tooling (`web/src/, web/, ./ +2 · 12 files`) → `.ruri/layers/app-shell.md`
+5. **App shell, state and tooling** — App entry, store, prefs, global styles, clocks, fixture and art tuner tooling (`web/src/, web/, ./ +2 · 13 files`) → `.ruri/layers/app-shell.md`
 6. **Chat runs and queue** — Live prompts, queue, turns, rewind and transcript delivery over the socket. (`server/, server/handlers/, scripts/ · 36 files`) → `.ruri/layers/chat-runs-queue.md`
 7. **Projects, memory and history** — Project sessions, checkpoints, working memory, archive, tracker and briefs. (`server/, server/handlers/, scripts/ · 41 files`) → `.ruri/layers/projects-memory-history.md`
 8. **Library, skills and sweeps** — Component library, skills, repo sweeps and their screenshots. (`server/, server/handlers/, shared/ · 12 files`) → `.ruri/layers/library-skills-sweeps.md`
@@ -44,12 +44,12 @@ A desktop app for macOS and Linux for managing projects — each one lead agent 
 - server/heic.ts — HEIC to JPEG conversion at upload and when serving images
 - server/projectHooks.ts, server/projectWatch.ts, server/handlers/hooks.ts — project hooks and delivery handlers
 - web/src/ — React UI: ChatPane, Composer, Queue, Sidebar, Settings, theming, lib helpers
+- web/src/look.css — solid caveira-style look and painting backdrop, layered over styles.css
 - web/src/components/ — chat, attachments, bridge, agents, architecture, ideas, tracker, accounts, computers, screens, ports, design-sheet views (DesignSheet.tsx)
 - web/src/components/Hooks.tsx, Terminal.tsx — hook settings and bottom shell pane
 - shared/ — wire contract, client schema, question input, sidebar layout
 - desktop/ — Electron shell, permissions, hidden bridge windows, native apps, port forwards, startup lock
 - desktop/handover.ts — hands the Linux service over to an on-screen ruri (exit 75, restart on failure)
-- desk/ — Go helper with bangboo built in for remote screen view, X11 and Wayland
 
 ## How to run it
 

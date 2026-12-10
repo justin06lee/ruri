@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { HOME_ID, leadOf, type Project, type TranscriptEvent } from "../../../shared/protocol";
+import { scrollBackdrop } from "../lib/backdrop";
 import { beat } from "../lib/beat";
 import { StreamingMarkdown } from "../markdown";
 import { useSessionsMode } from "../lib/sessionsMode";
@@ -512,6 +513,9 @@ function ChatView({
   // Scroll events arrive faster than the answer can change, and each one
   // reads three layout properties — measuring once a frame is enough.
   const scrollRead = useRef(false);
+  // the painting comes back to rest once this chat is gone (Settings, the
+  // projects page)
+  useEffect(() => () => scrollBackdrop(0), []);
   const onScroll = () => {
     if (scrollRead.current) return;
     scrollRead.current = true;
@@ -519,6 +523,7 @@ function ChatView({
       scrollRead.current = false;
       const el = scrollRef.current;
       if (!el) return;
+      scrollBackdrop(el.scrollTop);
       const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
       // A view that moved *up* was moved by someone: content landing above
       // pushes scrollTop down the page, never up, and content going away

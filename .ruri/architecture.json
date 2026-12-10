@@ -1054,7 +1054,8 @@
         "Gauges belong to the channel model's harness, never default to Claude's numbers; missing limits show empty dragons.",
         "A visible window keeps streaming, clocks and animated pictures live even without focus; only hidden/minimized/covered goes quiet, so visible-but-unfocused ruri still uses CPU.",
         "The Components page never shows a stored screenshot at full size in a card or thumbnail — lib/thumbs.ts makes small copies; a shot whose file is gone counts as needing a picture, not as one.",
-        "The window cannot decode HEIC/HEIF, so a picture reaching this layer must be the JPEG the server makes (server/heic.ts); never point an img at a raw HEIC."
+        "The window cannot decode HEIC/HEIF, so a picture reaching this layer must be the JPEG the server makes (server/heic.ts); never point an img at a raw HEIC.",
+        "The look is caveira's (web/src/look.css over styles.css's tokens): solid surfaces, Poppins, ink accent, the forest painting behind the chat in dark/ember moved by lib/backdrop.ts from ChatPane's scroll; dragons and band are ruri's own."
       ],
       "edges": [
         "App shell, state and tooling — store, prefs, beat clock, styles and tuner drive all live copies",
@@ -2258,14 +2259,6 @@
             "desktop/main.ts",
             "desktop/preload.ts"
           ]
-        },
-        {
-          "name": "Moving a project between computers (the shell talks to both servers, pinned)",
-          "files": [
-            "desktop/move.ts",
-            "desktop/main.ts",
-            "desktop/preload.ts"
-          ]
         }
       ],
       "flows": [
@@ -2312,6 +2305,7 @@
             "Computers menu lists paired computers' screens and running agent desks",
             "Window asks the desktop shell through desktop/preload.ts",
             "desktop/main.ts attaches that computer's key only to its screen requests",
+            "desktop/main.ts fetches the computer's screen script fresh on every open, never reusing a saved copy",
             "The screen shows in the window for watching or taking over",
             "If the computer's screen page fails to load, the sheet shows why (refused key, network error, or no load after 20 seconds) instead of a blank frame"
           ]
@@ -2348,7 +2342,7 @@
         "Agent harnesses — expose server/bridge.ts tools in-process (Claude bridge MCP server) so every harness gets the same verbs",
         "Management: agents, skills and tracking — Bridge preview UI beside the composer and takeover button",
         "Remote computers — the ports control in the window calls desktop/main.ts through desktop/preload.ts, and forwards run over server/tunnel.ts",
-        "Desks — agents test in desks by default; this bridge is the fallback, and desks' screens appear through the computers menu in desktop/main.ts",
+        "Desks — agents test in desks by default; this bridge is the fallback, and desks' screens appear through the computers menu in desktop/main.ts (server/desks.ts serves the desk side)",
         "Linux service (systemd) — desktop/handover.ts exits 75 so the unit's Restart=on-failure brings the server back"
       ]
     },

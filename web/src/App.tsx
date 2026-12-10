@@ -6,6 +6,7 @@ import { RapidWaiting, useRapidFire } from "./components/RapidFire";
 import { ProjectsPage } from "./components/HomeBoard";
 import { Sidebar } from "./components/Sidebar";
 import { Switcher } from "./components/Switcher";
+import { backdropRef } from "./lib/backdrop";
 import { prewarmMarkdown } from "./lib/markdownHtml";
 import { connect, useRuri } from "./store";
 
@@ -102,6 +103,8 @@ export function App() {
 
   return (
     <div className={`app${settingsOpen ? " settings-open" : ""}`}>
+      {/* the painting across the window's top (look.css, .backdrop) */}
+      <div className="backdrop" ref={backdropRef} aria-hidden="true" />
       <Prewarm />
       <Sidebar />
       <Switcher />

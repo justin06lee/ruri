@@ -208,6 +208,8 @@ export function Composer({
   const editing = useRuri((s) => (s.queued[channelId] ?? NO_QUEUED).find((item) => item.editing));
   /** The stop was pressed and the turn has not stopped yet. */
   const stopping = useRuri((s) => s.stopping[channelId] === true);
+  // the words in an empty box, as caveira's: what Enter will do here
+  const spoken = useRuri((s) => (s.transcripts[channelId]?.length ?? 0) > 0);
   const barRef = useRef<HTMLDivElement>(null);
   /** Too narrow for three pickers and four buttons in a row: the pickers
    *  fold into one and the buttons behind a ⋯, leaving send (and stop). */
@@ -625,7 +627,13 @@ export function Composer({
             <textarea
               ref={areaRef}
               rows={1}
-              placeholder="Message ruri…"
+              placeholder={
+                busy
+                  ? "Queue a follow-up…"
+                  : spoken
+                    ? "Reply to ruri…"
+                    : "Ask a question, or describe a task…"
+              }
               value={text}
               onChange={(e) => {
                 const held = holdMarkersAt(e.target.value, e.target.selectionStart);

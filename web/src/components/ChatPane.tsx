@@ -1,9 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { HOME_ID, leadOf, type Project, type TranscriptEvent } from "../../../shared/protocol";
-import { scrollBackdrop } from "../lib/backdrop";
 import { beat } from "../lib/beat";
 import { StreamingMarkdown } from "../markdown";
+import { railLabel } from "../lib/railLabel";
 import { useSessionsMode } from "../lib/sessionsMode";
 import { getPref, setPref } from "../prefs";
 import {
@@ -30,6 +30,7 @@ import { HomeDeck, type HomeTab } from "./HomeBoard";
 import { AskCard } from "./PermissionBanner";
 import { QueuedList, QueueStandby } from "./Queue";
 import { RapidBar, type RapidFire } from "./RapidFire";
+import { PromptRail } from "./PromptRail";
 import { SelectionFlags } from "./Selection";
 import { Sketch, type SketchBackground } from "./Sketch";
 import { Skills } from "./Skills";
@@ -513,9 +514,27 @@ function ChatView({
   // Scroll events arrive faster than the answer can change, and each one
   // reads three layout properties — measuring once a frame is enough.
   const scrollRead = useRef(false);
-  // the painting comes back to rest once this chat is gone (Settings, the
-  // projects page)
-  useEffect(() => () => scrollBackdrop(0), []);
+  /** The prompt being read, for the rail (PromptRail.tsx): the last turn
+   *  whose top has passed under the pane's top. Found by halving, so a
+   *  frame of scrolling measures a handful of turns, not all of them. */
+  const [currentPrompt, setCurrentPrompt] = useState<string | undefined>();
+  const readCurrentPrompt = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const turns = el.querySelectorAll<HTMLElement>(".turn[data-turn]");
+    if (!turns.length) return;
+    // at the foot of the chat the newest prompt is the one being read
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) return setCurrentPrompt(undefined);
+    const line = el.getBoundingClientRect().top + el.clientHeight / 3;
+    let low = 0;
+    let high = turns.length - 1;
+    while (low < high) {
+      const mid = (low + high + 1) >> 1;
+      if (turns[mid]!.getBoundingClientRect().top <= line) low = mid;
+      else high = mid - 1;
+    }
+    setCurrentPrompt(turns[low]!.dataset["turn"]);
+  };
   const onScroll = () => {
     if (scrollRead.current) return;
     scrollRead.current = true;
@@ -523,7 +542,7 @@ function ChatView({
       scrollRead.current = false;
       const el = scrollRef.current;
       if (!el) return;
-      scrollBackdrop(el.scrollTop);
+      readCurrentPrompt();
       const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
       // A view that moved *up* was moved by someone: content landing above
       // pushes scrollTop down the page, never up, and content going away
@@ -684,6 +703,37 @@ function ChatView({
     () => (renderedTurns >= allTurns.length ? allTurns : allTurns.slice(allTurns.length - renderedTurns)),
     [allTurns, renderedTurns],
   );
+  // The rail's marks: every prompt of the live conversation.
+  const railPrompts = useMemo(
+    () =>
+      allTurns.flatMap((turn) => {
+        const head = turn.events[0];
+        return !turn.solo && head?.kind === "user" ? [{ id: turn.turnId, label: railLabel(head.text) }] : [];
+      }),
+    [allTurns],
+  );
+  /** A mark clicked whose turn is not laid out yet: gone to once it is. */
+  const [jumpTo, setJumpTo] = useState<string | undefined>();
+  const goToTurn = useCallback(
+    (id: string): boolean => {
+      const turn = scrollRef.current?.querySelector<HTMLElement>(`.turn[data-turn="${CSS.escape(id)}"]`);
+      if (!turn) return false;
+      pin(false);
+      turn.scrollIntoView({ block: "start", behavior: "smooth" });
+      return true;
+    },
+    [pin],
+  );
+  const jumpToPrompt = (id: string) => {
+    if (goToTurn(id)) return;
+    const at = allTurns.findIndex((turn) => turn.turnId === id);
+    if (at < 0) return;
+    setRenderedTurns((shown) => Math.max(shown, allTurns.length - at));
+    setJumpTo(id);
+  };
+  useEffect(() => {
+    if (jumpTo && goToTurn(jumpTo)) setJumpTo(undefined);
+  }, [jumpTo, shownTurns, goToTurn]);
   // Which halves of which exchanges are open, where that differs from how
   // each starts — open below the newest compaction, folded above it.
   const [opens, setOpens] = useState<Record<string, { prompt?: boolean; reply?: boolean }>>({});
@@ -1185,6 +1235,7 @@ function ChatView({
           </div>
 
           <SelectionFlags scrollerRef={scrollRef} />
+          <PromptRail prompts={railPrompts} active={currentPrompt} onJump={jumpToPrompt} />
 
           {showJump && (
             <button className="jump-latest" onClick={() => scrollToBottom("smooth")}>

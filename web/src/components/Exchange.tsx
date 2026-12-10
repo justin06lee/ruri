@@ -7,6 +7,7 @@ import {
   type TranscriptEvent,
   type TurnNote,
 } from "../../../shared/protocol";
+import { ChangesCard } from "./Changes";
 import { CARRY_ON_ICON, EventView } from "./EventView";
 import { Icon } from "./chat/Icon";
 
@@ -293,6 +294,7 @@ export const Exchange = memo(function Exchange({
           {answered}
         </NoteHalf>
       ) : null}
+      {rest && channelId && <ChangesCard events={rest} channelId={channelId} />}
       {!(head && rest) && (
         <button
           className="folded-open"

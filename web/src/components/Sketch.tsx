@@ -128,7 +128,7 @@ const WIDTHS = [2, 4, 8];
 /** The face text is set in: the app's own, everywhere on the pad. (A
  *  shape from before carries the face it was written in; it is drawn in
  *  this one all the same.) */
-const FONT = '"Poppins", system-ui, -apple-system, sans-serif';
+const FONT = '"Space Grotesk Variable", system-ui, -apple-system, sans-serif';
 
 /** Text sizes, in pad pixels on a blank pad; a big picture scales them up. */
 const SIZES: Array<{ id: string; label: string; px: number }> = [

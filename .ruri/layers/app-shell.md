@@ -1,14 +1,16 @@
 # ruri — App shell, state and tooling
 
-One layer of ruri's stack, owning `web/src/, web/index.html, eslint.config.js, scripts/run-tests.ts, vite.config.ts, scripts/session-settings.ts, scripts/sharing.ts, Makefile, package.json, scripts/build-main.ts, scripts/make-icon.sh, build/, scripts/notarize.sh, scripts/self-update.sh`. The whole stack, and how the layers connect, is in `.ruri/architecture.md`.
+One layer of ruri's stack, owning `web/src/, web/index.html, eslint.config.js, scripts/run-tests.ts, vite.config.ts, scripts/session-settings.ts, scripts/sharing.ts, Makefile, package.json, scripts/build-main.ts, scripts/make-icon.sh, build/, scripts/notarize.sh, scripts/self-update.sh, web/src/look.css`. The whole stack, and how the layers connect, is in `.ruri/architecture.md`.
 Don't edit this file: ruri writes it. `ruri layer app-shell` prints it with every line numbered, what git says changed in this layer lately and what sessions learned working here; once you have read it that way, put right what your work changed — `ruri layer app-shell add|set|drop <section> …`. Where it and the code disagree, the code is right.
 
-This layer is the web app shell: entry HTML, React root, global zustand store with socket wiring, local-first prefs, global theme styles, and the build and tooling scripts. It freezes a window nobody can see (minimised, hidden, another Space, or fully covered, not merely unfocused): inbound updates are held with only the latest kept and applied in one redraw on wake, while agents and terminals keep running. It also holds the computer switcher, which lists every paired computer's screen and running desks, the Devices page for desk hosts, the open-ports control and the full-window remote screen, which now says why it is blank when a computer's page does not load. styles.css carries the manga theme tokens and the glass shapes, and the beat/awake/spin clocks define how anything may move. The updater restarts ruri only when no chat is working, and a failed status check must wait just as a busy one does.
+This layer is the web app shell: entry HTML, React root, global zustand store with socket wiring, local-first prefs, global theme styles, look assets, and the build and tooling scripts. It freezes a window nobody can see (minimised, hidden, another Space, or fully covered), holding inbound updates with only the latest of each kind kept for one redraw on wake, while agents and terminals keep running. It also holds the computer switcher, the Devices page, the open-ports control and the remote screen, which says why it is blank when a computer's page does not load.
 
 ## Where to change what
 
 - **App root and page routing:** web/src/App.tsx, web/src/main.tsx, web/index.html
 - **Global store, socket and prefs:** web/src/store.ts, web/src/prefs.ts
+- **Look: palette, font, painting backdrop:** web/src/look.css, web/src/styles.css
+- **Chat pane and prompt box:** web/src/components/ChatPane.tsx, web/src/components/Composer.tsx, web/src/styles.css
 - **Computer switcher, presence, a project's Move to:** web/src/components/Computers.tsx, web/src/lib/presence.ts, web/src/lib/move.ts, web/src/components/Sidebar.tsx
 - **Desk hosts in Settings → Devices:** web/src/components/Devices.tsx, web/src/store.ts
 - **Accounts page and Remove per account:** web/src/components/Accounts.tsx
@@ -33,11 +35,13 @@ This layer is the web app shell: entry HTML, React root, global zustand store wi
 - web/src/lib/held.ts — asleep hold queue keeping latest per kind with single-redraw catch-up
 - web/src/App.tsx — root component, page switch, connect-once and transcript prewarm
 - web/src/main.tsx — boot entry, pref-first paint, copy installer, fixture switch
-- web/src/styles.css — manga theme tokens, glass capsules and rounded surfaces, motion-layer rules
+- web/src/styles.css — manga theme tokens, solid capsules and rounded surfaces, motion-layer rules
+- web/src/look.css — caveira-matched palette, Poppins font and shell surfaces
+- web/src/lib/backdrop.ts — painting behind the top of dark chats and its scroll fade
+- web/src/components/ChatPane.tsx — transcript with capsule user messages and quieter tool rows
+- web/src/components/Composer.tsx — solid prompt box card with filled pickers and state-based placeholder
 - web/src/prefs.ts — localStorage-first pref cache in front of server prefs
 - web/src/components/Computers.tsx — computers menu listing screens and desks, sidebar foot
-- web/src/components/Devices.tsx — Settings → Devices page for desk hosts and their set-up
-- web/src/components/Accounts.tsx — Settings → Accounts list with Remove on every account but each harness's default
 
 ## Rules and traps
 
@@ -49,6 +53,7 @@ This layer is the web app shell: entry HTML, React root, global zustand store wi
 - Menus must animate out through lib/presence.ts — a menu removed at once on close snaps shut, which the brief forbids.
 - Derive presence during render, not inside an effect — the linter rejects setting state in an effect.
 - The remote screen uses the server's base address, never the page's origin — in dev the page and server run on different ports.
+- When restyling, keep the dragon artwork unchanged; the look pass changes colours, font and surfaces around it.
 
 ## What it talks to
 

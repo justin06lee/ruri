@@ -19,6 +19,32 @@ function numbersFor(hunkOld: number, hunkNew: number, diff: FileDiff["hunks"][nu
   });
 }
 
+/** A patch's lines, hunk by hunk, each with its own side's number: what a
+ *  diff card shows in the conversation and the code sidebar shows whole
+ *  (CodePanel.tsx). */
+export function DiffHunks({ diff }: { diff: FileDiff }) {
+  return (
+    <>
+      {diff.hunks.map((hunk, h) => {
+        const nums = numbersFor(hunk.oldStart, hunk.newStart, hunk);
+        return (
+          <div className="diff-hunk" key={h}>
+            {hunk.lines.map((line, i) => (
+              <div className={`diff-line ${line.kind}`} key={i}>
+                <span className="diff-n">{nums[i]}</span>
+                <span className="diff-sign">
+                  {line.kind === "add" ? "+" : line.kind === "del" ? "−" : " "}
+                </span>
+                <span className="diff-text">{line.text || " "}</span>
+              </div>
+            ))}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
 export const DiffView = memo(function DiffView({ diff }: { diff: FileDiff }) {
   const [open, setOpen] = useState(true);
   const cut = diff.path.lastIndexOf("/");
@@ -49,22 +75,7 @@ export const DiffView = memo(function DiffView({ diff }: { diff: FileDiff }) {
       </button>
       {open && (
         <div className="diff-body scroll-gate">
-          {diff.hunks.map((hunk, h) => {
-            const nums = numbersFor(hunk.oldStart, hunk.newStart, hunk);
-            return (
-              <div className="diff-hunk" key={h}>
-                {hunk.lines.map((line, i) => (
-                  <div className={`diff-line ${line.kind}`} key={i}>
-                    <span className="diff-n">{nums[i]}</span>
-                    <span className="diff-sign">
-                      {line.kind === "add" ? "+" : line.kind === "del" ? "−" : " "}
-                    </span>
-                    <span className="diff-text">{line.text || " "}</span>
-                  </div>
-                ))}
-              </div>
-            );
-          })}
+          <DiffHunks diff={diff} />
           {diff.truncated && <div className="diff-more">patch trimmed — the rest is not shown</div>}
         </div>
       )}

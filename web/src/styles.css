@@ -54,7 +54,7 @@
   --diff-add-ink: #4d7a53;
   --diff-del-bg: rgba(176, 71, 61, 0.09);
   --diff-del-ink: #b0473d;
-  --sans: "Poppins", -apple-system, BlinkMacSystemFont, system-ui, "Pretendard", sans-serif;
+  --sans: "Space Grotesk Variable", system-ui, -apple-system, "SF Pro Text", "Segoe UI", sans-serif;
   --mono: "SF Mono", ui-monospace, "Cascadia Code", Menlo, monospace;
   --sidebar-w: 240px;
   /* one scale of corners: tags, controls, cards, sheets, the big fields */

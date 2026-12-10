@@ -1049,90 +1049,94 @@ export function Settings({ onClose }: { onClose(): void }) {
             heading instead of being squeezed into the value column. */}
             <section className="settings-group" hidden={section !== "general"}>
               <h2 className="settings-group-name">General</h2>
+              <div className="settings-tray">
 
-              <div className="settings-row">
-                <span className="settings-label">Projects run as</span>
-                <div className="settings-value">
-                  <div className="seg">
-                    {([true, false] as const).map((on) => (
-                      <button
-                        key={String(on)}
-                        className={`seg-option ${sessionsMode === on ? "active" : ""}`}
-                        title={
-                          on
-                            ? "Each project is one chat that does its own work; nothing spawns unless you ask"
-                            : "Each project is its lead with a team behind it, handing jobs to teammates"
-                        }
-                        onClick={() => setSessionsMode(on)}
-                      >
-                        {on ? "One chat" : "Team"}
-                      </button>
-                    ))}
+                <div className="settings-row">
+                  <span className="settings-label">Projects run as</span>
+                  <div className="settings-value">
+                    <div className="seg">
+                      {([true, false] as const).map((on) => (
+                        <button
+                          key={String(on)}
+                          className={`seg-option ${sessionsMode === on ? "active" : ""}`}
+                          title={
+                            on
+                              ? "Each project is one chat that does its own work; nothing spawns unless you ask"
+                              : "Each project is its lead with a team behind it, handing jobs to teammates"
+                          }
+                          onClick={() => setSessionsMode(on)}
+                        >
+                          {on ? "One chat" : "Team"}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <SplitLongPrompts />
-              <DesignTaste />
-              <LiveComponents />
-              <ProjectLiveComponents />
+                <SplitLongPrompts />
+                <DesignTaste />
+                <LiveComponents />
+                <ProjectLiveComponents />
+              </div>
             </section>
 
             <section className="settings-group" hidden={section !== "appearance"}>
               <h2 className="settings-group-name">Appearance</h2>
+              <div className="settings-tray">
 
-              <div className="settings-row">
-                <span className="settings-label">Theme</span>
-                <div className="settings-value">
-                  <div className="seg">
-                    {THEMES.map((option) => (
-                      <button
-                        key={option}
-                        className={`seg-option ${theme === option ? "active" : ""}`}
-                        title={option === "ember" ? "Warm brown-black surfaces for late sessions" : undefined}
-                        onClick={() => pickTheme(option)}
-                      >
-                        {option[0]!.toUpperCase() + option.slice(1)}
-                      </button>
-                    ))}
+                <div className="settings-row">
+                  <span className="settings-label">Theme</span>
+                  <div className="settings-value">
+                    <div className="seg">
+                      {THEMES.map((option) => (
+                        <button
+                          key={option}
+                          className={`seg-option ${theme === option ? "active" : ""}`}
+                          title={option === "ember" ? "Warm brown-black surfaces for late sessions" : undefined}
+                          onClick={() => pickTheme(option)}
+                        >
+                          {option[0]!.toUpperCase() + option.slice(1)}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div className="settings-row schedule-row">
-                <span className="settings-label">By the clock</span>
-                <div className="settings-value schedule">
-                  <button
-                    className={`skill-switch ${schedule.on ? "on" : ""}`}
-                    role="switch"
-                    aria-checked={schedule.on}
-                    aria-label="Change appearance on a schedule"
-                    title="Turn the theme over at set times — picking one by hand turns this off"
-                    onClick={() => keepSchedule({ ...schedule, on: !schedule.on })}
-                  >
-                    <span className="skill-knob" />
-                  </button>
-                  {schedule.on && (
-                    <div className="schedule-face">
-                      <ScheduleClock schedule={schedule} onChange={keepSchedule} />
-                      <div className="schedule-times">
-                        {THEMES.map((option) => (
-                          <div className="schedule-slot" key={option}>
-                            <span className={`schedule-swatch ${option}`} aria-hidden />
-                            <span className="schedule-name">{option}</span>
-                            <span className="schedule-from">from</span>
-                            <TimeField
-                              minutes={schedule[option]}
-                              onChange={(next) => keepSchedule({ ...schedule, [option]: next })}
-                            />
-                          </div>
-                        ))}
-                        <p className="schedule-hint">
-                          One turn is one day. Drag a mark round the dial, or nudge a time here.
-                        </p>
+                <div className="settings-row schedule-row">
+                  <span className="settings-label">By the clock</span>
+                  <div className="settings-value schedule">
+                    <button
+                      className={`skill-switch ${schedule.on ? "on" : ""}`}
+                      role="switch"
+                      aria-checked={schedule.on}
+                      aria-label="Change appearance on a schedule"
+                      title="Turn the theme over at set times — picking one by hand turns this off"
+                      onClick={() => keepSchedule({ ...schedule, on: !schedule.on })}
+                    >
+                      <span className="skill-knob" />
+                    </button>
+                    {schedule.on && (
+                      <div className="schedule-face">
+                        <ScheduleClock schedule={schedule} onChange={keepSchedule} />
+                        <div className="schedule-times">
+                          {THEMES.map((option) => (
+                            <div className="schedule-slot" key={option}>
+                              <span className={`schedule-swatch ${option}`} aria-hidden />
+                              <span className="schedule-name">{option}</span>
+                              <span className="schedule-from">from</span>
+                              <TimeField
+                                minutes={schedule[option]}
+                                onChange={(next) => keepSchedule({ ...schedule, [option]: next })}
+                              />
+                            </div>
+                          ))}
+                          <p className="schedule-hint">
+                            One turn is one day. Drag a mark round the dial, or nudge a time here.
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
               </div>
             </section>

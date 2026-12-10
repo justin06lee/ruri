@@ -1,7 +1,9 @@
 /* ── ruri — three quiet themes: light, dark, ember ──
-   Light is white with an off-white sidebar, dark is near-black, ember is a
-   warm dark with system-blue controls. Everything else is neutral grey; state
-   is carried by shade and shape, not hue.
+   caveira's look: light is its off-white, dark its near-black under the
+   burning mountains, ember a warm dark for late hours. Two colours carry
+   it, ink and paper; everything else is a step between them, and the
+   accent is the ink itself. Colour only means something: green added, red
+   removed or failed. ruri's dragons are its own.
 
    Nothing is drawn around and nothing stands off the page: no panel here
    is ruled off with a line, and no shadow is cast to the lower right. One
@@ -25,34 +27,34 @@
    dark has to look like dark while you are reading it in light. Each
    theme's block takes its own from here. */
 :root {
-  --theme-light-paper: #ffffff;
-  --theme-light-ink: #1d1d1f;
-  --theme-dark-paper: #0c0c0c;
-  --theme-dark-ink: #ededed;
+  --theme-light-paper: #f8f7f2;
+  --theme-light-ink: #1c1c1a;
+  --theme-dark-paper: #0a0a09;
+  --theme-dark-ink: #ecebe5;
   --theme-ember-paper: #0f0b08;
   --theme-ember-ink: #f1e4d2;
   --paper: var(--theme-light-paper);
-  --paper-dim: #f5f5f5;
-  --paper-deep: #e9e9eb;
-  --paper-bright: #fafafa;
+  --paper-dim: #efeee8;
+  --paper-deep: #e3e2db;
+  --paper-bright: #fdfdfb;
   --ink: var(--theme-light-ink);
-  --ink-soft: #636366;
-  --ink-faint: #76767b;
+  --ink-soft: #55544f;
+  --ink-faint: #6b6a66;
   --edge: transparent;
   --rim: color-mix(in srgb, var(--ink) 12%, var(--paper));
-  --hairline: rgba(10, 10, 11, 0.07);
-  --raised: #ffffff;
-  --line: #0a0a0b;
-  --line-soft: rgba(10, 10, 11, 0.12);
-  --line-faint: rgba(10, 10, 11, 0.06);
+  --hairline: rgba(28, 28, 26, 0.07);
+  --raised: #fdfdfb;
+  --line: #1c1c1a;
+  --line-soft: rgba(28, 28, 26, 0.12);
+  --line-faint: rgba(28, 28, 26, 0.06);
   /* once a manga dot screen; now a flat tint, tiled or not */
   /* Neutral everywhere else, but a diff without add/remove color is a
      puzzle — these are the quietest tints that still separate at a glance. */
-  --diff-add-bg: rgba(22, 163, 74, 0.09);
-  --diff-add-ink: #15803d;
-  --diff-del-bg: rgba(220, 38, 38, 0.08);
-  --diff-del-ink: #b91c1c;
-  --sans: "Space Grotesk Variable", system-ui, -apple-system, "SF Pro Text", "Segoe UI", sans-serif;
+  --diff-add-bg: rgba(77, 122, 83, 0.1);
+  --diff-add-ink: #4d7a53;
+  --diff-del-bg: rgba(176, 71, 61, 0.09);
+  --diff-del-ink: #b0473d;
+  --sans: "Poppins", -apple-system, BlinkMacSystemFont, system-ui, "Pretendard", sans-serif;
   --mono: "SF Mono", ui-monospace, "Cascadia Code", Menlo, monospace;
   --sidebar-w: 240px;
   /* one scale of corners: tags, controls, cards, sheets, the big fields */
@@ -63,13 +65,13 @@
   --radius-xs: 5px;
   --radius-s: 8px;
   --radius-m: 12px;
-  --radius-l: 16px;
+  --radius-l: 18px;
   --radius-xl: 22px;
-  /* Apple's system accent and the materials menus and sheets are made of */
-  --accent: #007aff;
-  --accent-ink: #ffffff;
+  /* the accent is the ink: a filled button is ink on paper reversed */
+  --accent: #1c1c1a;
+  --accent-ink: #f8f7f2;
   --badge: var(--accent);
-  --ok: #28a745;
+  --ok: #4d7a53;
   --fill: color-mix(in srgb, var(--ink) 8%, transparent);
   /* a picked row, menu item or category: a grey wash, never the blue */
   --selection: color-mix(in srgb, var(--ink) 11%, transparent);
@@ -80,15 +82,15 @@
   --tint-strong: color-mix(in srgb, var(--accent) 20%, transparent);
   --focus-ring: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent);
   --control-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.14), 0 0.5px 1.5px rgba(0, 0, 0, 0.1);
-  --menu-bg: rgba(250, 250, 250, 0.82);
+  --menu-bg: rgba(253, 253, 251, 0.86);
   --menu-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 10px 32px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.06);
   --sheet-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 24px 64px rgba(0, 0, 0, 0.2);
   --veil: rgba(0, 0, 0, 0.18);
   --material: saturate(180%) blur(30px);
   /* the small sizes: labels, metadata, the fine print under things */
-  --fs-xs: 11px;
-  --fs-sm: 12px;
-  --fs-md: 13px;
+  --fs-xs: 11.5px;
+  --fs-sm: 12.5px;
+  --fs-md: 13.5px;
   /* How a thing that opens on a click comes up to ink under the pointer:
      a fade the eye can follow, never a snap to the lit colour. */
   --lighten: var(--move);
@@ -114,11 +116,11 @@
   --space-8: 32px;
   --control-h: 24px;
   --toolbar-h: 52px;
-  --sidebar-bg: #f0f0f2;
-  --toolbar-bg: rgba(250, 250, 252, 0.88);
-  --group-bg: #ffffff;
-  --field-bg: #ffffff;
-  --destructive: #d70015;
+  --sidebar-bg: #f1f0ea;
+  --toolbar-bg: rgba(248, 247, 242, 0.88);
+  --group-bg: #fdfdfb;
+  --field-bg: #fdfdfb;
+  --destructive: #b0473d;
   --field-shadow: 0 0 0 0.5px var(--line-soft), 0 2px 8px rgba(0, 0, 0, 0.05);
   --field-shadow-focus: 0 0 0 0.5px color-mix(in srgb, var(--ink) 22%, transparent), 0 2px 8px rgba(0, 0, 0, 0.06);
 }
@@ -127,41 +129,42 @@
    flips through the tokens */
 :root[data-theme="dark"] {
   --paper: var(--theme-dark-paper);
-  --paper-dim: #161616;
-  --paper-deep: #242424;
-  --paper-bright: #141414;
+  --paper-dim: #1d1d1b;
+  --paper-deep: #242422;
+  --paper-bright: #171716;
   --ink: var(--theme-dark-ink);
-  --ink-soft: #b3b3b3;
-  --ink-faint: #8a8a8a;
-  --hairline: rgba(255, 255, 255, 0.07);
-  --raised: #1c1c1c;
-  --line: #ededed;
+  --ink-soft: #aaa9a3;
+  --ink-faint: #8a8984;
+  --hairline: rgba(236, 235, 229, 0.07);
+  --raised: #171716;
+  --line: #ecebe5;
   --line-soft: rgba(255, 255, 255, 0.1);
   --line-faint: rgba(255, 255, 255, 0.05);
-  --diff-add-bg: rgba(34, 197, 94, 0.11);
-  --diff-add-ink: #4ade80;
-  --diff-del-bg: rgba(248, 113, 113, 0.11);
-  --diff-del-ink: #f87171;
-  --accent: #0a84ff;
+  --diff-add-bg: rgba(141, 187, 143, 0.1);
+  --diff-add-ink: #8dbb8f;
+  --diff-del-bg: rgba(224, 138, 127, 0.09);
+  --diff-del-ink: #e08a7f;
+  --accent: #f1f0ea;
+  --accent-ink: #0a0a09;
   --badge: var(--accent);
-  --ok: #30d158;
+  --ok: #8dbb8f;
   --control-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 0.5px 1.5px rgba(0, 0, 0, 0.4);
-  --menu-bg: rgba(26, 26, 26, 0.86);
+  --menu-bg: rgba(29, 29, 27, 0.88);
   --menu-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 12px 36px rgba(0, 0, 0, 0.5);
   --sheet-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 24px 64px rgba(0, 0, 0, 0.6);
   --veil: rgba(0, 0, 0, 0.42);
   color-scheme: dark;
-  --sidebar-bg: #131313;
-  --toolbar-bg: rgba(12, 12, 12, 0.88);
-  --group-bg: #181818;
-  --field-bg: #202020;
-  --destructive: #ff6961;
+  --sidebar-bg: #151514;
+  --toolbar-bg: rgba(10, 10, 9, 0.88);
+  --group-bg: #171716;
+  --field-bg: #1d1d1b;
+  --destructive: #e08a7f;
 }
 
 /* ember: a warm dark for late hours, when a screen full of blue is the
    thing keeping you up — brown-black surfaces and parchment ink, so it
-   reads warm rather than merely dark. The accent stays Apple blue, as in
-   every theme: buttons and selection look the same everywhere. */
+   reads warm rather than merely dark. Its accent is its ink, as in every
+   theme. */
 :root[data-theme="ember"] {
   --paper: var(--theme-ember-paper);
   --paper-dim: #17120e;
@@ -179,7 +182,8 @@
   --diff-add-ink: #d2bf68;
   --diff-del-bg: rgba(230, 100, 60, 0.13);
   --diff-del-ink: #e8845c;
-  --accent: #0a84ff;
+  --accent: #f1e4d2;
+  --accent-ink: #0f0b08;
   --badge: var(--accent);
   --ok: #30d158;
   --control-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 0.5px 1.5px rgba(0, 0, 0, 0.4);
@@ -6664,7 +6668,7 @@ html:not([data-unfocused]) .desktop .sidebar-header {
   padding: 0 4px;
   border-radius: 999px;
   background: var(--badge);
-  color: #fff;
+  color: var(--accent-ink);
   font-size: 11px;
   font-weight: 600;
   line-height: 15px;

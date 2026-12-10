@@ -17,7 +17,6 @@ This layer lets an agent session see and drive what it built in a hidden window:
 - **Component screenshot sweep (selector rectangles):** desktop/capture.ts, server/cdp.ts
 - **Linux native apps (.desktop lookup, X11 windows and captures, AT-SPI tree and app_ui Python helpers):** desktop/linuxApps.ts, desktop/desktopEntries.ts
 - **Port forwarding to a computer on another machine (open port in browser):** desktop/forwards.ts, desktop/main.ts, desktop/preload.ts
-- **Moving a project between computers (the shell talks to both servers, pinned):** desktop/move.ts, desktop/main.ts, desktop/preload.ts
 
 ## How it works
 
@@ -25,7 +24,7 @@ This layer lets an agent session see and drive what it built in a hidden window:
 - **Drive a desktop app:** desktop/apps.ts launches Electron with remote-debugging-port or native app with open -g → Electron apps driven over CdpSocket with same PageDriver; native apps driven via Accessibility tree (System Events) → Photographed off window server / compositor without stealing focus → desktop/bridge.ts returns preview and handles quit on session end
 - **Capture component targets:** desktop/capture.ts loads project page in hidden window → Finds each selector and captures rectangle around it → Refuses blank/collapsed captures → Walks app links (never buttons) to find missing selectors
 - **Open a port on a remote computer:** Ports control in the window asks the desktop shell through desktop/preload.ts → desktop/main.ts handles the request and calls desktop/forwards.ts → desktop/forwards.ts forwards the port first when the window is on another computer, checking the pinned certificate → The forwarded port opens in the user's browser
-- **View a paired computer's screen:** Computers menu lists paired computers' screens and running agent desks → Window asks the desktop shell through desktop/preload.ts → desktop/main.ts attaches that computer's key only to its screen requests → The screen shows in the window for watching or taking over → If the computer's screen page fails to load, the sheet shows why (refused key, network error, or no load after 20 seconds) instead of a blank frame
+- **View a paired computer's screen:** Computers menu lists paired computers' screens and running agent desks → Window asks the desktop shell through desktop/preload.ts → desktop/main.ts attaches that computer's key only to its screen requests → desktop/main.ts fetches the computer's screen script fresh on every open, never reusing a saved copy → The screen shows in the window for watching or taking over → If the computer's screen page fails to load, the sheet shows why (refused key, network error, or no load after 20 seconds) instead of a blank frame
 
 ## Key files
 
@@ -61,5 +60,5 @@ This layer lets an agent session see and drive what it built in a hidden window:
 - Agent harnesses — expose server/bridge.ts tools in-process (Claude bridge MCP server) so every harness gets the same verbs
 - Management: agents, skills and tracking — Bridge preview UI beside the composer and takeover button
 - Remote computers — the ports control in the window calls desktop/main.ts through desktop/preload.ts, and forwards run over server/tunnel.ts
-- Desks — agents test in desks by default; this bridge is the fallback, and desks' screens appear through the computers menu in desktop/main.ts
+- Desks — agents test in desks by default; this bridge is the fallback, and desks' screens appear through the computers menu in desktop/main.ts (server/desks.ts serves the desk side)
 - Linux service (systemd) — desktop/handover.ts exits 75 so the unit's Restart=on-failure brings the server back

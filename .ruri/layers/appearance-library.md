@@ -46,6 +46,7 @@ Appearance owns ruri's look: light/dark/ember theming, the sidebar peek band, th
 - A visible window keeps streaming, clocks and animated pictures live even without focus; only hidden/minimized/covered goes quiet, so visible-but-unfocused ruri still uses CPU.
 - The Components page never shows a stored screenshot at full size in a card or thumbnail — lib/thumbs.ts makes small copies; a shot whose file is gone counts as needing a picture, not as one.
 - The window cannot decode HEIC/HEIF, so a picture reaching this layer must be the JPEG the server makes (server/heic.ts); never point an img at a raw HEIC.
+- The look is caveira's (web/src/look.css over styles.css's tokens): solid surfaces, Poppins, ink accent, the forest painting behind the chat in dark/ember moved by lib/backdrop.ts from ChatPane's scroll; dragons and band are ruri's own.
 
 ## What it talks to
 

@@ -1,4 +1,10 @@
-import "@fontsource-variable/space-grotesk";
+// Poppins, caveira's face, served from this machine: Latin only, other
+// scripts fall back to the system font
+import "@fontsource/poppins/latin-400.css";
+import "@fontsource/poppins/latin-400-italic.css";
+import "@fontsource/poppins/latin-500.css";
+import "@fontsource/poppins/latin-600.css";
+import "@fontsource/poppins/latin-700.css";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { installCopy } from "./copy";
@@ -6,6 +12,7 @@ import { installScrollGate } from "./lib/scrollGate";
 import { installPressGuard } from "./press";
 import { initTheme, startThemeClock } from "./theme";
 import "./styles.css";
+import "./look.css";
 
 initTheme();
 // and keep it in step, for a schedule that turns the page while you work
@@ -32,7 +39,7 @@ window.addEventListener("drop", (e) => e.preventDefault());
 // capped so a font that never comes cannot keep the window blank.
 const FONT_WAIT_MS = 1500;
 void Promise.race([
-  document.fonts.load('1em "Space Grotesk Variable"').catch(() => []),
+  document.fonts.load('1em "Poppins"').catch(() => []),
   new Promise((resolve) => setTimeout(resolve, FONT_WAIT_MS)),
 ]).then(() => {
   createRoot(document.getElementById("root")!).render(<App />);

@@ -1,0 +1,258 @@
+/* ── caveira's look, over ruri's own (2026-12-10) ─────────────────────
+   Justin: "make ruri almost identical to caveira in terms of UI; keep the
+   dragons". The window is drawn the way caveira's desktop app is: the
+   sidebar a rounded panel standing a little off the window's edge, a
+   shade above the page; the pane beside it with no bar, only its title at
+   the left and capsules at the right; the prompt box a rounded card a
+   step above the page, its pickers filled capsules; the burning mountains
+   across the window's top in the dark, fading into the black as a chat
+   scrolls. The palette and the face (Poppins) are in the tokens at the
+   top of styles.css. The dragons, the band and every piece of ruri that
+   caveira has no twin for keep their own shapes, in these colours. */
+
+/* ── the painting ─────────────────────────────────────────────────── */
+
+.app {
+  isolation: isolate;
+}
+.backdrop {
+  display: none;
+}
+:root:is([data-theme="dark"], [data-theme="ember"]) .backdrop {
+  display: block;
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 64%;
+  background: url("./assets/forest.webp") 50% 35% / cover no-repeat;
+  opacity: 0.34;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 80%);
+  mask-image: linear-gradient(to bottom, #000 0%, transparent 80%);
+  pointer-events: none;
+  will-change: transform;
+}
+/* the pane lets the painting through: the page's own paper is the body's */
+.chat,
+.home-deck {
+  background: transparent;
+}
+
+/* ── the sidebar ──────────────────────────────────────────────────── */
+
+:root {
+  --sidebar-w: 256px;
+}
+/* solid, as caveira's: a shade above the page, no rim and no shadow */
+.sidebar {
+  box-shadow: none;
+}
+.project-list {
+  padding: 6px 8px 8px;
+}
+.project-row {
+  min-height: 32px;
+  margin-bottom: 2px;
+  padding: 0 10px;
+  gap: 10px;
+  border-radius: 9px;
+  font-size: var(--fs-sm);
+  letter-spacing: 0;
+  color: var(--ink-soft);
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+.project-row:hover {
+  background: var(--fill);
+  color: var(--ink);
+}
+.project-row.active {
+  background: var(--selection);
+  color: var(--ink);
+}
+.project-row .project-name {
+  font-weight: 400;
+}
+.group-label {
+  padding: 16px 10px 6px 12px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.account-bar {
+  padding: 8px 10px 10px 18px;
+}
+.account-name {
+  font-size: var(--fs-sm);
+  color: var(--ink-soft);
+}
+
+/* ── the pane's top ───────────────────────────────────────────────── */
+
+/* the chat's title at the left, in ink, over the painting */
+.chat-title {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-shadow:
+    0 1px 8px var(--paper),
+    0 0 2px var(--paper);
+}
+/* the actions: solid capsules, 28px, a wash of ink — not glass */
+.header-controls {
+  gap: 6px;
+}
+.header-controls .icon-button {
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  border-radius: 999px;
+  color: var(--ink-soft);
+  background: var(--fill);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+.header-controls .icon-button svg {
+  width: 15px;
+  height: 15px;
+}
+.header-controls .icon-button:hover {
+  color: var(--ink);
+  background: var(--selection);
+}
+.header-controls .icon-button.active {
+  color: var(--ink);
+  background: var(--selection);
+}
+.port-pill {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: var(--fs-sm);
+  color: var(--ink-soft);
+  background: var(--fill);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+.port-pill:hover {
+  color: var(--ink);
+  background: var(--selection);
+}
+/* Chat · Statistics: a track of filled capsules, solid */
+.home-tabs-group {
+  background: var(--fill);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+.home-tab-glide,
+[data-theme="dark"] .home-tab-glide,
+[data-theme="ember"] .home-tab-glide {
+  background: var(--selection);
+  box-shadow: none;
+}
+
+/* ── the conversation ─────────────────────────────────────────────── */
+
+.msg.assistant {
+  font-size: var(--fs-md);
+  line-height: 1.68;
+}
+/* the user's own message: a capsule, as in Messages, a step sunk below
+   the page */
+.msg.user {
+  max-width: 82%;
+  padding: 10px 16px;
+  border-radius: 18px;
+  background: var(--paper-dim);
+  font-size: var(--fs-md);
+  line-height: 1.55;
+}
+/* a tool: a quiet row, its name in the soft ink and what it was given in
+   mono, faint */
+.tool-chip {
+  padding: 4px 8px;
+  margin-left: -8px;
+  min-height: 28px;
+  border-radius: 8px;
+  background: transparent;
+  font-family: var(--sans);
+  font-size: var(--fs-xs);
+}
+.tool-chip .icon {
+  color: var(--ink-faint);
+}
+.tool-name {
+  color: var(--ink-soft);
+  font-weight: 500;
+}
+.tool-summary {
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  color: var(--ink-faint);
+}
+/* a prompt waiting its turn: solid, the page's step up */
+.queued-card {
+  background: var(--paper-bright);
+  box-shadow: 0 0 0 1px var(--paper-deep);
+}
+
+/* ── the prompt box ───────────────────────────────────────────────── */
+
+/* a rounded card a step above the page, ringed by the border colour and
+   resting on a soft shadow; solid, not glass */
+.composer-box,
+.composer-box:focus-within {
+  background: var(--raised);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-radius: 22px;
+}
+.composer-box {
+  box-shadow:
+    0 0 0 1px var(--paper-deep),
+    0 6px 24px rgb(0 0 0 / 0.08);
+}
+.composer-box:focus-within {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ink) 16%, var(--paper-deep)),
+    0 6px 24px rgb(0 0 0 / 0.08);
+}
+:root:is([data-theme="dark"], [data-theme="ember"]) .composer-box {
+  box-shadow:
+    0 0 0 1px var(--paper-deep),
+    0 8px 28px rgb(0 0 0 / 0.4);
+}
+:root:is([data-theme="dark"], [data-theme="ember"]) .composer-box:focus-within {
+  box-shadow:
+    0 0 0 1px #32322f,
+    0 8px 28px rgb(0 0 0 / 0.4);
+}
+.composer-box textarea {
+  font-size: var(--fs-md);
+}
+/* the pickers: filled capsules, a shade more under the pointer */
+.composer-controls .dropdown-trigger,
+.composer-actions > button:not(.send, .stop),
+.composer-actions > .more-actions > button {
+  background: var(--fill);
+}
+.composer-controls .dropdown-trigger {
+  font-size: var(--fs-xs);
+  color: var(--ink-soft);
+}
+.composer-controls .dropdown-trigger:hover,
+.composer-controls .dropdown-trigger.open,
+.composer-actions > button:not(.send, .stop):hover:not(:disabled),
+.composer-actions > .more-actions > button:hover:not(:disabled) {
+  background: var(--selection);
+  color: var(--ink);
+}
+/* a menu opened from it is solid too */
+.composer-box :is(.dropdown-menu, .dropdown-flyout, .command-menu) {
+  background: var(--raised);
+}

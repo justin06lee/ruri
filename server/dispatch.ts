@@ -137,7 +137,13 @@ export function dispatch(
   // this prompt, and read first, as the messages they are
   const held = ctx.talk.takeHeld(channelId);
   for (const one of held)
-    recordEvent(ctx, channelId, { kind: "user", id: randomUUID(), text: one.text, from: one.from, ts: Date.now() });
+    recordEvent(ctx, channelId, {
+      kind: "user",
+      id: randomUUID(),
+      text: one.text,
+      from: one.from,
+      ts: Date.now(),
+    });
   const reports = held.map((one) => `${wrapped(ctx, channelId, one.from, one.text)}\n\n`).join("");
   recordEvent(ctx, channelId, userEvent);
   checkpoint(ctx, channelId, userEvent.id);
@@ -523,6 +529,7 @@ const AUTO_COMPACT_AT: Record<string, number> = {
   claude: 0.8,
   codex: 0.8,
   opencode: 0.8,
+  antigravity: 0.85,
   gemini: 0.6,
   goose: 0.75,
 };
@@ -572,9 +579,12 @@ export function autoCompactPoint(
   const window = contextWindow(ctx, channelId);
   const harness = ctx.manager.harnessFor(project);
   const share = Math.round(window * autoCompactShare(harness));
-  // a share the user set stands as it is
+  // a share the user set stands as it is; Claude and Antigravity keep at most
+  // TOP_ROOM_TOKENS in reserve on large windows instead of holding back 200k+
+  // for nothing (Codex and Gemini CLI compress sooner on their own and keep
+  // their shares)
   const hard =
-    harness === "claude" && !Number(process.env["RURI_AUTO_COMPACT_AT"])
+    (harness === "claude" || harness === "antigravity") && !Number(process.env["RURI_AUTO_COMPACT_AT"])
       ? Math.max(share, window - TOP_ROOM_TOKENS)
       : share;
   const soft = softCompactTokens(ctx);

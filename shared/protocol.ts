@@ -1999,7 +1999,7 @@ export interface HarnessInfo {
 }
 
 /** The harnesses whose MCP servers and plugins ruri manages. */
-export type IntegrationHarness = "claude" | "codex";
+export type IntegrationHarness = "claude" | "codex" | "antigravity";
 
 /** An MCP server a harness starts — one row of Settings → Integrations.
  *  What it is given (environment, headers) travels by name only. */
@@ -2007,8 +2007,8 @@ export interface McpServerRow {
   harness: IntegrationHarness;
   name: string;
   /** Where it is configured: Claude's user, local (this project, just you)
-   *  or project (.mcp.json, shared) scope; Codex's config; or a plugin. */
-  scope: "user" | "local" | "project" | "codex" | "plugin";
+   *  or project (.mcp.json, shared) scope; Codex's or Antigravity's config; or a plugin. */
+  scope: "user" | "local" | "project" | "codex" | "antigravity" | "plugin";
   /** The plugin that brings it, for scope "plugin". */
   plugin?: string;
   transport: "stdio" | "http" | "sse" | "ws";

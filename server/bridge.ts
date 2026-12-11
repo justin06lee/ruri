@@ -302,13 +302,9 @@ export async function runBridge(
   }
 }
 
-/**
- * The in-process MCP server a Claude session holds. Each tool answers with
- * a line of text and, when there is something to look at, the picture
- * itself as an image block — the model sees the result of what it did
- * without a second call.
- */
-export function bridgeTools(host: BridgeHost | undefined, ctx: BridgeContext) {
+/** The bridge tools as SDK tool definitions — shared by Claude's in-process
+ *  MCP server and the HTTP MCP endpoint (`/bridge-mcp/<chat>`) other harnesses connect to. */
+export function bridgeToolList(host: BridgeHost | undefined, ctx: BridgeContext) {
   const define = <K extends BridgeTool>(name: K) =>
     tool(name, DESCRIPTIONS[name], BRIDGE_SHAPES[name], async (args) => {
       const outcome = await runBridge(host, ctx, name, args);
@@ -323,10 +319,20 @@ export function bridgeTools(host: BridgeHost | undefined, ctx: BridgeContext) {
         ],
       };
     });
+  return BRIDGE_TOOL_NAMES.map((name) => define(name));
+}
+
+/**
+ * The in-process MCP server a Claude session holds. Each tool answers with
+ * a line of text and, when there is something to look at, the picture
+ * itself as an image block — the model sees the result of what it did
+ * without a second call.
+ */
+export function bridgeTools(host: BridgeHost | undefined, ctx: BridgeContext) {
   return createSdkMcpServer({
     name: "bridge",
     version: "1.0.0",
-    tools: BRIDGE_TOOL_NAMES.map((name) => define(name)),
+    tools: bridgeToolList(host, ctx),
   });
 }
 

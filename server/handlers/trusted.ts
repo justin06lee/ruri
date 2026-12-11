@@ -138,7 +138,8 @@ function nameOf(ctx: ServerContext, chat: string): string {
 function viaOf(ctx: ServerContext, chat: string): Via {
   try {
     const model = channelProject(ctx, chat)?.model || ctx.store.defaultModel();
-    return ctx.models.registry.parse(model).providerId ? "http" : "tool";
+    const provider = ctx.models.registry.parse(model).providerId;
+    return !provider || ctx.models.registry.supportsSessionMcp(provider) ? "tool" : "http";
   } catch {
     return "tool";
   }

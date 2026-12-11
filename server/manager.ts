@@ -168,123 +168,132 @@ export function drainOpenRequests(workspaceDir: string, host: ManagerHost): stri
   return results;
 }
 
-export function managerExtras(host: ManagerHost, workspaceDir: string, logPath: string): SessionExtras {
-  const ruri = createSdkMcpServer({
-    name: "ruri",
-    version: "1.0.0",
-    tools: [
-      tool(
-        "open_project",
-        "Open a project in ruri's sidebar, with its lead. Optionally start the lead working right away with kickoff_prompt.",
-        {
-          path: z
-            .string()
-            .describe("The project directory: absolute, ~/..., or relative to the workspace root"),
-          name: z.string().optional().describe("Display name (defaults to the directory name)"),
-          folder: z
-            .string()
-            .optional()
-            .describe("Name of the sidebar folder to put it in — made when there is none of that name"),
-          kickoff_prompt: z
-            .string()
-            .optional()
-            .describe("First message to send to the project's lead, so it starts immediately"),
-        },
-        async (args) => ({
-          content: [
-            {
-              type: "text",
-              text: host.openProject({
-                path: args.path,
-                ...(args.name ? { name: args.name } : {}),
-                ...(args.folder ? { folder: args.folder } : {}),
-                ...(args.kickoff_prompt ? { kickoffPrompt: args.kickoff_prompt } : {}),
-              }),
-            },
-          ],
-        }),
-      ),
-      tool(
-        "new_project",
-        "Make a fresh folder of that name under the workspace root and open it in ruri's sidebar with its own session.",
-        {
-          name: z.string().describe("The folder name (one path segment, no slashes)"),
-        },
-        async (args) => ({
-          content: [{ type: "text", text: host.newProject(args.name) }],
-        }),
-      ),
-      tool(
-        "find_project",
-        "Find a project folder you can't place: walks the whole workspace tree, however deeply nested, and scores every folder name against what the user said — fuzzy, in any language — best first, with full paths, marked [project] when the folder holds a repo or a manifest. For when you don't know where a project lives; a path the user gave, or one you have just seen in a listing, needs no lookup.",
-        {
-          name: z
-            .string()
-            .describe(
-              "The project name as the user said it, in whatever script (a word or two; fragments match)",
-            ),
-        },
-        async (args) => {
-          const found = host.findProjects(args.name);
-          return {
-            content: [
-              {
-                type: "text",
-                text:
-                  found
-                    .map((f) => `${f.path}${f.project ? "  [project]" : ""}  (match ${f.score})`)
-                    .join("\n") || `nothing under the workspace is called anything like "${args.name}"`,
-              },
-            ],
-          };
-        },
-      ),
-      tool(
-        "hide_project",
-        "Hide an open project: it leaves the sidebar's list for the hidden fold at the bottom. Still open — sessions and transcripts stay; unhide_project brings it back.",
-        {
-          name: z.string().describe("Name or path of the open project to hide"),
-        },
-        async (args) => ({
-          content: [{ type: "text", text: host.hideProject(args.name) }],
-        }),
-      ),
-      tool(
-        "unhide_project",
-        "Bring a hidden project back into the sidebar's list.",
-        {
-          name: z.string().describe("Name or path of the hidden project"),
-        },
-        async (args) => ({
-          content: [{ type: "text", text: host.unhideProject(args.name) }],
-        }),
-      ),
-      tool(
-        "close_project",
-        "Close an open project in ruri's sidebar — its sessions and transcripts go; files on disk are never touched.",
-        {
-          name: z.string().describe("Name or path of the open project to close"),
-        },
-        async (args) => ({
-          content: [{ type: "text", text: host.closeProject(args.name) }],
-        }),
-      ),
-      tool("list_projects", "List the projects currently open in ruri's sidebar.", {}, async () => ({
+export function managerToolList(host: ManagerHost) {
+  return [
+    tool(
+      "open_project",
+      "Open a project in ruri's sidebar, with its lead. Optionally start the lead working right away with kickoff_prompt.",
+      {
+        path: z
+          .string()
+          .describe("The project directory: absolute, ~/..., or relative to the workspace root"),
+        name: z.string().optional().describe("Display name (defaults to the directory name)"),
+        folder: z
+          .string()
+          .optional()
+          .describe("Name of the sidebar folder to put it in — made when there is none of that name"),
+        kickoff_prompt: z
+          .string()
+          .optional()
+          .describe("First message to send to the project's lead, so it starts immediately"),
+      },
+      async (args) => ({
         content: [
           {
             type: "text",
-            text:
-              host
-                .listProjects()
-                .map(
-                  (p) =>
-                    `${p.name} (${p.path})${p.folder ? ` [${p.folder}]` : ""}${p.hidden ? "  [hidden]" : ""}`,
-                )
-                .join("\n") || "(no projects open)",
+            text: host.openProject({
+              path: args.path,
+              ...(args.name ? { name: args.name } : {}),
+              ...(args.folder ? { folder: args.folder } : {}),
+              ...(args.kickoff_prompt ? { kickoffPrompt: args.kickoff_prompt } : {}),
+            }),
           },
         ],
-      })),
-    ],
+      }),
+    ),
+    tool(
+      "new_project",
+      "Make a fresh folder of that name under the workspace root and open it in ruri's sidebar with its own session.",
+      {
+        name: z.string().describe("The folder name (one path segment, no slashes)"),
+      },
+      async (args) => ({
+        content: [{ type: "text", text: host.newProject(args.name) }],
+      }),
+    ),
+    tool(
+      "find_project",
+      "Find a project folder you can't place: walks the whole workspace tree, however deeply nested, and scores every folder name against what the user said — fuzzy, in any language — best first, with full paths, marked [project] when the folder holds a repo or a manifest. For when you don't know where a project lives; a path the user gave, or one you have just seen in a listing, needs no lookup.",
+      {
+        name: z
+          .string()
+          .describe(
+            "The project name as the user said it, in whatever script (a word or two; fragments match)",
+          ),
+      },
+      async (args) => {
+        const found = host.findProjects(args.name);
+        return {
+          content: [
+            {
+              type: "text",
+              text:
+                found
+                  .map((f) => `${f.path}${f.project ? "  [project]" : ""}  (match ${f.score})`)
+                  .join("\n") || `nothing under the workspace is called anything like "${args.name}"`,
+            },
+          ],
+        };
+      },
+    ),
+    tool(
+      "hide_project",
+      "Hide an open project: it leaves the sidebar's list for the hidden fold at the bottom. Still open — sessions and transcripts stay; unhide_project brings it back.",
+      {
+        name: z.string().describe("Name or path of the open project to hide"),
+      },
+      async (args) => ({
+        content: [{ type: "text", text: host.hideProject(args.name) }],
+      }),
+    ),
+    tool(
+      "unhide_project",
+      "Bring a hidden project back into the sidebar's list.",
+      {
+        name: z.string().describe("Name or path of the hidden project"),
+      },
+      async (args) => ({
+        content: [{ type: "text", text: host.unhideProject(args.name) }],
+      }),
+    ),
+    tool(
+      "close_project",
+      "Close an open project in ruri's sidebar — its sessions and transcripts go; files on disk are never touched.",
+      {
+        name: z.string().describe("Name or path of the open project to close"),
+      },
+      async (args) => ({
+        content: [{ type: "text", text: host.closeProject(args.name) }],
+      }),
+    ),
+    tool("list_projects", "List the projects currently open in ruri's sidebar.", {}, async () => ({
+      content: [
+        {
+          type: "text",
+          text:
+            host
+              .listProjects()
+              .map(
+                (p) =>
+                  `${p.name} (${p.path})${p.folder ? ` [${p.folder}]` : ""}${p.hidden ? "  [hidden]" : ""}`,
+              )
+              .join("\n") || "(no projects open)",
+        },
+      ],
+    })),
+  ];
+}
+
+export function managerExtras(
+  host: ManagerHost,
+  workspaceDir: string,
+  logPath: string,
+  mcpUrl?: string,
+): SessionExtras {
+  const ruri = createSdkMcpServer({
+    name: "ruri",
+    version: "1.0.0",
+    tools: managerToolList(host),
   });
 
   return {
@@ -297,6 +306,7 @@ export function managerExtras(host: ManagerHost, workspaceDir: string, logPath: 
       "mcp__ruri__close_project",
       "mcp__ruri__list_projects",
     ],
+    ...(mcpUrl ? { providerMcpServers: { ruri: { url: mcpUrl } } } : {}),
     options: {
       mcpServers: { ruri },
       systemPrompt: {
@@ -305,8 +315,11 @@ export function managerExtras(host: ManagerHost, workspaceDir: string, logPath: 
         append: managerAppend(workspaceDir, logPath),
       },
     },
-    // Home on a non-Claude harness: same manager duties via the drop file.
-    providerSystem: managerProviderSystem(workspaceDir, logPath),
+    // Home on a non-Claude harness: native MCP tools when the harness supports
+    // HTTP MCP (Antigravity, Codex, …); drop-file fallback otherwise.
+    providerSystem: mcpUrl
+      ? managerAppend(workspaceDir, logPath).trim()
+      : managerProviderSystem(workspaceDir, logPath),
     onProviderTurnEnd: () => drainOpenRequests(workspaceDir, host),
   };
 }

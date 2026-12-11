@@ -53,8 +53,15 @@ export function setSmallModel(model: string | undefined): void {
 const CODEX_SMALL = "codex:gpt-5.6-luna";
 const CODEX_CAPABLE = "codex:gpt-5.6-sol";
 
+/** Harnesses whose terms forbid raw model-API completions (yagami's
+ *  `agentOnly`), so small-model/memory background calls never target them. */
+function isAgentOnlyModel(id: string): boolean {
+  return id === "antigravity" || id.startsWith("antigravity:");
+}
+
 function model(): string {
-  return configured ?? process.env["RURI_SMALL_MODEL"] ?? latestModel(CODEX_SMALL);
+  const pick = configured ?? process.env["RURI_SMALL_MODEL"] ?? latestModel(CODEX_SMALL);
+  return isAgentOnlyModel(pick) ? latestModel(CODEX_SMALL) : pick;
 }
 
 /**
@@ -70,7 +77,8 @@ export function setMemoryModel(next: string | undefined): void {
 }
 
 export function memoryModel(): string {
-  return process.env["RURI_MEMORY_MODEL"] || memoryConfigured || DEFAULT_MEMORY_MODEL;
+  const pick = process.env["RURI_MEMORY_MODEL"] || memoryConfigured || DEFAULT_MEMORY_MODEL;
+  return isAgentOnlyModel(pick) ? latestModel(CODEX_CAPABLE) : pick;
 }
 
 /**

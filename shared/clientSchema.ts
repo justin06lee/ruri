@@ -26,7 +26,7 @@ const clientId = z
     "a UUID, or midna- and a UUID",
   );
 /** The harnesses whose MCP servers and plugins ruri manages. */
-const integrationHarness = z.enum(["claude", "codex"]);
+const integrationHarness = z.enum(["claude", "codex", "antigravity"]);
 /** Free text a person or a model wrote: generous, but not unbounded. */
 const text = z.string().max(2_000_000);
 /** A short label — a name, a model id, a scope. */
@@ -466,7 +466,7 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
     type: z.literal("mcp_remove"),
     harness: integrationHarness,
     name: z.string().min(1).max(200),
-    scope: z.enum(["user", "local", "project", "codex", "plugin"]),
+    scope: z.enum(["user", "local", "project", "codex", "antigravity", "plugin"]),
     projectId: id.optional(),
   }),
   z.object({

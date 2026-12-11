@@ -36,11 +36,18 @@ fs.rmSync("dist-electron", { recursive: true, force: true });
  * node_modules/@justin06lee/yagami/node_modules is never bundled twice.
  */
 const shared = ["@anthropic-ai/claude-agent-sdk", "zod", "@agentclientprotocol/sdk", "ws"];
-const alias = Object.fromEntries(
+const alias: Record<string, string> = Object.fromEntries(
   shared
     .filter((name) => fs.existsSync(path.join("node_modules", name)))
     .map((name) => [name, path.resolve("node_modules", name)]),
 );
+// esbuild's directory alias bypasses package.json `exports` for subpath imports
+// (yagami >=0.16 imports `@agentclientprotocol/sdk/unstable`), so point the
+// subpath explicitly at the resolved entry file.
+const acpUnstable = path.resolve("node_modules/@agentclientprotocol/sdk/dist/v1/unstable/acp.js");
+if (fs.existsSync(acpUnstable)) {
+  alias["@agentclientprotocol/sdk/unstable"] = acpUnstable;
+}
 
 await build({
   entryPoints: { main: "desktop/main.ts", server: "server/desktopServer.ts" },
@@ -120,8 +127,13 @@ await build({
 for (const file of ["dist-electron/main.mjs", "dist-electron/server.mjs", "dist-electron/preload.cjs"]) {
   const text = fs.readFileSync(file, "utf8");
   if (!/[\u0080-\uffff]/.test(text)) continue;
-  if (text.includes("String.raw"))
-    throw new Error(`${file} has non-ASCII text and String.raw: escape it in the source`);
+  // Only refuse if a non-ASCII character actually sits inside a String.raw`…`
+  // template literal (third-party SDKs use pure-ASCII String.raw regex helpers).
+  for (const m of text.matchAll(/String\.raw`(?:\\.|[^`])*`/g)) {
+    if (/[\u0080-\uffff]/.test(m[0])) {
+      throw new Error(`${file} has non-ASCII text inside String.raw at ${m.index}: escape it in the source`);
+    }
+  }
   const ascii = text.replace(/[\u0080-\uffff]/g, (char, at: number) => {
     let slashes = 0;
     while (text[at - 1 - slashes] === "\\") slashes += 1;

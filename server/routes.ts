@@ -40,6 +40,7 @@ import { readProject } from "./folderAgents.js";
 import { serveUpload } from "./uploads.js";
 import { isMovePath, serveMove } from "./moveProject.js";
 import { isDeskPath, serveDeskCall } from "./deskMcp.js";
+import { isRuriMcpPath, serveRuriMcp } from "./ruriMcp.js";
 import { serveDeskView } from "./desks.js";
 import { listAgentDesks } from "./deskHosts.js";
 import type { DeskScreens } from "../shared/protocol.js";
@@ -248,7 +249,10 @@ async function serveTalkCall(
   }
   if (body?.do === "tasks") {
     const task = typeof body.id === "number" ? body.id : Number(body.id);
-    reply(200, { ok: true, text: team.tasks(id, Number.isFinite(task) && body.id !== undefined ? task : undefined) });
+    reply(200, {
+      ok: true,
+      text: team.tasks(id, Number.isFinite(task) && body.id !== undefined ? task : undefined),
+    });
     return;
   }
   if (body?.do === "update" && str(body.who)) {
@@ -422,7 +426,13 @@ async function serveTalkCall(
     ...(await sendLetter(
       ctx,
       id,
-      { to: body.to, message: body.message, ...(mode ? { reply: mode } : {}), delivery, ...(body.hard === true ? { hard: true } : {}) },
+      {
+        to: body.to,
+        message: body.message,
+        ...(mode ? { reply: mode } : {}),
+        delivery,
+        ...(body.hard === true ? { hard: true } : {}),
+      },
       waiting,
     )),
   });
@@ -595,6 +605,16 @@ export function createRequestHandler(
     if (!admitted && isDeskPath((req.url ?? "/").split("?")[0] ?? "/")) {
       void serveDeskCall(ctx, req, res).catch((err: unknown) => {
         warn("desk", err, "a desk call");
+        if (!res.headersSent) res.writeHead(500);
+        res.end();
+      });
+      return;
+    }
+    // ruri's and the bridge's Streamable HTTP MCP endpoints (server/ruriMcp.ts),
+    // for every harness that connects to session MCP (Antigravity, Codex, ACP)
+    if (!admitted && isRuriMcpPath((req.url ?? "/").split("?")[0] ?? "/")) {
+      void serveRuriMcp(ctx, req, res).catch((err: unknown) => {
+        warn("mcp", err, "a ruri mcp call");
         if (!res.headersSent) res.writeHead(500);
         res.end();
       });

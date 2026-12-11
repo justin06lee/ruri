@@ -472,6 +472,7 @@ function harnessLabel(harness: string): string {
     claude: "Claude",
     codex: "Codex",
     opencode: "OpenCode",
+    antigravity: "Antigravity",
     gemini: "Gemini",
     goose: "Goose",
   };

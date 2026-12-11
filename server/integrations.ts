@@ -55,8 +55,11 @@ function run(
 }
 
 function cli(harness: IntegrationHarness): string {
-  const found = findExecutable(harness);
-  if (!found) throw new Error(`${harness === "claude" ? "Claude Code" : "Codex"} isn't installed`);
+  const bin = harness === "antigravity" ? "agy" : harness;
+  const label =
+    harness === "claude" ? "Claude Code" : harness === "antigravity" ? "Google Antigravity" : "Codex";
+  const found = findExecutable(bin);
+  if (!found) throw new Error(`${label} isn't installed`);
   return found;
 }
 
@@ -172,14 +175,29 @@ interface CodexServer {
   };
 }
 
+interface AgyPlugin {
+  id?: string;
+  name?: string;
+  marketplace?: string;
+  marketplaceName?: string;
+  version?: string;
+  enabled?: boolean;
+  description?: string;
+}
+
 /**
- * Everything both harnesses have plugged in — for a project too, when one
- * is given: Claude's local and shared (.mcp.json) servers are per project.
+ * Everything the supported harnesses (Claude Code, Codex, Google Antigravity)
+ * have plugged in — for a project too, when one is given: Claude's local and
+ * shared (.mcp.json) servers are per project.
  */
 export async function readIntegrations(projectPath?: string): Promise<Integrations> {
   const errors: string[] = [];
   const found: Integrations = { servers: [], plugins: [], marketplaces: [], errors };
-  const has = { claude: !!findExecutable("claude"), codex: !!findExecutable("codex") };
+  const has = {
+    claude: !!findExecutable("claude"),
+    codex: !!findExecutable("codex"),
+    antigravity: !!findExecutable("agy"),
+  };
 
   if (has.claude) {
     const config = readJson(claudeConfigFile());
@@ -201,29 +219,46 @@ export async function readIntegrations(projectPath?: string): Promise<Integratio
     }
   }
 
-  const [claudePlugins, claudeMarkets, codexServers, codexPlugins, codexMarkets] = await Promise.all([
-    has.claude
-      ? json<ClaudePlugin[] | { installed?: ClaudePlugin[] }>("claude", ["plugin", "list", "--json"])
-      : null,
-    has.claude
-      ? json<Array<{ name: string; source?: string; repo?: string; url?: string; path?: string }>>("claude", [
-          "plugin",
-          "marketplace",
-          "list",
-          "--json",
-        ])
-      : null,
-    has.codex ? json<CodexServer[]>("codex", ["mcp", "list", "--json"]) : null,
-    has.codex ? json<{ installed?: CodexPlugin[] }>("codex", ["plugin", "list", "--json"]) : null,
-    has.codex
-      ? json<{ marketplaces?: Array<{ name: string; marketplaceSource?: { source?: string } }> }>("codex", [
-          "plugin",
-          "marketplace",
-          "list",
-          "--json",
-        ])
-      : null,
-  ]);
+  if (has.antigravity) {
+    const agySettings = readJson(path.join(os.homedir(), ".gemini", "antigravity-cli", "settings.json"));
+    const agyMcp = readJson(path.join(os.homedir(), ".gemini", "antigravity", "mcp_config.json"));
+    const seen = new Set<string>();
+    for (const block of [agySettings?.["mcpServers"], agyMcp?.["mcpServers"]]) {
+      for (const [name, spec] of servers(block)) {
+        if (seen.has(name)) continue;
+        seen.add(name);
+        found.servers.push(
+          row("antigravity", name, spec, "antigravity", { enabled: spec["disabled"] !== true }),
+        );
+      }
+    }
+  }
+
+  const [claudePlugins, claudeMarkets, codexServers, codexPlugins, codexMarkets, agyPlugins] =
+    await Promise.all([
+      has.claude
+        ? json<ClaudePlugin[] | { installed?: ClaudePlugin[] }>("claude", ["plugin", "list", "--json"])
+        : null,
+      has.claude
+        ? json<Array<{ name: string; source?: string; repo?: string; url?: string; path?: string }>>(
+            "claude",
+            ["plugin", "marketplace", "list", "--json"],
+          )
+        : null,
+      has.codex ? json<CodexServer[]>("codex", ["mcp", "list", "--json"]) : null,
+      has.codex ? json<{ installed?: CodexPlugin[] }>("codex", ["plugin", "list", "--json"]) : null,
+      has.codex
+        ? json<{ marketplaces?: Array<{ name: string; marketplaceSource?: { source?: string } }> }>("codex", [
+            "plugin",
+            "marketplace",
+            "list",
+            "--json",
+          ])
+        : null,
+      has.antigravity
+        ? json<AgyPlugin[] | { plugins?: AgyPlugin[] }>("antigravity", ["plugin", "list", "--json"])
+        : null,
+    ]);
 
   if (has.claude && !claudePlugins) errors.push("Claude Code didn't list its plugins");
   // a bare list on its own, {installed, available} with --available
@@ -291,7 +326,25 @@ export async function readIntegrations(projectPath?: string): Promise<Integratio
       source: market.marketplaceSource?.source ?? "",
     });
   }
-  if (!has.claude && !has.codex) errors.push("neither Claude Code nor Codex is installed");
+  const agyInstalled = Array.isArray(agyPlugins) ? agyPlugins : (agyPlugins?.plugins ?? []);
+  for (const plugin of agyInstalled) {
+    const id = plugin.id ?? plugin.name ?? "";
+    if (!id) continue;
+    const [name = id, market = ""] = id.split("@");
+    found.plugins.push({
+      harness: "antigravity",
+      id,
+      name: plugin.name ?? name,
+      marketplace: plugin.marketplace ?? plugin.marketplaceName ?? market,
+      installed: true,
+      enabled: plugin.enabled !== false,
+      ...(plugin.version ? { version: plugin.version } : {}),
+      ...(plugin.description ? { description: plugin.description } : {}),
+    });
+  }
+  if (!has.claude && !has.codex && !has.antigravity) {
+    errors.push("none of Claude Code, Codex, or Google Antigravity is installed");
+  }
   return found;
 }
 
@@ -324,6 +377,8 @@ async function catalog(harness: IntegrationHarness): Promise<PluginRow[]> {
       ...(p.description ? { description: p.description } : {}),
       ...(p.installCount ? { installCount: p.installCount } : {}),
     }));
+  } else if (harness === "antigravity") {
+    plugins = [];
   } else {
     const listed = await json<{ available?: CodexPlugin[] }>("codex", [
       "plugin",
@@ -427,6 +482,19 @@ export async function addServer(add: McpAdd, projectPath?: string): Promise<Chan
       scoped ? projectPath : undefined,
     );
   }
+  if (add.harness === "antigravity") {
+    const args = ["mcp", "add"];
+    if (add.transport === "stdio") {
+      args.push("--type", "stdio");
+      for (const [key, value] of Object.entries(env)) args.push("--env", `${key}=${value}`);
+      args.push(add.name, "--", add.command!.trim(), ...(add.args ?? []));
+    } else {
+      args.push("--type", "http");
+      for (const [key, value] of Object.entries(add.headers ?? {})) args.push("--header", `${key}: ${value}`);
+      args.push(add.name, add.url!);
+    }
+    return change("antigravity", args, `${add.name} added`);
+  }
   const args = ["mcp", "add", add.name];
   if (add.transport === "stdio") {
     for (const [key, value] of Object.entries(env)) args.push("--env", `${key}=${value}`);
@@ -443,11 +511,19 @@ export function removeServer(
   scope: McpServerRow["scope"],
   projectPath?: string,
 ): Promise<ChangeResult> {
-  if (harness === "codex") return change("codex", ["mcp", "remove", name], `${name} removed`);
+  if (harness === "codex" || harness === "antigravity") {
+    return change(harness, ["mcp", "remove", name], `${name} removed`);
+  }
   const scoped = scope === "local" || scope === "project";
   return change(
     "claude",
-    ["mcp", "remove", name, "-s", scope === "plugin" || scope === "codex" ? "user" : scope],
+    [
+      "mcp",
+      "remove",
+      name,
+      "-s",
+      scope === "plugin" || scope === "codex" || scope === "antigravity" ? "user" : scope,
+    ],
     `${name} removed`,
     scoped ? projectPath : undefined,
   );
@@ -465,6 +541,7 @@ export async function installPlugin(
   projectPath?: string,
 ): Promise<ChangeResult> {
   if (harness === "codex") return change("codex", ["plugin", "add", id], `${id} installed`);
+  if (harness === "antigravity") return change("antigravity", ["plugin", "install", id], `${id} installed`);
   const scoped = scope !== "user";
   const result = await run(cli("claude"), ["plugin", "install", id, "-s", scope, "--json"], {
     timeoutMs: CHANGE_TIMEOUT_MS,
@@ -484,7 +561,7 @@ export async function installPlugin(
 export function uninstallPlugin(harness: IntegrationHarness, id: string): Promise<ChangeResult> {
   return change(
     harness,
-    harness === "claude" ? ["plugin", "uninstall", id] : ["plugin", "remove", id],
+    harness === "codex" ? ["plugin", "remove", id] : ["plugin", "uninstall", id],
     `${id} removed`,
   );
 }

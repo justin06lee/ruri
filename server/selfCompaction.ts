@@ -190,11 +190,13 @@ function secondNoticeAt(ctx: ServerContext, channelId: string, first: number): n
 const k = (n: number) =>
   n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(2)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : `${n}`;
 
-/** How the chat calls compact: its tool, or the talk endpoint. */
+/** How the chat calls compact: its tool (Claude, Antigravity, Codex, any
+ *  session-MCP harness), or the talk endpoint. */
 function compactCall(ctx: ServerContext, channelId: string): string {
   const project = channelProject(ctx, channelId);
-  const claude = !project || ctx.manager.harnessFor(project) === "claude";
-  return claude ? "mcp__ruri__compact" : 'the talk endpoint\'s {"do": "compact"}';
+  const harness = project ? ctx.manager.harnessFor(project) : "claude";
+  const hasTools = harness === "claude" || ctx.models.registry?.supportsSessionMcp?.(harness) === true;
+  return hasTools ? "mcp__ruri__compact" : 'the talk endpoint\'s {"do": "compact"}';
 }
 
 /**

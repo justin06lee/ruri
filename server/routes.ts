@@ -522,7 +522,8 @@ export function createRequestHandler(
         (pathname.startsWith("/bridge/") && !pathname.startsWith("/bridge/preview/")) ||
         pathname.startsWith("/talk/") ||
         pathname.startsWith("/library/") ||
-        isDeskPath(pathname);
+        isDeskPath(pathname) ||
+        isRuriMcpPath(pathname);
       if (!originAllowed(req.headers.origin, ctx.listeningPort, !options.staticDir)) {
         res.writeHead(403);
         res.end();

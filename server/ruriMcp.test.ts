@@ -4,6 +4,7 @@ import type { BridgeHost } from "./bridge.js";
 import type { ServerContext } from "./context.js";
 import { HOME_ID } from "./manager.js";
 import { isRuriMcpPath, serveRuriMcp } from "./ruriMcp.js";
+import { createRequestHandler } from "./routes.js";
 
 function makeCtx(bridge?: BridgeHost): ServerContext {
   const session = { id: "chat-1", title: "Lead", model: "antigravity:gemini-4-neon" };
@@ -165,5 +166,37 @@ describe("Streamable HTTP MCP endpoints (/ruri-mcp and /bridge-mcp)", () => {
       });
       expect(badChat.status).toBe(403);
     });
+  });
+
+  test("createRequestHandler exempts /ruri-mcp and /bridge-mcp from the UI bearer token (keyed by chat id)", async () => {
+    const ctx = makeCtx();
+    (ctx as unknown as { listeningPort: number }).listeningPort = 0;
+    (ctx.options as unknown as { token?: string }).token = "secret-ui-token";
+    const handle = createRequestHandler(ctx);
+    const server = http.createServer((req, res) => handle(req, res));
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as { port: number };
+    (ctx as unknown as { listeningPort: number }).listeningPort = port;
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/ruri-mcp/chat-1`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }),
+      });
+      expect(res.status).toBe(200);
+      expect(
+        ((await res.json()) as { result: { serverInfo: { name: string } } }).result.serverInfo.name,
+      ).toBe("ruri");
+
+      // Browser origins are still refused with 403
+      const browser = await fetch(`http://127.0.0.1:${port}/ruri-mcp/chat-1`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "http://evil.test" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "ping" }),
+      });
+      expect(browser.status).toBe(403);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });

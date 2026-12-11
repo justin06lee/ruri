@@ -21,12 +21,38 @@ import { errorCode, isMissing, warn } from "./log.js";
  * still points at a skill it can update.
  */
 
-/** Where the two scopes live, and where a parked skill waits. */
+/** Where the two scopes live, and where a parked skill waits.
+ *  Checks both Claude's `.claude/` and the portable `.agents/` + Antigravity's
+ *  `.gemini/antigravity/` skill roots so every harness's skills appear together. */
 function dirs(scope: "global" | "project", projectDir?: string): { on: string; off: string } | undefined {
   const root =
     scope === "global" ? path.join(os.homedir(), ".claude") : projectDir && path.join(projectDir, ".claude");
   if (!root) return undefined;
   return { on: path.join(root, "skills"), off: path.join(root, "skills-off") };
+}
+
+/** Extra skill roots beyond `.claude/skills` (portable `.agents/skills` and
+ *  Antigravity's `~/.gemini/antigravity/skills`). */
+function extraDirs(scope: "global" | "project", projectDir?: string): Array<{ on: string; off: string }> {
+  if (scope === "global") {
+    const home = os.homedir();
+    return [
+      { on: path.join(home, ".agents", "skills"), off: path.join(home, ".agents", "skills-off") },
+      {
+        on: path.join(home, ".gemini", "antigravity", "skills"),
+        off: path.join(home, ".gemini", "antigravity", "skills-off"),
+      },
+    ];
+  }
+  if (!projectDir) return [];
+  return [
+    { on: path.join(projectDir, ".agents", "skills"), off: path.join(projectDir, ".agents", "skills-off") },
+  ];
+}
+
+function allDirs(scope: "global" | "project", projectDir?: string): Array<{ on: string; off: string }> {
+  const primary = dirs(scope, projectDir);
+  return [...(primary ? [primary] : []), ...extraDirs(scope, projectDir)];
 }
 
 /**
@@ -141,16 +167,23 @@ function run(command: string, args: string[], cwd: string, timeout = 120_000): P
   });
 }
 
-/** Everything installed: all global skills, plus one project's own — as
- *  the filesystem has them, which is all the commands menu needs. */
+/** Everything installed: all global skills, plus one project's own — across
+ *  `.claude/skills`, portable `.agents/skills`, and `~/.gemini/antigravity/skills`,
+ *  deduped by scope + name. */
 export function listSkills(projectDir?: string): SkillInfo[] {
   const found: SkillInfo[] = [];
+  const seen = new Set<string>();
   for (const scope of ["global", "project"] as const) {
-    const where = dirs(scope, projectDir);
-    if (!where) continue;
-    found.push(...listDir(where.on, scope, true), ...listDir(where.off, scope, false));
+    for (const where of allDirs(scope, projectDir)) {
+      for (const skill of [...listDir(where.on, scope, true), ...listDir(where.off, scope, false)]) {
+        const key = `${scope}/${skill.name}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        found.push(skill);
+      }
+    }
   }
-  return found;
+  return found.sort((a, b) => a.scope.localeCompare(b.scope) || a.name.localeCompare(b.name));
 }
 
 /** The same, with what bmo knows about each (where it came from, when it
@@ -168,14 +201,19 @@ export function toggleSkill(
   name: string,
   on: boolean,
 ): string {
-  const where = dirs(scope, projectDir);
-  if (!where) throw new Error("no project to keep a local skill in");
+  const roots = allDirs(scope, projectDir);
+  if (roots.length === 0) throw new Error("no project to keep a local skill in");
   if (name.includes("/") || name.includes("..")) throw new Error("not a skill name");
-  const from = path.join(on ? where.off : where.on, name);
-  const to = path.join(on ? where.on : where.off, name);
-  if (!fs.existsSync(from)) throw new Error(`${name} is not there`);
-  fs.mkdirSync(path.dirname(to), { recursive: true });
-  fs.renameSync(from, to);
+  let moved = false;
+  for (const where of roots) {
+    const from = path.join(on ? where.off : where.on, name);
+    const to = path.join(on ? where.on : where.off, name);
+    if (!fs.existsSync(from)) continue;
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.renameSync(from, to);
+    moved = true;
+  }
+  if (!moved) throw new Error(`${name} is not there`);
   return `${name} ${on ? "on" : "off"}`;
 }
 
@@ -221,26 +259,36 @@ export function updateSkills(projectDir?: string): Promise<string> {
  */
 export function readSkill(scope: "global" | "project", projectDir: string | undefined, name: string): string {
   if (name.includes("/") || name.includes("..")) throw new Error("not a skill name");
-  const where = dirs(scope, projectDir);
-  if (!where) throw new Error("no project");
-  for (const root of [where.on, where.off]) {
-    const file = path.join(root, name, "SKILL.md");
-    if (!fs.existsSync(file)) continue;
-    const raw = fs.readFileSync(file, "utf8");
-    if (!raw.startsWith("---")) return raw;
-    const end = raw.indexOf("\n---", 3);
-    return end === -1 ? raw : raw.slice(end + 4).replace(/^\n+/, "");
+  const roots = allDirs(scope, projectDir);
+  if (roots.length === 0) throw new Error("no project");
+  for (const where of roots) {
+    for (const root of [where.on, where.off]) {
+      const file = path.join(root, name, "SKILL.md");
+      if (!fs.existsSync(file)) continue;
+      const raw = fs.readFileSync(file, "utf8");
+      if (!raw.startsWith("---")) return raw;
+      const end = raw.indexOf("\n---", 3);
+      return end === -1 ? raw : raw.slice(end + 4).replace(/^\n+/, "");
+    }
   }
   throw new Error(`${name} has no SKILL.md`);
 }
 
 /**
  * The line a non-Claude harness gets about this project's local skills.
- * Claude Code loads them itself; everything else has never heard of them, so
- * it is told they exist and where to read one.
+ * Claude Code loads `.claude/skills` itself; other harnesses may miss them,
+ * so they are pointed at every local skill under `.claude/skills` and `.agents/skills`.
  */
 export function localSkillsBriefing(projectDir: string): string {
-  const local = listDir(path.join(projectDir, ".claude", "skills"), "project", true);
+  const seen = new Set<string>();
+  const local: SkillInfo[] = [];
+  for (const where of allDirs("project", projectDir)) {
+    for (const skill of listDir(where.on, "project", true)) {
+      if (seen.has(skill.name)) continue;
+      seen.add(skill.name);
+      local.push(skill);
+    }
+  }
   if (local.length === 0) return "";
   return [
     "<ruri:skills>",

@@ -22,13 +22,18 @@ import { Hooks } from "./Hooks";
  * shown by name only; the values stay in the harness's config.
  */
 
-const HARNESS: Record<IntegrationHarness, string> = { claude: "Claude Code", codex: "Codex" };
+const HARNESS: Record<IntegrationHarness, string> = {
+  claude: "Claude Code",
+  codex: "Codex",
+  antigravity: "Antigravity",
+};
 
 const SCOPE_WORD: Record<McpServerRow["scope"], string> = {
   user: "everywhere",
   local: "this project · you",
   project: "this project · shared",
   codex: "everywhere",
+  antigravity: "everywhere",
   plugin: "from a plugin",
 };
 
@@ -281,7 +286,10 @@ function AddServer({
       transport: kind,
       ...(kind === "stdio"
         ? { command: words[0] ?? "", args: words.slice(1), env: pairs(given, "=") }
-        : { url: line.trim(), ...(harness === "claude" ? { headers: pairs(given, ":") } : {}) }),
+        : {
+            url: line.trim(),
+            ...(harness === "claude" || harness === "antigravity" ? { headers: pairs(given, ":") } : {}),
+          }),
     };
     onAdd({ type: "mcp_add", add: server, ...(projectId ? { projectId } : {}) });
     setName("");
@@ -292,7 +300,7 @@ function AddServer({
     <div className="int-form">
       <div className="int-form-row">
         <div className="seg">
-          {(["claude", "codex"] as const).map((h) => (
+          {(["claude", "codex", "antigravity"] as const).map((h) => (
             <button
               key={h}
               className={`seg-option ${harness === h ? "active" : ""}`}
@@ -332,7 +340,7 @@ function AddServer({
           onChange={(e) => setLine(e.target.value)}
         />
       </div>
-      {(kind === "stdio" || harness === "claude") && (
+      {(kind === "stdio" || harness === "claude" || harness === "antigravity") && (
         <textarea
           className="int-given-box"
           rows={2}

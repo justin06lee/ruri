@@ -9,6 +9,7 @@ import {
   type AgentEvent,
   type AgentOptions,
   type ContentBlockParam,
+  type McpServerSpec,
   type ModelRef,
   type PermissionDecision,
   type PermissionRequest as YagamiPermissionRequest,
@@ -40,6 +41,7 @@ import { readCodexCounts } from "./usage.js";
 import { blockedBy, limitResetsAt, NETWORK } from "./blocked.js";
 import { errorMessage, warn } from "./log.js";
 import { watchScript } from "./scriptWatch.js";
+import { uploadsDir } from "./uploads.js";
 import {
   DEFAULT_EFFORT,
   DEFAULT_PERMISSION_MODE,
@@ -150,10 +152,13 @@ export interface SessionExtras {
   autoAllow?: string[];
   /** Extra Agent SDK options, merged last. */
   options?: AgentOptions;
-  /** System prompt for non-Claude harness sessions. Codex takes it natively
-   *  (developer instructions on the thread); ACP agents can't, so it rides
-   *  the first prompt of each app run as a <system> block. */
+  /** System prompt for non-Claude harness sessions. Codex and Antigravity take
+   *  it natively (developer instructions / _meta.antigravity.systemPrompt.append);
+   *  other ACP agents take it on the first turn of a fresh session as `<system>`. */
   providerSystem?: string;
+  /** Streamable HTTP MCP servers (`ruri`, `bridge`, `desk`) for non-Claude
+   *  harnesses whose session layer supports HTTP MCP (Antigravity, Codex, …). */
+  providerMcpServers?: Record<string, McpServerSpec>;
   /** Runs when a non-Claude turn finishes (Home's drop-file pickup). */
   onProviderTurnEnd?: () => void;
   /**
@@ -283,7 +288,7 @@ function shortenPaths(text: string, project: Project): string {
 }
 
 /** File-path fields, in every spelling the harnesses use. */
-const PATH_KEYS = ["file_path", "path", "filePath", "abs_path", "absolute_path", "filename"];
+const PATH_KEYS = ["file_path", "path", "Path", "filePath", "abs_path", "absolute_path", "filename"];
 
 /** The absolute path a tool call names, whatever it calls that field. */
 function toolPath(input: Record<string, unknown>): string | undefined {
@@ -323,17 +328,34 @@ function toolDiff(
   const preimage = () => (captured !== undefined ? captured : readBefore(file));
 
   if (name === "Write") {
-    const content = pick(input, "content", "contents", "text", "new_text", "newText");
+    const content = pick(input, "content", "Content", "contents", "text", "new_text", "newText");
     if (content === undefined) return undefined;
     return buildDiff(display, preimage(), content) ?? undefined;
   }
   if (name !== "Edit") return undefined;
 
-  const oldStr = pick(input, "old_string", "old_text", "oldText", "old");
-  const newStr = pick(input, "new_string", "new_text", "newText", "new");
+  // Antigravity edit_file multi-edit shape: Edits: Array<{ Target, Replacement }>
+  const edits = input["Edits"];
+  if (Array.isArray(edits) && edits.length > 0) {
+    const before = preimage();
+    if (before !== null) {
+      let after = before;
+      let applied = false;
+      for (const pair of edits as Array<{ Target?: unknown; Replacement?: unknown }>) {
+        if (typeof pair?.Target === "string" && typeof pair?.Replacement === "string") {
+          after = after.replaceAll(pair.Target, pair.Replacement);
+          applied = true;
+        }
+      }
+      if (applied && after !== before) return buildDiff(display, before, after) ?? undefined;
+    }
+  }
+
+  const oldStr = pick(input, "old_string", "old_text", "oldText", "old", "Target");
+  const newStr = pick(input, "new_string", "new_text", "newText", "new", "Replacement");
   if (oldStr === undefined || newStr === undefined) {
     // a whole-file rewrite that came in under an edit's name
-    const content = pick(input, "content", "contents", "text");
+    const content = pick(input, "content", "Content", "contents", "text");
     return content === undefined ? undefined : (buildDiff(display, preimage(), content) ?? undefined);
   }
   const before = preimage();
@@ -343,7 +365,9 @@ function toolDiff(
     return buildDiff(display, oldStr, newStr) ?? undefined;
   }
   const after =
-    input["replace_all"] === true ? before.replaceAll(oldStr, newStr) : before.replace(oldStr, newStr);
+    input["replace_all"] === true || typeof input["Target"] === "string"
+      ? before.replaceAll(oldStr, newStr)
+      : before.replace(oldStr, newStr);
   return buildDiff(display, before, after) ?? undefined;
 }
 
@@ -921,11 +945,26 @@ function agentReport(content: unknown): string {
 }
 
 /** Harness tool names that start an agent: Codex's spawn_agent, an ACP
- *  agent's Task / Agent. Codex's other collab calls (wait, close_agent, …)
- *  stay ordinary chips. */
+ *  agent's Task / Agent, Antigravity's invoke_subagent / run_workflow / swarm.
+ *  Other collab calls stay ordinary chips. */
 function spawnsAgent(name: string): boolean {
   const n = name.toLowerCase();
-  return n === "spawn_agent" || n === "task" || n === "agent";
+  return (
+    n === "spawn_agent" ||
+    n === "task" ||
+    n === "agent" ||
+    n === "invoke_subagent" ||
+    n === "run_workflow" ||
+    n === "swarm"
+  );
+}
+
+/** Whether a spawned agent tool call launches asynchronously (returning
+ *  immediately while the background task/subagent continues past the turn). */
+function isAsyncSpawn(providerId: string, name: string): boolean {
+  if (providerId !== "antigravity") return false;
+  const n = name.toLowerCase();
+  return n === "invoke_subagent" || n === "run_workflow" || n === "swarm";
 }
 
 /** The threads a Codex collab call names as its agents. */
@@ -2528,6 +2567,7 @@ function reportProviderContext(
   providerId: string,
   sessionId: string | undefined,
   usage: Usage | undefined,
+  window?: number,
 ): void {
   if (providerId === "codex" && sessionId?.startsWith("codex:")) {
     const counts = readCodexCounts(sessionId.slice("codex:".length));
@@ -2536,9 +2576,12 @@ function reportProviderContext(
       return;
     }
   }
-  if (!usage) return;
+  if (!usage) {
+    if (window) events.onContext(projectId, 0, window);
+    return;
+  }
   const tokens = (usage.input_tokens ?? 0) + (usage.output_tokens ?? 0);
-  if (tokens > 0) events.onContext(projectId, tokens);
+  if (tokens > 0 || window) events.onContext(projectId, tokens, window);
 }
 
 /**
@@ -2592,6 +2635,11 @@ const TOOL_ALIASES: Record<string, string> = {
   todo: "Plan",
   todowrite: "Plan",
   spawn_agent: "Agent",
+  invoke_subagent: "Agent",
+  define_subagent: "Agent",
+  manage_subagents: "Agent",
+  run_workflow: "Agent",
+  swarm: "Agent",
   send_input: "Agent",
   resume_agent: "Agent",
   close_agent: "Agent",
@@ -2599,6 +2647,11 @@ const TOOL_ALIASES: Record<string, string> = {
   followup_task: "Agent",
   interrupt_agent: "Agent",
   list_agents: "Agent",
+  update_steps: "Plan",
+  update_focus: "Plan",
+  ask_question: "AskUserQuestion",
+  manage_task: "Bash",
+  schedule: "Schedule",
 };
 
 function ruriToolName(name: string): string {
@@ -2699,16 +2752,57 @@ function nativePermissions(providerId: string, mode: PermissionMode): Record<str
       ...(mode === "bypassPermissions" ? { approvalPolicy: "never" } : {}),
     };
   }
+  if (providerId === "antigravity") {
+    const mapped =
+      mode === "acceptEdits"
+        ? "accept-edits"
+        : mode === "bypassPermissions"
+          ? "auto"
+          : mode === "plan"
+            ? "plan"
+            : "default";
+    // Always grant read access to ruri's uploads directory so Gemini 4 Neon's
+    // native multimodal read_file can inspect attached videos, PDFs, and audio
+    // without being blocked by the workspace boundary.
+    const args = [
+      "--add-dir",
+      uploadsDir(),
+      ...(mode === "bypassPermissions" ? ["--dangerously-skip-permissions"] : []),
+    ];
+    return { mode: mapped, args };
+  }
   return { mode };
+}
+
+/** Whether a non-Claude permission ask targets one of ruri's own MCP tools
+ *  (`ruri`, `bridge`, `desk`), which ruri gates itself when needed. */
+function isAutoAllowedProviderTool(req: SessionPermissionRequest, autoAllow?: readonly string[]): boolean {
+  if (req.server === "ruri" || req.server === "bridge" || req.server === "desk") return true;
+  const tool = req.tool.trim();
+  if (/^mcp_(?:ruri|bridge|desk)_/.test(tool) || /^mcp__(?:ruri|bridge|desk)__/.test(tool)) return true;
+  if (!autoAllow?.length) return false;
+  const bare = tool.includes("__")
+    ? tool.slice(tool.lastIndexOf("__") + 2)
+    : tool.includes("/")
+      ? tool.slice(tool.lastIndexOf("/") + 1)
+      : tool;
+  return autoAllow.some((allowed) => {
+    if (allowed === tool) return true;
+    const suffix = allowed.includes("__") ? allowed.slice(allowed.lastIndexOf("__") + 2) : allowed;
+    return suffix === bare;
+  });
 }
 
 function autoProviderDecision(
   mode: PermissionMode,
   req: SessionPermissionRequest,
+  autoAllow?: readonly string[],
 ): SessionPermissionDecision | undefined {
   if (mode === "bypassPermissions") return "allow_always";
+  if (isAutoAllowedProviderTool(req, autoAllow)) return "allow";
   const mutating =
-    req.kind === "edit" || /^(?:apply_patch|edit|write|multiedit|notebookedit)$/i.test(req.tool);
+    req.kind === "edit" ||
+    /^(?:apply_patch|edit|edit_file|write|write_file|multiedit|notebookedit)$/i.test(req.tool);
   if (mode === "acceptEdits" && mutating) return "allow";
   if (mode === "plan" && (mutating || req.kind === "delete" || req.kind === "move")) return "deny";
   return undefined;
@@ -2861,6 +2955,11 @@ class ProviderAgentSession implements ChannelSession {
   /** A thread's work that came before the call that spawned it said which
    *  thread it was — held until it does. */
   private readonly strays = new Map<string, AgentEvent[]>();
+  /** Whether the session accepted `systemPrompt` natively (Codex, Antigravity). */
+  private nativeSystem: boolean;
+  /** Live draft accumulated during an unsolicited reactive wakeup turn
+   *  (e.g. Antigravity waking up when a background subagent or timer fires). */
+  private wakeDraft: { id: string; text: string; timer?: ReturnType<typeof setTimeout> } | undefined;
 
   constructor(
     private readonly project: Project,
@@ -2878,6 +2977,7 @@ class ProviderAgentSession implements ChannelSession {
     const nativeResume = this.lastSessionId?.slice(providerId.length + 1);
     this.permissionMode = project.permissionMode ?? DEFAULT_PERMISSION_MODE;
     this.provider = provider;
+    this.nativeSystem = providerId === "codex" || provider.sessionCapabilities.nativeSystemPrompt === true;
     this.openOptions = {
       cwd: project.path,
       appName: "ruri",
@@ -2886,9 +2986,11 @@ class ProviderAgentSession implements ChannelSession {
       ...(nativeResume ? { resume: nativeResume } : {}),
       ...(nativeResume && provider.sessionCapabilities.fork && resumeAt ? { forkAt: resumeAt } : {}),
       ...(extras?.providerSystem ? { systemPrompt: extras.providerSystem } : {}),
+      ...(extras?.providerMcpServers ? { mcpServers: extras.providerMcpServers } : {}),
       native: nativePermissions(providerId, this.permissionMode),
       permissions: { decide: (req, signal) => this.decide(req, signal) },
       input: { respond: (req, signal) => this.requestInput(req, signal) },
+      onEvent: (event) => this.handleBackgroundEvent(event),
     };
     this.asked = nativeResume ? { id: nativeResume, fork: this.openOptions.forkAt !== undefined } : undefined;
     this.session = provider.openSession(this.openOptions);
@@ -2950,8 +3052,13 @@ class ProviderAgentSession implements ChannelSession {
       draftId = randomUUID();
     };
     try {
+      this.flushWakeDraft();
       let prompt = text;
-      if (this.extras?.providerSystem && this.providerId !== "codex" && !this.sentSystem) {
+      // Only emulate systemPrompt via a <system> prefix on fresh sessions of
+      // harnesses that lack native systemPrompt support — never on Codex or
+      // Antigravity (which take it natively), and never re-stuffed after a
+      // reaped session is resumed.
+      if (this.extras?.providerSystem && !this.nativeSystem && !this.sentSystem && !this.asked) {
         prompt = `<system>\n${this.extras.providerSystem}\n</system>\n\n${text}`;
         this.sentSystem = true;
       }
@@ -2972,6 +3079,7 @@ class ProviderAgentSession implements ChannelSession {
           continue;
         }
         if (event.type === "session") {
+          if (event.nativeSystemPrompt) this.nativeSystem = true;
           // Asked to resume one session and handed another: an ACP agent
           // that can't resume — or can't find what it was asked for — opens
           // a new session without a word, and the prompt is already going
@@ -2990,6 +3098,12 @@ class ProviderAgentSession implements ChannelSession {
           this.began = true;
           this.lastSessionId = `${this.providerId}:${event.sessionId}`;
           this.events.onSessionId(this.project.id, this.lastSessionId);
+        } else if (event.type === "context") {
+          if (event.tokens !== undefined) {
+            this.events.onContext(this.project.id, event.tokens, event.window);
+          } else if (event.window !== undefined) {
+            this.events.onContext(this.project.id, 0, event.window);
+          }
         } else if (event.type === "turn") {
           if (turnEventId) {
             if (eventId) this.events.onChain(this.project.id, turnEventId, "user", event.id, this.providerId);
@@ -3024,13 +3138,26 @@ class ProviderAgentSession implements ChannelSession {
             for (const receiver of receivers) this.adoptThread(receiver, event.id);
             if (event.status === "failed") {
               this.agents.update(event.id, { status: "failed" });
-            } else if (event.status === "completed" && receivers.length === 0) {
+            } else if (
+              event.status === "completed" &&
+              receivers.length === 0 &&
+              !isAsyncSpawn(this.providerId, event.name)
+            ) {
               // an agent that runs inside its call (an ACP agent's Task)
-              // ends with it; a Codex spawn only started one
+              // ends with it; Codex spawn_agent and Antigravity invoke_subagent
+              // launch asynchronous background work that outlives the tool call
               const report = outputText(event.output);
               this.agents.update(event.id, { status: "done", ...(report ? { result: report } : {}) });
+            } else if (event.status === "completed" && isAsyncSpawn(this.providerId, event.name)) {
+              const report = outputText(event.output);
+              if (report) this.agents.update(event.id, { activity: clip(report) });
             }
             continue;
+          }
+          // When Antigravity kills subagents explicitly via manage_subagents, settle running cards
+          if (event.name.toLowerCase() === "manage_subagents" && event.status === "completed") {
+            const action = (event.input as { Action?: unknown } | undefined)?.Action;
+            if (action === "kill_all" || action === "kill") this.agents.settle();
           }
           if (event.status !== "started" || toolsSeen.has(event.id)) continue;
           toolsSeen.add(event.id);
@@ -3049,7 +3176,11 @@ class ProviderAgentSession implements ChannelSession {
             this.events.onProgress(this.project.id, { tokens: event.usage.output_tokens });
           }
           interrupted = event.stopReason === "interrupted";
-          this.reportContext(event.usage);
+          if (event.contextTokens !== undefined) {
+            this.events.onContext(this.project.id, event.contextTokens, event.contextWindow);
+          } else {
+            this.reportContext(event.usage, event.contextWindow);
+          }
         }
       }
     } catch (err) {
@@ -3193,14 +3324,60 @@ class ProviderAgentSession implements ChannelSession {
   }
 
   /** What this turn left in the window, for the context dragon. */
-  private reportContext(usage: Usage | undefined): void {
-    reportProviderContext(this.events, this.project.id, this.providerId, this.lastSessionId, usage);
+  private reportContext(usage: Usage | undefined, window?: number): void {
+    reportProviderContext(this.events, this.project.id, this.providerId, this.lastSessionId, usage, window);
+  }
+
+  /**
+   * Unsolicited events arriving while no user `send()` turn is active — initial
+   * session `usage_update`, or a reactive wakeup turn (e.g. Antigravity waking
+   * up when a background subagent, workflow, command, or schedule fires).
+   */
+  private handleBackgroundEvent(event: AgentEvent): void {
+    if (this.dead) return;
+    if (event.type === "context") {
+      if (event.tokens !== undefined) this.events.onContext(this.project.id, event.tokens, event.window);
+      else if (event.window !== undefined) this.events.onContext(this.project.id, 0, event.window);
+      return;
+    }
+    if (event.type === "text") {
+      const draft = this.wakeDraft ?? (this.wakeDraft = { id: randomUUID(), text: "" });
+      const piece = spaced(draft.text, event.text);
+      draft.text += piece;
+      this.events.onDelta(this.project.id, draft.id, piece);
+      if (draft.timer) clearTimeout(draft.timer);
+      draft.timer = setTimeout(() => {
+        this.flushWakeDraft();
+        this.agents.settle();
+      }, 2_000);
+      draft.timer.unref?.();
+      return;
+    }
+    if (event.type === "tool_call" && event.status === "started") {
+      this.flushWakeDraft();
+      for (const chip of providerToolEvents(event, this.project)) {
+        this.pushEvent({ kind: "tool", id: randomUUID(), ...chip, ts: Date.now() });
+      }
+      return;
+    }
+    if (event.type === "plan") {
+      this.flushWakeDraft();
+      this.pushEvent({ ...event.plan, kind: "plan", id: randomUUID(), ts: Date.now() });
+    }
+  }
+
+  private flushWakeDraft(): void {
+    const draft = this.wakeDraft;
+    if (!draft) return;
+    if (draft.timer) clearTimeout(draft.timer);
+    this.wakeDraft = undefined;
+    if (draft.text) this.pushEvent({ kind: "assistant", id: draft.id, text: draft.text, ts: Date.now() });
   }
 
   /** The harness asked to do something — show ruri's permission card. */
   private decide(req: SessionPermissionRequest, signal?: AbortSignal): Promise<SessionPermissionDecision> {
     if (signal?.aborted) return Promise.resolve("deny");
-    const automatic = autoProviderDecision(this.permissionMode, req);
+    const automatic = autoProviderDecision(this.permissionMode, req, this.extras?.autoAllow);
     if (automatic) return Promise.resolve(automatic);
     return new Promise((resolve) => {
       const requestId = randomUUID();
@@ -3359,6 +3536,7 @@ class ProviderAgentSession implements ChannelSession {
 
   dispose(): void {
     this.dead = true;
+    this.flushWakeDraft();
     this.backlog.length = 0;
     this.rejectPending();
     void this.session.close();

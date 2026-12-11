@@ -48,6 +48,13 @@ describe("ruri compacts a chat before its harness would", () => {
     expect(autoCompactDue(chatAt(560_000, { window: 1_000_000 }), "c1")).toBeUndefined();
     expect(autoCompactDue(chatAt(820_000, { window: 1_000_000 }), "c1")).toBeUndefined();
     expect(autoCompactDue(chatAt(905_000, { window: 1_000_000 }), "c1")).toContain("of 1M");
+    // Antigravity (Gemini 4, 1M window) keeps the same 100k top reserve as Claude
+    expect(
+      autoCompactDue(chatAt(820_000, { window: 1_000_000, harness: "antigravity" }), "c1"),
+    ).toBeUndefined();
+    expect(autoCompactDue(chatAt(905_000, { window: 1_000_000, harness: "antigravity" }), "c1")).toContain(
+      "of 1M",
+    );
     // a harness that compacts sooner keeps its share, however big the window
     expect(autoCompactDue(chatAt(820_000, { window: 1_000_000, harness: "codex" }), "c1")).toContain("of 1M");
   });
@@ -64,7 +71,9 @@ describe("the soft limit", () => {
     delete process.env["RURI_COMPACT_SOFT_TOKENS"];
     expect(softCompactTokens(chatAt(0))).toBeUndefined();
     expect(softCompactTokens(chatAt(0, { prefs: { "ruri-compact-soft-tokens": "300k" } }))).toBe(300_000);
-    expect(softCompactTokens(chatAt(0, { prefs: { "ruri-compact-soft-tokens": "nonsense" } }))).toBeUndefined();
+    expect(
+      softCompactTokens(chatAt(0, { prefs: { "ruri-compact-soft-tokens": "nonsense" } })),
+    ).toBeUndefined();
     process.env["RURI_COMPACT_SOFT_TOKENS"] = "250000";
     expect(softCompactTokens(chatAt(0, { prefs: { "ruri-compact-soft-tokens": "300k" } }))).toBe(250_000);
     process.env["RURI_COMPACT_SOFT_TOKENS"] = "off";
@@ -79,7 +88,10 @@ describe("the soft limit", () => {
     expect(autoCompactPoint(chatAt(0), "c1")).toEqual({ tokens: 160_000 });
     process.env["RURI_COMPACT_SOFT_TOKENS"] = "550k";
     // a 1M window: 522k (5% under 550k) comes before 900k
-    expect(autoCompactPoint(chatAt(0, { window: 1_000_000 }), "c1")).toEqual({ tokens: 522_500, soft: 550_000 });
+    expect(autoCompactPoint(chatAt(0, { window: 1_000_000 }), "c1")).toEqual({
+      tokens: 522_500,
+      soft: 550_000,
+    });
     // a 200k window: its 160k comes first
     expect(autoCompactPoint(chatAt(0), "c1")).toEqual({ tokens: 160_000 });
     expect(autoCompactDue(chatAt(165_000), "c1")).toContain("83% of 200k");

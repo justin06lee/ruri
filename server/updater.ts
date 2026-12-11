@@ -48,10 +48,17 @@ export function channelOf(realPath: string): { channel: Channel; pkg?: string } 
   if (/\/\.local\/share\/claude\//.test(p)) return { channel: "self", pkg: PUBLISHED["claude"]! };
   if (/\/\.opencode\/bin\//.test(p)) return { channel: "self", pkg: PUBLISHED["opencode"]! };
   if (/\/\.codex\/packages\/standalone\//.test(p)) return { channel: "self", pkg: PUBLISHED["codex"]! };
+  // Antigravity (`agy`) has its own `agy update` regardless of whether it came
+  // from the install script or the Homebrew cask.
+  if (/\/Caskroom\/antigravity-cli\//.test(p) || /\/(?:antigravity|\.gemini)\/.*\/agy$/.test(p)) {
+    return { channel: "self" };
+  }
   const mod = /\/node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(p);
   if (mod) return { channel: /\/\.bun\//.test(p) ? "bun" : "npm", pkg: mod[1]! };
   const cellar = /\/Cellar\/([^/]+)\//.exec(p);
   if (cellar) return { channel: "brew", pkg: cellar[1]! };
+  const cask = /\/Caskroom\/([^/]+)\//.exec(p);
+  if (cask) return { channel: "brew", pkg: cask[1]! };
   return { channel: "other" };
 }
 
@@ -80,7 +87,11 @@ export function versionFromPath(channel: Channel, realPath: string, pkg?: string
       return undefined;
     }
   }
-  if (channel === "brew" && pkg) return SEMVER.exec(/\/Cellar\/[^/]+\/([^/]+)\//.exec(p)?.[1] ?? "")?.[1];
+  if (channel === "brew" && pkg) {
+    return SEMVER.exec(/\/(?:Cellar|Caskroom)\/[^/]+\/([^/]+)\//.exec(p)?.[1] ?? "")?.[1];
+  }
+  const caskVer = /\/Caskroom\/[^/]+\/([^/]+)\//.exec(p);
+  if (caskVer) return SEMVER.exec(caskVer[1]!)?.[1];
   return undefined;
 }
 

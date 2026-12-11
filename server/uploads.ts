@@ -14,7 +14,7 @@ import { isMissing, warn } from "./log.js";
  * megabytes of base64.
  */
 
-function uploadsDir(): string {
+export function uploadsDir(): string {
   return configPath("uploads");
 }
 

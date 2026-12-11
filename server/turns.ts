@@ -120,7 +120,8 @@ export function contextWindow(ctx: ServerContext, channelId: string): number {
  */
 export function windowFor(model: string, reported: number | undefined, tokens: number): number {
   if (reported) return reported;
-  const guess = model.includes("[1m]") ? 1_000_000 : 200_000;
+  const guess =
+    model.includes("[1m]") || /(?:^|:|\/)(?:gemini|antigravity)/i.test(model) ? 1_000_000 : 200_000;
   return tokens > guess ? 1_000_000 : guess;
 }
 

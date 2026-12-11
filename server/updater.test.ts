@@ -28,6 +28,11 @@ describe("how a harness was installed, from where it lives", () => {
     expect(
       channelOf("/home/a/.codex/packages/standalone/releases/0.159.2-aarch64-unknown-linux-musl/bin/codex"),
     ).toEqual({ channel: "self", pkg: "@openai/codex" });
+    expect(
+      channelOf(
+        "/opt/homebrew/Caskroom/antigravity-cli/1.5.20,6722198040346624/.homebrew-command-wrappers/agy",
+      ),
+    ).toEqual({ channel: "self" });
     expect(channelOf("/usr/local/bin/some-agent")).toEqual({ channel: "other" });
   });
 });
@@ -39,9 +44,9 @@ describe("its version, without running it", () => {
     expect(
       versionFromPath(
         "self",
-        "/home/a/.codex/packages/standalone/releases/0.159.2-aarch64-unknown-linux-musl/bin/codex",
+        "/opt/homebrew/Caskroom/antigravity-cli/1.5.20,6722198040346624/.homebrew-command-wrappers/agy",
       ),
-    ).toBe("0.159.2");
+    ).toBe("1.5.20");
   });
 
   test("a global package's own package.json", () => {

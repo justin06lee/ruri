@@ -294,6 +294,34 @@ export class ProviderRegistry {
     return provider !== undefined && isSessionProvider(provider) && provider.sessionCapabilities.fork;
   }
 
+  /** Whether this harness accepts Streamable HTTP MCP servers in `openSession()`
+   *  (so ruri hands it real tools over `/ruri-mcp/`, `/bridge-mcp/`, `/desk-mcp/`
+   *  instead of curl instructions). */
+  supportsSessionMcp(id: string): boolean {
+    const provider = this.installed.get(id);
+    return (
+      provider !== undefined &&
+      isSessionProvider(provider) &&
+      provider.sessionCapabilities.mcpServers === true
+    );
+  }
+
+  /** Whether this harness takes `systemPrompt` natively on the session instead
+   *  of prepending a `<system>` block into the first user message. */
+  supportsNativeSystemPrompt(id: string): boolean {
+    const provider = this.installed.get(id);
+    return (
+      provider !== undefined &&
+      isSessionProvider(provider) &&
+      provider.sessionCapabilities.nativeSystemPrompt === true
+    );
+  }
+
+  /** Whether this harness is agent-only (cannot serve raw model-API completions). */
+  isAgentOnly(id: string): boolean {
+    return this.installed.get(id)?.capabilities.agentOnly === true;
+  }
+
   /**
    * Model choices across every installed harness, ready for the picker:
    * Claude's own models (bare ids — the same list a live session reports,
@@ -317,12 +345,17 @@ export class ProviderRegistry {
         provider.listModels(),
         new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), 15_000)),
       ]);
+    const reportedWindows = new Map<string, number>();
     const [local, claude, harnesses] = await Promise.all([
       this.installed.has(LOCAL_HARNESS) ? lookLocal() : Promise.resolve([]),
       (async () => {
         try {
           if (!this.claude) return [];
-          return cleanClaudeModels(await probe(this.claude));
+          const list = await probe(this.claude);
+          for (const m of list) {
+            if (m.context_window && m.context_window > 0) reportedWindows.set(m.id, m.context_window);
+          }
+          return cleanClaudeModels(list);
         } catch (err) {
           warn("providers", err, "probe");
           return [];
@@ -336,6 +369,11 @@ export class ProviderRegistry {
           try {
             const models = await probe(provider);
             if (models.length > 0) {
+              for (const m of models) {
+                if (m.context_window && m.context_window > 0) {
+                  reportedWindows.set(`${id}:${m.id}`, m.context_window);
+                }
+              }
               return models.map((m) => ({
                 value: `${id}:${m.id}`,
                 displayName: bareModelName(m.display_name),
@@ -361,10 +399,13 @@ export class ProviderRegistry {
         }),
       ).then((lists) => lists.flat()),
     ]);
+    for (const model of local) {
+      reportedWindows.set(`${LOCAL_HARNESS}:${LOCAL_PREFIX}${model.name}`, model.window);
+    }
     return {
       claude,
       harnesses: localChoices(harnesses, local),
-      windows: new Map(local.map((model) => [`${LOCAL_HARNESS}:${LOCAL_PREFIX}${model.name}`, model.window])),
+      windows: reportedWindows,
     };
   }
 }

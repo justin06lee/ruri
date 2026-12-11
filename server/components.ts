@@ -1211,6 +1211,104 @@ export interface ComponentHost {
 /** The tool names, auto-allowed: they ask the user themselves. */
 export const COMPONENT_TOOLS = ["mcp__ruri__name_component", "mcp__ruri__list_components"];
 
+/** The naming tool definitions — shared by Claude's in-process MCP server
+ *  and the HTTP MCP endpoint (`/ruri-mcp/<chat>`) other harnesses connect to. */
+export function componentToolList(
+  host: ComponentHost,
+  channelId: string,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the SDK's own element type for a mixed list
+  more: Array<SdkMcpToolDefinition<any>> = [],
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+): Array<SdkMcpToolDefinition<any>> {
+  return [
+    tool(
+      "name_component",
+      "Put a piece of this project's interface you have just built into its component library, so the user can refer to it by name and later sessions can find and reuse it. Interface only — a screen, panel, card, control or dialog, never backend code. Call it once per component, right after you finish it, with a screenshot of it. When the user can be asked, they get a card with your name and picture to correct; otherwise it goes straight in under your name, and they rename it on the Components page. For one already in the library that you changed, update it instead (`ruri edit <slug> --shot <new screenshot>`).",
+      {
+        name: z
+          .string()
+          .describe(
+            "What a person calls it — the user's own words for it when it came from them ('the price cards', 'the dragon gauges'), never a file or class name ('PriceCard')",
+          ),
+        slug: z
+          .string()
+          .optional()
+          .describe(
+            "The library's handle for it, kebab-case: 'dragon-gauges'. Made from the name if left out",
+          ),
+        files: z
+          .array(z.string())
+          .describe(
+            "Its own code: repo-relative paths of the files that make it up (what `ruri add` copies) — not the screen it sits on or the app's shared stylesheet",
+          ),
+        uses: z
+          .array(z.string())
+          .optional()
+          .describe(
+            "Places it reaches into beyond its own files — the shared stylesheet, the screen it sits on — optionally with :line",
+          ),
+        tags: z
+          .array(z.string())
+          .optional()
+          .describe("A few words to find it by: 'dialog', 'nav', 'animation'"),
+        note: z.string().describe("One line on what it is and anything to know before touching it"),
+        screenshot: z
+          .string()
+          .optional()
+          .describe(
+            "Absolute path to a picture of it — take one if you don't have one. The card shows this, " +
+              "and a card without it asks the user to name something they cannot see. It is " +
+              "kept with the entry, so later sessions can look at it too.",
+          ),
+        checkout: z
+          .string()
+          .optional()
+          .describe(
+            "Absolute path of the git worktree you built it in, when that isn't the project's own folder — its files are read there",
+          ),
+      },
+      async (args) => {
+        const kept = await host.propose(channelId, {
+          name: args.name,
+          files: args.files,
+          note: args.note,
+          ...(args.slug ? { slug: args.slug } : {}),
+          ...(args.uses?.length ? { uses: args.uses } : {}),
+          ...(args.tags?.length ? { tags: args.tags } : {}),
+          ...(args.screenshot ? { shot: args.screenshot } : {}),
+          ...(args.checkout ? { checkout: args.checkout } : {}),
+        });
+        return {
+          content: [
+            {
+              type: "text",
+              text: !kept
+                ? "The user skipped naming this one."
+                : kept.asked
+                  ? `The user named it "${kept.name}" (handle ${kept.slug}). Call it that from now on.`
+                  : `In the library as "${kept.name}" (handle ${kept.slug}). The user may rename it on the Components page.`,
+            },
+          ],
+        };
+      },
+    ),
+    tool(
+      "list_components",
+      "List this project's component library: every piece of its interface on file, with its handle, where it lives and a screenshot. Use it when the user refers to something by a name you don't recognise, when they ask what exists, and before building interface that may already be there.",
+      {},
+      async () => ({
+        content: [
+          {
+            type: "text",
+            text: libraryListing(host.list(channelId)) || "(the library is empty)",
+          },
+        ],
+      }),
+    ),
+    ...more,
+  ];
+}
+
 /** The in-process MCP server a Claude project session gets — its naming
  *  tools, and whatever else of ruri's rides on the same server (`more`:
  *  the talk tools, server/talk.ts). */
@@ -1223,93 +1321,7 @@ export function componentTools(
   return createSdkMcpServer({
     name: "ruri",
     version: "1.0.0",
-    tools: [
-      tool(
-        "name_component",
-        "Put a piece of this project's interface you have just built into its component library, so the user can refer to it by name and later sessions can find and reuse it. Interface only — a screen, panel, card, control or dialog, never backend code. Call it once per component, right after you finish it, with a screenshot of it. When the user can be asked, they get a card with your name and picture to correct; otherwise it goes straight in under your name, and they rename it on the Components page. For one already in the library that you changed, update it instead (`ruri edit <slug> --shot <new screenshot>`).",
-        {
-          name: z
-            .string()
-            .describe(
-              "What a person calls it — the user's own words for it when it came from them ('the price cards', 'the dragon gauges'), never a file or class name ('PriceCard')",
-            ),
-          slug: z
-            .string()
-            .optional()
-            .describe(
-              "The library's handle for it, kebab-case: 'dragon-gauges'. Made from the name if left out",
-            ),
-          files: z
-            .array(z.string())
-            .describe(
-              "Its own code: repo-relative paths of the files that make it up (what `ruri add` copies) — not the screen it sits on or the app's shared stylesheet",
-            ),
-          uses: z
-            .array(z.string())
-            .optional()
-            .describe(
-              "Places it reaches into beyond its own files — the shared stylesheet, the screen it sits on — optionally with :line",
-            ),
-          tags: z
-            .array(z.string())
-            .optional()
-            .describe("A few words to find it by: 'dialog', 'nav', 'animation'"),
-          note: z.string().describe("One line on what it is and anything to know before touching it"),
-          screenshot: z
-            .string()
-            .optional()
-            .describe(
-              "Absolute path to a picture of it — take one if you don't have one. The card shows this, " +
-                "and a card without it asks the user to name something they cannot see. It is " +
-                "kept with the entry, so later sessions can look at it too.",
-            ),
-          checkout: z
-            .string()
-            .optional()
-            .describe(
-              "Absolute path of the git worktree you built it in, when that isn't the project's own folder — its files are read there",
-            ),
-        },
-        async (args) => {
-          const kept = await host.propose(channelId, {
-            name: args.name,
-            files: args.files,
-            note: args.note,
-            ...(args.slug ? { slug: args.slug } : {}),
-            ...(args.uses?.length ? { uses: args.uses } : {}),
-            ...(args.tags?.length ? { tags: args.tags } : {}),
-            ...(args.screenshot ? { shot: args.screenshot } : {}),
-            ...(args.checkout ? { checkout: args.checkout } : {}),
-          });
-          return {
-            content: [
-              {
-                type: "text",
-                text: !kept
-                  ? "The user skipped naming this one."
-                  : kept.asked
-                    ? `The user named it "${kept.name}" (handle ${kept.slug}). Call it that from now on.`
-                    : `In the library as "${kept.name}" (handle ${kept.slug}). The user may rename it on the Components page.`,
-              },
-            ],
-          };
-        },
-      ),
-      tool(
-        "list_components",
-        "List this project's component library: every piece of its interface on file, with its handle, where it lives and a screenshot. Use it when the user refers to something by a name you don't recognise, when they ask what exists, and before building interface that may already be there.",
-        {},
-        async () => ({
-          content: [
-            {
-              type: "text",
-              text: libraryListing(host.list(channelId)) || "(the library is empty)",
-            },
-          ],
-        }),
-      ),
-      ...more,
-    ],
+    tools: componentToolList(host, channelId, more),
   });
 }
 

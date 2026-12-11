@@ -6,11 +6,11 @@
  */
 import { leadOf, type ContextUsage, type PermissionRequest } from "../shared/protocol.js";
 import { stackBriefing } from "./brief.js";
-import { BRIDGE_TOOLS, bridgeHttpBriefing, bridgeTools, bridgeToolBriefing } from "./bridge.js";
+import { BRIDGE_TOOLS, bridgeHttpBriefing, bridgeToolBriefing } from "./bridge.js";
 import { bridgeAsFallback, deskHttpBriefing, deskToolBriefing, deskToolNames } from "./deskMcp.js";
 import { sessionBriefing } from "./briefing.js";
 import { channelProject, ownerProject } from "./channel.js";
-import { COMPONENT_TOOLS, componentTools } from "./components.js";
+import { COMPONENT_TOOLS } from "./components.js";
 import type { ServerContext } from "./context.js";
 import { autoCompactDue, compactChannel, drainQueue, holdForTheWorld, maybeRetry } from "./dispatch.js";
 import { recordEvent, redacted } from "./events.js";
@@ -18,21 +18,20 @@ import { afterCompactBrief, noteSelfCompaction, recoverLostStart } from "./hando
 import { ensureLibrarySkill, libraryEndpoint } from "./handlers/components.js";
 import { cliEnv, skillDir } from "./library.js";
 import { HOME_ID, managerExtras } from "./manager.js";
-import { carryLetter, sweepTalk, talkHost, talkTurnEnded } from "./handlers/talk.js";
-import { teamHost, teamStatus } from "./handlers/team.js";
-import { cardGone, isTrusted, routeCard, trustedHost, trustedTurnEnded } from "./handlers/trusted.js";
+import { carryLetter, sweepTalk, talkTurnEnded } from "./handlers/talk.js";
+import { teamStatus } from "./handlers/team.js";
+import { cardGone, isTrusted, routeCard, trustedTurnEnded } from "./handlers/trusted.js";
 import { ParagraphGate } from "./paragraphs.js";
 import { projectWatch } from "./projectWatch.js";
 import {
   CONTEXT_TOOLS,
   contextBriefing,
   contextNotice,
-  contextTools,
   selfCompact,
   selfCompactDue,
 } from "./selfCompaction.js";
 import { SessionManager, type SessionExtras } from "./sessions.js";
-import { httpWaitMs, TALK_TOOLS, talkHttpBriefing, talkToolBriefing, talkTools } from "./talk.js";
+import { httpWaitMs, TALK_TOOLS, talkHttpBriefing, talkToolBriefing } from "./talk.js";
 import {
   headWatch,
   leadBriefing,
@@ -41,25 +40,16 @@ import {
   refusal,
   refusedFor,
   TEAM_TOOLS,
-  teamTools,
   type Head,
 } from "./team.js";
-import {
-  ASK_TRUSTED_TOOLS,
-  TRUSTED_TOOLS,
-  trustedBriefing,
-  trustedHttpBriefing,
-  trustedTools,
-} from "./trusted.js";
-import type { AgentOptions } from "@justin06lee/yagami";
+import { ASK_TRUSTED_TOOLS, TRUSTED_TOOLS, trustedBriefing, trustedHttpBriefing } from "./trusted.js";
+import { buildBridgeToolList, buildRuriToolList } from "./ruriMcp.js";
+import { createSdkMcpServer } from "@anthropic-ai/claude-agent-sdk";
+import type { AgentOptions, McpServerSpec } from "@justin06lee/yagami";
 import { contextWindow, pushContexts, pushWork } from "./turns.js";
-import {
-  PLAIN_TALK_TOOLS,
-  projectChatBriefing,
-  sessionsMode,
-} from "./sessionsMode.js";
+import { PLAIN_TALK_TOOLS, projectChatBriefing, sessionsMode } from "./sessionsMode.js";
 import { afterTurnTaste, tasteBriefing } from "./gusteau.js";
-import { FOLDER_AGENT_TOOLS, folderAgentBriefing, folderAgentTools } from "./folderAgents.js";
+import { FOLDER_AGENT_TOOLS, folderAgentBriefing } from "./folderAgents.js";
 import { MYCELIUM_BRIEFING, mycFor } from "./mycelium.js";
 import { taskTurnEnded, workerMode } from "./workers.js";
 
@@ -271,20 +261,27 @@ export function createChatManager(ctx: ServerContext): SessionManager {
     (projectId, harness) => ctx.archive.sessionOn(projectId, harness),
     (project) => {
       if (project.id === HOME_ID) {
+        const harness = ctx.models.registry.parse(project.model || ctx.store.defaultModel()).providerId;
+        const homeMcp =
+          harness && ctx.models.registry.supportsSessionMcp(harness) && ctx.listeningPort
+            ? `http://127.0.0.1:${ctx.listeningPort}/ruri-mcp/${HOME_ID}`
+            : undefined;
         return tagged(
           project.id,
-          managerExtras(ctx.managerHost, ctx.store.workspaceDir(), ctx.homeLog.path()),
+          managerExtras(ctx.managerHost, ctx.store.workspaceDir(), ctx.homeLog.path(), homeMcp),
         );
       }
       // the same words wherever the session runs: Claude takes them as an
-      // append to its own preset, everything else as its whole system prompt
+      // append to its own preset; Antigravity/Codex natively on the session;
+      // everything else as its system prompt
       const harness = ctx.models.registry.parse(project.model || ctx.store.defaultModel()).providerId;
       const claude = !harness;
-      // the bridge reaches Claude as tools and everything else as one HTTP
-      // endpoint on this server — whose port is only known once it listens,
-      // which is long before any session is made
+      const hasMcp = claude || (!!harness && ctx.models.registry.supportsSessionMcp(harness));
+      // the bridge reaches Claude as in-process tools, session-MCP harnesses
+      // (Antigravity, Codex, …) as real Streamable HTTP MCP tools (with inline
+      // screenshots and zero curl sandbox failures), and anything else over
+      // the plain HTTP fallback endpoint
       const owner = ownerProject(ctx, project.id);
-      const bridgeCtx = { channelId: project.id, projectId: owner?.id ?? project.id };
       // the project's lead runs its team, and so does its liaison — the lead
       // other projects' agents reach; every other chat is on it
       const seat = owner?.sessions.find((session) => session.id === project.id);
@@ -307,7 +304,7 @@ export function createChatManager(ctx: ServerContext): SessionManager {
       const trusted = !!owner && isTrusted(ctx, project.id);
       const trust = !owner
         ? ""
-        : claude
+        : hasMcp
           ? trusted
             ? trustedBriefing()
             : ""
@@ -317,13 +314,13 @@ export function createChatManager(ctx: ServerContext): SessionManager {
       const team = !owner
         ? ""
         : folderAgent
-          ? folderAgentBriefing(owner.name, claude, talkEndpoint)
+          ? folderAgentBriefing(owner.name, hasMcp, talkEndpoint)
           : plain
-          ? leadOf(owner)?.id === project.id && claude
-            ? projectChatBriefing(owner.name)
-            : ""
-          : head
-              ? leadBriefing(owner.name, claude ? "tool" : "http", talkEndpoint, head, workerMode(owner))
+            ? leadOf(owner)?.id === project.id && hasMcp
+              ? projectChatBriefing(owner.name)
+              : ""
+            : head
+              ? leadBriefing(owner.name, hasMcp ? "tool" : "http", talkEndpoint, head, workerMode(owner))
               : memberBriefing({
                   project: owner.name,
                   name: seat?.title ?? "",
@@ -337,7 +334,7 @@ export function createChatManager(ctx: ServerContext): SessionManager {
       const deskTools = owner && ctx.desks.hasHosts() ? ctx.desks.cachedTools() : [];
       const desk = !deskTools.length
         ? ""
-        : claude
+        : hasMcp
           ? deskToolBriefing()
           : deskHttpBriefing(`http://127.0.0.1:${ctx.listeningPort}/desk-call/${project.id}`, deskTools);
       const bridge = [
@@ -345,7 +342,7 @@ export function createChatManager(ctx: ServerContext): SessionManager {
         !ctx.options.bridge
           ? ""
           : (desk ? bridgeAsFallback() + "\n" : "") +
-            (claude
+            (hasMcp
               ? bridgeToolBriefing()
               : bridgeHttpBriefing(`http://127.0.0.1:${ctx.listeningPort}/bridge/${project.id}`)),
       ]
@@ -357,21 +354,18 @@ export function createChatManager(ctx: ServerContext): SessionManager {
         secrets: ctx.secrets,
         small: ctx.models.registry.small(project.model || ctx.store.defaultModel()),
         claude,
-        // Claude gets a tool for naming, and asks the user; everything
-        // else registers from the shell with `ruri register`
-        naming: claude ? "tool" : "",
+        // Harnesses with MCP tools get naming tools directly; others register
+        // from the shell with `ruri register`
+        naming: hasMcp ? "tool" : "",
         bridge,
-        // the other agents open in ruri: tools, or the same over HTTP —
-        // told how long one call waits on this harness
-        // (with no team, the other projects' chats are in reach: Claude
-        // is told in the project chat's brief, with the tools; any other
-        // harness's project chat here, over HTTP)
+        // the other agents open in ruri: MCP tools for every session-MCP harness
+        // (Claude, Antigravity, Codex, …), or the same over HTTP for the rest
         talk: [
           plain
-            ? owner && !claude && leadOf(owner)?.id === project.id
+            ? owner && !hasMcp && leadOf(owner)?.id === project.id
               ? talkHttpBriefing(talkEndpoint, httpWaitMs(harness), false, true)
               : ""
-            : claude
+            : hasMcp
               ? talkToolBriefing(!!head)
               : talkHttpBriefing(talkEndpoint, httpWaitMs(harness), !!head),
           trust,
@@ -381,11 +375,23 @@ export function createChatManager(ctx: ServerContext): SessionManager {
         team,
         // how full its context is, and compacting itself: the same words
         // in every session, the figures riding in with each prompt
-        context: owner ? contextBriefing(claude ? undefined : talkEndpoint) : "",
+        context: owner ? contextBriefing(hasMcp ? undefined : talkEndpoint) : "",
         stack: owner ? stackBriefing(ctx.briefs.get(owner.id)) : "",
         taste: tasteBriefing(ctx),
         mycelium: owner && mycFor(ctx, owner) ? MYCELIUM_BRIEFING : "",
       });
+      const providerMcpServers: Record<string, McpServerSpec> | undefined =
+        !claude && hasMcp && ctx.listeningPort
+          ? {
+              ruri: { url: `http://127.0.0.1:${ctx.listeningPort}/ruri-mcp/${project.id}` },
+              ...(ctx.options.bridge
+                ? { bridge: { url: `http://127.0.0.1:${ctx.listeningPort}/bridge-mcp/${project.id}` } }
+                : {}),
+              ...(deskTools.length
+                ? { desk: { url: `http://127.0.0.1:${ctx.listeningPort}/desk-mcp/${project.id}` } }
+                : {}),
+            }
+          : undefined;
       return tagged(project.id, {
         transcript: () => ctx.archive.events(project.id),
         // Claude Code compacted on its own: ruri's context goes back in
@@ -414,6 +420,7 @@ export function createChatManager(ctx: ServerContext): SessionManager {
           ...(head ? TEAM_TOOLS : []),
           ...(owner ? [...ASK_TRUSTED_TOOLS, ...TRUSTED_TOOLS] : []),
         ],
+        ...(providerMcpServers ? { providerMcpServers } : {}),
         options: {
           // a teammate's routine work thinks less than its lead (team.ts)
           ...(owner && !plain && role === "member"
@@ -428,21 +435,16 @@ export function createChatManager(ctx: ServerContext): SessionManager {
           // beside the `ruri` command and where it posts
           env: { ...ctx.secrets.env(), ...cliEnv(libraryEndpoint(ctx, project.id)) },
           mcpServers: {
-            ruri: componentTools(ctx.componentHost, project.id, [
-              ...(plain
-                ? talkTools(talkHost(ctx), project.id, false, true).filter(
-                    (t) =>
-                      PLAIN_TALK_TOOLS.includes(`mcp__ruri__${t.name}`) &&
-                      // a folder's agent reaches only its folder's projects
-                      !(folderAgent && t.name === "ask_project"),
-                  )
-                : talkTools(talkHost(ctx), project.id, !!head)),
-              ...(folderAgent ? folderAgentTools(ctx, project.id) : []),
-              ...(owner ? contextTools(ctx, project.id) : []),
-              ...(head ? teamTools(teamHost(ctx), project.id) : []),
-              ...(owner ? trustedTools(trustedHost(ctx), project.id, trusted) : []),
-            ]),
-            bridge: bridgeTools(ctx.options.bridge, bridgeCtx),
+            ruri: createSdkMcpServer({
+              name: "ruri",
+              version: "1.0.0",
+              tools: buildRuriToolList(ctx, project.id),
+            }),
+            bridge: createSdkMcpServer({
+              name: "bridge",
+              version: "1.0.0",
+              tools: buildBridgeToolList(ctx, project.id),
+            }),
             // every chat reaches the one helper through ruri's own server:
             // nothing runs per chat
             ...(deskTools.length

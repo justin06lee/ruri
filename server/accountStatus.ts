@@ -77,6 +77,10 @@ function codexCli(): string | null {
   return findCommand("codex", "RURI_CODEX_CLI");
 }
 
+function agyCli(): string | null {
+  return findCommand("agy", "RURI_AGY_CLI");
+}
+
 /** A command's output, whatever it exited with; null when it could not
  *  be run at all. */
 function run(
@@ -193,6 +197,17 @@ async function codexStatus(account: Account): Promise<Status | undefined> {
   return result ? { signedIn: result.code === 0 } : undefined;
 }
 
+async function antigravityStatus(): Promise<Status | undefined> {
+  const cli = agyCli();
+  if (!cli) return undefined;
+  const result = await run(cli, ["login", "--status"], {});
+  if (!result) return undefined;
+  if (result.code !== 0) return { signedIn: false };
+  const match = /signed in as\s+([^\s(]+)/i.exec(result.stdout);
+  const who = match?.[1]?.replace(/[.,;]+$/, "");
+  return { signedIn: true, ...(who ? { who } : {}) };
+}
+
 function same(a: Status | undefined, b: Status | undefined): boolean {
   return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 }
@@ -201,7 +216,12 @@ function same(a: Status | undefined, b: Status | undefined): boolean {
 export async function refreshAccount(id: string): Promise<boolean> {
   const account = findAccount(id);
   if (!account) return statuses.delete(id);
-  const status = account.provider === "claude" ? await claudeStatus(account) : await codexStatus(account);
+  const status =
+    account.provider === "claude"
+      ? await claudeStatus(account)
+      : account.provider === "codex"
+        ? await codexStatus(account)
+        : await antigravityStatus();
   const before = statuses.get(id);
   if (status) statuses.set(id, status);
   else statuses.delete(id);
@@ -258,6 +278,11 @@ export function signInCommand(id: string): { command: string } | { error: string
     if (!cli) return { error: "Claude Code isn't installed on this machine." };
     return { command: `${env}${quoted(cli)} auth login && exit` };
   }
+  if (account.provider === "antigravity") {
+    const cli = agyCli();
+    if (!cli) return { error: "Antigravity isn't installed on this machine." };
+    return { command: `${quoted(cli)} login${hasScreen() ? "" : " --no-browser"} && exit` };
+  }
   const cli = codexCli();
   if (!cli) return { error: "Codex isn't installed on this machine." };
   return { command: `${env}${quoted(cli)} login${hasScreen() ? "" : " --device-auth"} && exit` };
@@ -273,11 +298,14 @@ export function prepareSignIn(id: string): void {
 export async function signOut(id: string): Promise<string | undefined> {
   const account = findAccount(id);
   if (!account) return "No such account.";
-  const cli = account.provider === "claude" ? claudeCli() : codexCli();
+  const cli =
+    account.provider === "claude" ? claudeCli() : account.provider === "codex" ? codexCli() : agyCli();
   if (!cli) {
     return account.provider === "claude"
       ? "Claude Code isn't installed on this machine."
-      : "Codex isn't installed on this machine.";
+      : account.provider === "codex"
+        ? "Codex isn't installed on this machine."
+        : "Antigravity isn't installed on this machine.";
   }
   const result = await run(
     cli,

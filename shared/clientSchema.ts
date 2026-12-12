@@ -27,6 +27,8 @@ const clientId = z
   );
 /** The harnesses whose MCP servers and plugins ruri manages. */
 const integrationHarness = z.enum(["claude", "codex", "antigravity"]);
+/** The harnesses with accounts ruri tracks. */
+const accountProvider = z.enum(["claude", "codex", "antigravity"]);
 /** Free text a person or a model wrote: generous, but not unbounded. */
 const text = z.string().max(2_000_000);
 /** A short label — a name, a model id, a scope. */
@@ -212,12 +214,12 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
   z.object({
     type: z.literal("set_chat_account"),
     chatId: id,
-    provider: z.enum(["claude", "codex"]),
+    provider: accountProvider,
     account: z.string().min(1).max(64).optional(),
   }),
   z.object({
     type: z.literal("account_add"),
-    provider: z.enum(["claude", "codex"]),
+    provider: accountProvider,
     name: z.string().trim().min(1).max(64),
   }),
   z.object({
@@ -477,7 +479,12 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
     projectId: id.optional(),
   }),
   z.object({ type: z.literal("plugin_uninstall"), harness: integrationHarness, id }),
-  z.object({ type: z.literal("plugin_enable"), id, enabled: z.boolean() }),
+  z.object({
+    type: z.literal("plugin_enable"),
+    harness: integrationHarness.optional(),
+    id,
+    enabled: z.boolean(),
+  }),
   z.object({
     type: z.literal("marketplace_add"),
     harness: integrationHarness,

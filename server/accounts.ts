@@ -3,11 +3,14 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import {
+  ACCOUNT_PROVIDERS,
   accountPick,
   DEFAULT_ACCOUNTS,
   DEFAULT_CLAUDE_ACCOUNT,
+  harnessLabel,
   HOME_ID,
   isAccountProvider,
+  supportsMultipleAccounts,
   type AccountProvider,
   type HomeSettings,
   type Project,
@@ -62,6 +65,7 @@ const BUILT_IN: ReadonlyArray<Omit<Stored, "dir">> = [
   { id: "work", name: "Work", provider: "claude" },
   { id: "personal", name: "Personal", provider: "claude" },
   { id: "codex", name: "Codex", provider: "codex" },
+  { id: "antigravity", name: "Antigravity", provider: "antigravity" },
 ];
 
 function accountsFile(): string {
@@ -123,12 +127,18 @@ function builtInConfigDir(id: string): string | undefined {
   return id === "personal" ? personalConfigDir() : undefined;
 }
 
+function defaultAntigravityHome(): string {
+  return process.env["RURI_ANTIGRAVITY_DIR"] || path.join(os.homedir(), ".gemini", "antigravity-cli");
+}
+
 function resolve(entry: Stored, builtIn: boolean): Account {
   const configDir = builtIn ? builtInConfigDir(entry.id) : entry.dir;
   const dir =
     entry.provider === "claude"
       ? claudeHomeFor(configDir ?? process.env["CLAUDE_CONFIG_DIR"])
-      : (configDir ?? defaultCodexHome());
+      : entry.provider === "codex"
+        ? (configDir ?? defaultCodexHome())
+        : (configDir ?? defaultAntigravityHome());
   return {
     id: entry.id,
     name: entry.name,
@@ -139,12 +149,12 @@ function resolve(entry: Stored, builtIn: boolean): Account {
   };
 }
 
-/** Every account, Claude's first then Codex's, built-ins ahead of the
- *  user's own in the order they were added. */
+/** Every account, by harness order, built-ins ahead of the user's own in the
+ *  order they were added. */
 export function listAccounts(): Account[] {
   const own = stored();
   const all: Account[] = [];
-  for (const provider of ["claude", "codex"] as const) {
+  for (const provider of ACCOUNT_PROVIDERS) {
     for (const base of BUILT_IN.filter((b) => b.provider === provider)) {
       const kept = own.find((x) => x.id === base.id);
       if (kept?.hidden) continue;
@@ -192,10 +202,10 @@ export function channelAccounts(
   project: Pick<Project, "account" | "accounts"> | null | undefined,
   session?: Pick<SessionInfo, "accounts"> | null,
 ): Record<AccountProvider, string> {
-  return {
-    claude: chatAccountOf(project, session, "claude"),
-    codex: chatAccountOf(project, session, "codex"),
-  };
+  return Object.fromEntries(ACCOUNT_PROVIDERS.map((p) => [p, chatAccountOf(project, session, p)])) as Record<
+    AccountProvider,
+    string
+  >;
 }
 
 /** The account a chat runs on, by its id — or a project, by its own. Home
@@ -236,6 +246,9 @@ function slug(name: string): string {
  * user signed in to by hand) is taken as it is.
  */
 export function addAccount(provider: AccountProvider, name: string): Account {
+  if (!supportsMultipleAccounts(provider)) {
+    throw new Error(`${harnessLabel(provider)} supports one sign-in per machine.`);
+  }
   const base = slug(name);
   // a built-in taken off the list comes back by its own name, its folder
   // and sign-in as they were
@@ -306,11 +319,18 @@ export function accountByConfigDir(
     : list.find((a) => a.id === DEFAULT_ACCOUNTS[provider]);
 }
 
-/** A harness's "Not logged in · Please run /login", said plainly for the
- *  chat it stopped: which account isn't signed in and what to do about it.
+/** A harness's sign-out / unauthenticated error, said plainly for the chat it
+ *  stopped: which account isn't signed in and what to do about it.
  *  Undefined for any other failure. */
 export function signedOutWords(text: string | undefined, account: string | undefined): string | undefined {
-  if (!text || !/not logged in|please run \/login/i.test(text)) return undefined;
+  if (
+    !text ||
+    !/not (?:logged|signed) in|please run (?:\/login|\S+\s+login)|authentication required|unauthenticated/i.test(
+      text,
+    )
+  ) {
+    return undefined;
+  }
   const who = account ? `This chat's account, ${account},` : "This chat's account";
   return `${who} isn't signed in. Sign in to it in Settings → Accounts, or put this chat on another account.`;
 }
@@ -327,9 +347,9 @@ export function claudeConfigDir(account: string): string | undefined {
 export function accountEnv(account: string): Record<string, string> {
   const found = findAccount(account);
   if (!found?.configDir) return {};
-  return found.provider === "claude"
-    ? { CLAUDE_CONFIG_DIR: found.configDir }
-    : { CODEX_HOME: found.configDir };
+  if (found.provider === "claude") return { CLAUDE_CONFIG_DIR: found.configDir };
+  if (found.provider === "codex") return { CODEX_HOME: found.configDir };
+  return {};
 }
 
 /** The folder a CLAUDE_CONFIG_DIR value means, exactly as the CLI works it
@@ -401,11 +421,12 @@ export function accountKeychainService(account: string): string {
 const SHARED: Record<AccountProvider, readonly string[]> = {
   claude: ["CLAUDE.md", "settings.json", "skills", "agents", "commands", "keybindings.json"],
   codex: ["config.toml", "AGENTS.md", "prompts", "skills"],
+  antigravity: [],
 };
 
 export function shareDefaults(account: string): void {
   const found = findAccount(account);
-  if (!found?.configDir) return;
+  if (!found?.configDir || SHARED[found.provider].length === 0) return;
   const from =
     found.provider === "claude" ? claudeHome(DEFAULT_ACCOUNTS.claude) : codexHome(DEFAULT_ACCOUNTS.codex);
   if (path.resolve(from) === path.resolve(found.dir)) return;

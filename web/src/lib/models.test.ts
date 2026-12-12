@@ -22,6 +22,12 @@ describe("harnessName", () => {
     expect(harnessName(catalog, "who-knows", "opus")).toBe("Claude");
     expect(harnessName([], undefined, "opus")).toBe("Claude");
   });
+
+  test("an unlisted prefixed model infers its harness rather than defaulting to Claude", () => {
+    expect(harnessName(catalog, "antigravity:gemini-4-neon-high", "opus")).toBe("Antigravity");
+    expect(harnessName(catalog, "opencode:ollama/bonsai-2:latest", "opus")).toBe("OpenCode");
+    expect(harnessName([], "gemini:gemini-3-pro", "opus")).toBe("Gemini");
+  });
 });
 
 describe("roughName", () => {

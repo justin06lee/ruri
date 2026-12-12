@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import {
   DEFAULT_PERMISSION_MODE,
   EFFORT_LEVELS,
+  providerOfModel,
   type PermissionMode,
   type Project,
 } from "../../../shared/protocol";
@@ -97,7 +98,7 @@ export function SessionControls({
   const pickEffort = (effort: string) => pickSetting(channelId, "effort", effort);
   const pickMode = (mode: string) => pickSetting(channelId, "permissionMode", mode);
   // the harness the chat runs, which says whose accounts are offered
-  const harness = selected?.provider ?? "claude";
+  const harness = providerOfModel(current, allModels);
   if (compact) {
     return (
       <div className="composer-controls">

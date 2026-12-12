@@ -19,6 +19,8 @@ import type * as http from "node:http";
 import {
   CARRY_ON,
   ACCOUNT_PROVIDERS,
+  harnessLabel,
+  isAccountProvider,
   type AccountProvider,
   type BackgroundWork,
   type ModelChoice,
@@ -32,6 +34,7 @@ import {
   type StatusReport,
   type StatusState,
   type TranscriptEvent,
+  type UsageLimits,
 } from "../shared/protocol.js";
 import type { SidebarLayout } from "../shared/sidebar.js";
 import { accountOf, channelAccounts } from "./accounts.js";
@@ -272,8 +275,7 @@ export function statusModel(model: ModelChoice): StatusModel {
   return {
     id: model.value,
     name: model.displayName,
-    provider:
-      model.local ?? (model.provider ? (HARNESS_NAMES[model.provider] ?? model.providerLabel ?? model.provider) : "Claude"),
+    provider: model.local ?? (model.provider ? harnessLabel(model.provider) : "Claude"),
     harness: model.provider ?? "claude",
     ...(model.local ? { local: true as const } : {}),
     ...(efforts.length ? { efforts } : {}),
@@ -317,7 +319,61 @@ function accountsOf(): StatusAccount[] {
   }));
 }
 
-const HARNESS_NAMES: Record<string, string> = { claude: "Claude", codex: "Codex" };
+/** Format one UsageLimits reading into one or more phone StatusUsage rows
+ *  (splitting multi-pool harnesses like Antigravity into one row per pool). */
+function formatUsageRows(
+  l: UsageLimits,
+  baseName: string,
+  provider: string,
+  accountId?: string,
+): StatusUsage[] {
+  const atIso = l.at ? iso(l.at) : undefined;
+  if (l.groups && l.groups.length > 1) {
+    return l.groups.flatMap((g): StatusUsage[] => {
+      if (g.fiveHour === undefined && g.weekly === undefined) return [];
+      const resets = Object.fromEntries(
+        Object.entries(g.resets ?? {}).flatMap(([k, ms]) => (ms ? [[k, iso(ms)!]] : [])),
+      ) as StatusUsage["resets"];
+      return [
+        {
+          name: `${baseName} · ${g.name}`,
+          ...(accountId ? { account: accountId } : {}),
+          provider,
+          group: g.id,
+          ...(g.fiveHour !== undefined ? { fiveHour: Math.round(g.fiveHour) } : {}),
+          ...(g.weekly !== undefined ? { weekly: Math.round(g.weekly) } : {}),
+          ...(resets && Object.keys(resets).length ? { resets } : {}),
+          ...(atIso ? { at: atIso } : {}),
+        },
+      ];
+    });
+  }
+  if (l.fiveHour === undefined && l.weekly === undefined && !l.scoped) return [];
+  const resets = Object.fromEntries(
+    Object.entries(l.resets ?? {}).flatMap(([k, ms]) => (ms ? [[k, iso(ms)!]] : [])),
+  ) as StatusUsage["resets"];
+  return [
+    {
+      name: baseName,
+      ...(accountId ? { account: accountId } : {}),
+      provider,
+      ...(l.fiveHour !== undefined ? { fiveHour: Math.round(l.fiveHour) } : {}),
+      ...(l.weekly !== undefined ? { weekly: Math.round(l.weekly) } : {}),
+      ...(l.scoped ? { scoped: { label: l.scoped.label, percent: Math.round(l.scoped.percent) } } : {}),
+      ...(resets && Object.keys(resets).length ? { resets } : {}),
+      ...(atIso ? { at: atIso } : {}),
+    },
+  ];
+}
+
+/** Whether a usage key belonged to an account-bearing harness that was since
+ *  removed (e.g. "claude:gone", "claude-personal" when hidden). */
+function isStaleAccountKey(key: string): boolean {
+  if (key === "claude-personal") return true;
+  const colon = key.indexOf(":");
+  if (colon > 0 && isAccountProvider(key.slice(0, colon))) return true;
+  return isAccountProvider(key);
+}
 
 /** The gauges' readings, as the phone shows them: named, with ISO times. */
 function usageOf(ctx: ServerContext): { usage?: StatusUsage[] } {
@@ -326,31 +382,26 @@ function usageOf(ctx: ServerContext): { usage?: StatusUsage[] } {
   const accounts = accountInfos();
   // the Accounts page's order; a reading kept from an account since removed
   // is no one's to show
-  const keys = accounts.map((a) => a.usage).filter((key) => key in limits);
-  const read = (provider: string) => keys.filter((key) => accounts.find((a) => a.usage === key)?.provider === provider);
-  const usage = keys.flatMap((key): StatusUsage[] => {
+  const accountKeys = accounts.map((a) => a.usage).filter((key) => key in limits);
+  const owned = new Set(accountKeys);
+  const read = (provider: string) =>
+    accountKeys.filter((key) => accounts.find((a) => a.usage === key)?.provider === provider);
+  const usage: StatusUsage[] = [];
+  for (const key of accountKeys) {
     const l = limits[key]!;
     const account = accounts.find((a) => a.usage === key)!;
-    if (l.fiveHour === undefined && l.weekly === undefined && !l.scoped) return [];
-    const resets = Object.fromEntries(
-      Object.entries(l.resets ?? {}).flatMap(([k, ms]) => (ms ? [[k, iso(ms)!]] : [])),
-    ) as StatusUsage["resets"];
-    return [
-      {
-        name:
-          read(account.provider).length > 1
-            ? `${HARNESS_NAMES[account.provider]} (${account.name})`
-            : HARNESS_NAMES[account.provider]!,
-        account: account.id,
-        provider: account.provider,
-        ...(l.fiveHour !== undefined ? { fiveHour: Math.round(l.fiveHour) } : {}),
-        ...(l.weekly !== undefined ? { weekly: Math.round(l.weekly) } : {}),
-        ...(l.scoped ? { scoped: { label: l.scoped.label, percent: Math.round(l.scoped.percent) } } : {}),
-        ...(resets && Object.keys(resets).length ? { resets } : {}),
-        ...(l.at ? { at: iso(l.at)! } : {}),
-      },
-    ];
-  });
+    const baseName =
+      read(account.provider).length > 1
+        ? `${harnessLabel(account.provider)} (${account.name})`
+        : harnessLabel(account.provider);
+    usage.push(...formatUsageRows(l, baseName, account.provider, account.id));
+  }
+  // also surface any non-account harness that reports limits (e.g. gemini, opencode, …)
+  for (const [key, l] of Object.entries(limits)) {
+    if (owned.has(key) || isStaleAccountKey(key)) continue;
+    const provider = key.split(":")[0]!;
+    usage.push(...formatUsageRows(l, harnessLabel(provider), provider));
+  }
   return usage.length ? { usage } : {};
 }
 

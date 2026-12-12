@@ -30,6 +30,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import {
   DEFAULT_PERMISSION_MODE,
+  isAccountProvider,
   leadOf,
   liaisonOf,
   type LetterFrom,
@@ -252,7 +253,7 @@ function runsOn(ctx: ServerContext, chat: string): string {
   const model = channelProject(ctx, chat)?.model || ctx.store.defaultModel();
   const harness = harnessOfModel(ctx, model);
   const account = chatAccount(ctx, chat, harness);
-  if (!account || (harness !== "claude" && harness !== "codex")) return model;
+  if (!account || !isAccountProvider(harness)) return model;
   const full = !roomFor(limitsOf(ctx, harness, account), model);
   return `${model} on ${accountName(account)}${full ? " (that account's limit is spent for it: list_accounts)" : ""}`;
 }
@@ -1540,9 +1541,10 @@ export function httpWaitFor(ctx: ServerContext, channelId: string): number {
 }
 
 /** Whether a chat talks to ruri over HTTP rather than holding its tools:
- *  every harness but Claude's. */
+ *  only harnesses without in-process or Streamable HTTP session MCP tools. */
 function overHttp(ctx: ServerContext, chat: string): boolean {
-  return harnessOfModel(ctx, channelProject(ctx, chat)?.model || ctx.store.defaultModel()) !== "claude";
+  const harness = harnessOfModel(ctx, channelProject(ctx, chat)?.model || ctx.store.defaultModel());
+  return harness !== "claude" && !ctx.models.registry?.supportsSessionMcp?.(harness);
 }
 
 /** The tools' way into all of this. */

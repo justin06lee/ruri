@@ -19,7 +19,14 @@
  */
 
 import { useId } from "react";
-import { usageKey, type ContextUsage, type UsageLimits } from "../../../shared/protocol";
+import {
+  limitsForModel,
+  matchingUsageGroup,
+  providerOfModel,
+  usageKey,
+  type ContextUsage,
+  type UsageLimits,
+} from "../../../shared/protocol";
 import { DRAGON, DRAGON_H, DRAGON_W } from "../dragonArt";
 import { useNow } from "../lib/beat";
 import { channelAccount } from "../lib/accounts";
@@ -134,11 +141,17 @@ function resetsAt(at: number | undefined, now: number): string {
   return ` · resets ${sameDay ? time : `${day} at ${time}`}`;
 }
 
-function gaugesFor(context: ContextUsage | undefined, usage: UsageLimits, now: number): Gauge[] {
+function gaugesFor(
+  context: ContextUsage | undefined,
+  usage: UsageLimits,
+  now: number,
+  poolName?: string,
+): Gauge[] {
   const tokens = context?.tokens ?? 0;
   const window = context?.window ?? 1_000_000;
   const ctx = pct((tokens / window) * 100);
   const resets = usage.resets;
+  const pool = poolName ? ` (${poolName})` : "";
   const gauges: Gauge[] = [
     {
       name: "context",
@@ -157,7 +170,7 @@ function gaugesFor(context: ContextUsage | undefined, usage: UsageLimits, now: n
       title:
         usage.fiveHour === undefined
           ? "The 5-hour window couldn't be read"
-          : `5-hour session window — ${pct(usage.fiveHour)}% used${resetsAt(resets?.fiveHour, now)}${asOf(usage.at)}`,
+          : `5-hour session window${pool} — ${pct(usage.fiveHour)}% used${resetsAt(resets?.fiveHour, now)}${asOf(usage.at)}`,
     },
     {
       name: "week",
@@ -167,7 +180,7 @@ function gaugesFor(context: ContextUsage | undefined, usage: UsageLimits, now: n
       title:
         usage.weekly === undefined
           ? "The weekly window couldn't be read"
-          : `Weekly window, all models — ${pct(usage.weekly)}% used${resetsAt(resets?.weekly, now)}${asOf(usage.at)}`,
+          : `Weekly window${pool || ", all models"} — ${pct(usage.weekly)}% used${resetsAt(resets?.weekly, now)}${asOf(usage.at)}`,
     },
   ];
   // the scoped window only exists on plans that have one, but the row is
@@ -209,12 +222,15 @@ export function DragonGauges({
   side: "left" | "right";
 }) {
   const context = useRuri((s) => s.contexts[channelId]);
-  const provider = useRuri((s) => s.models.find((m) => m.value === model)?.provider ?? "claude");
+  const modelChoice = useRuri((s) => s.models.find((m) => m.value === model));
+  const provider = useRuri((s) => providerOfModel(model, s.models));
   // the account the chat's project (or Home) runs this harness on
   const key = useRuri((s) => channelAccount(s, channelId, provider)?.usage ?? usageKey(provider));
-  const usage = useRuri((s) => s.usage[key] ?? NO_LIMITS);
+  const rawUsage = useRuri((s) => s.usage[key] ?? NO_LIMITS);
+  const pool = matchingUsageGroup(rawUsage, model, modelChoice?.displayName);
+  const usage = limitsForModel(rawUsage, model, modelChoice?.displayName) ?? NO_LIMITS;
   const now = useMinute();
-  const gauges = gaugesFor(context, usage, now);
+  const gauges = gaugesFor(context, usage, now, pool?.name);
   const pair = side === "left" ? gauges.slice(0, 2) : gauges.slice(2, 4);
   return (
     <div className={`dragons ${side}`}>

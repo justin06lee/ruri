@@ -206,20 +206,75 @@ export function liveComponentsFor(
 }
 
 /**
- * The harnesses an account can be for. Each keeps everything of a sign-in
- * under one folder of its own — Claude Code its CLAUDE_CONFIG_DIR, Codex its
- * CODEX_HOME — so any number of them sit side by side on one machine.
+ * The harnesses that have a sign-in ruri tracks and manages. Claude Code
+ * (CLAUDE_CONFIG_DIR) and Codex (CODEX_HOME) support multiple accounts side by
+ * side on one machine; Antigravity tracks its single machine sign-in (`agy`).
  */
-export type AccountProvider = "claude" | "codex";
-export const ACCOUNT_PROVIDERS: readonly AccountProvider[] = ["claude", "codex"];
+export type AccountProvider = "claude" | "codex" | "antigravity";
+export const ACCOUNT_PROVIDERS: readonly AccountProvider[] = ["claude", "codex", "antigravity"];
+/** Harnesses whose CLI supports multiple side-by-side sign-in folders. */
+export const MULTI_ACCOUNT_PROVIDERS: readonly AccountProvider[] = ["claude", "codex"];
 
-/** What a project runs each harness on until it says otherwise: Claude
- *  Code's and Codex's own config, as ruri itself was started with it. */
-export const DEFAULT_ACCOUNTS: Readonly<Record<AccountProvider, string>> = { claude: "work", codex: "codex" };
+/** What a project runs each harness on until it says otherwise: each harness's
+ *  own default sign-in, as ruri itself was started with it. */
+export const DEFAULT_ACCOUNTS: Readonly<Record<AccountProvider, string>> = {
+  claude: "work",
+  codex: "codex",
+  antigravity: "antigravity",
+};
 export const DEFAULT_CLAUDE_ACCOUNT = DEFAULT_ACCOUNTS.claude;
 
 export function isAccountProvider(provider: string | undefined): provider is AccountProvider {
+  return provider === "claude" || provider === "codex" || provider === "antigravity";
+}
+
+export function supportsMultipleAccounts(provider: string | undefined): boolean {
   return provider === "claude" || provider === "codex";
+}
+
+/** Human-readable display names for known coding harnesses. */
+export const HARNESS_LABELS: Readonly<Record<string, string>> = {
+  claude: "Claude",
+  "claude-acp": "Claude",
+  codex: "Codex",
+  "codex-acp": "Codex",
+  antigravity: "Antigravity",
+  opencode: "OpenCode",
+  gemini: "Gemini",
+  goose: "Goose",
+  qwen: "Qwen",
+  kimi: "Kimi",
+  grok: "Grok",
+  cursor: "Cursor",
+  copilot: "Copilot",
+  kilo: "Kilo",
+  cline: "Cline",
+  auggie: "Auggie",
+  amp: "Amp",
+  droid: "Droid",
+};
+
+/** Display name for any harness id ("claude" → "Claude", "antigravity" → "Antigravity"). */
+export function harnessLabel(provider: string): string {
+  const known = HARNESS_LABELS[provider];
+  if (known) return known;
+  return provider ? provider.charAt(0).toUpperCase() + provider.slice(1) : "Claude";
+}
+
+/** Which harness a model value belongs to: catalog first, else its `provider:`
+ *  prefix or bare harness id, else "claude". Never defaults an unlisted
+ *  prefixed model to Claude. */
+export function providerOfModel(
+  model: string | undefined,
+  models?: readonly Pick<ModelChoice, "value" | "provider">[],
+): string {
+  if (!model) return "claude";
+  const listed = models?.find((m) => m.value === model);
+  if (listed) return listed.provider ?? "claude";
+  const colon = model.indexOf(":");
+  if (colon > 0) return model.slice(0, colon);
+  if (model in HARNESS_LABELS && model !== "claude") return model;
+  return "claude";
 }
 
 /**
@@ -1343,6 +1398,19 @@ export interface QueuedPrompt {
   from?: string;
 }
 
+/** One quota pool inside a multi-pool harness (e.g. Antigravity's "Gemini" vs
+ *  "Claude & GPT"), each with its own 5-hour and weekly windows. */
+export interface UsageGroup {
+  id: string;
+  /** Short display name for the pool ("Gemini", "Claude & GPT"). */
+  name: string;
+  /** Model names/ids belonging to this pool, as reported by the harness. */
+  models?: string[];
+  fiveHour?: number;
+  weekly?: number;
+  resets?: { fiveHour?: number; weekly?: number };
+}
+
 /** A harness's account limit windows (percent USED, 0-100). A missing field
  *  means that window couldn't be read — or that this harness has no such
  *  window. Keyed by provider id wherever a set of them travels. */
@@ -1356,6 +1424,9 @@ export interface UsageLimits {
    * the endpoint names itself ("Fable", "Opus"). Absent on plans without one.
    */
   scoped?: { label: string; percent: number };
+  /** Separate quota pools when one account meters model families independently
+   *  (e.g. Antigravity's Gemini vs Claude/GPT pools). */
+  groups?: UsageGroup[];
   /** When each window next rolls over (epoch ms), for the harnesses that
    *  say — a percentage answers "how much is left", not "how long until I
    *  get it back", and the second question is the one you act on. */
@@ -1363,6 +1434,62 @@ export interface UsageLimits {
   /** When this reading was taken (epoch ms). A relaunch shows the last one
    *  off disk until a fresh read lands, and the gauges say so on hover. */
   at?: number;
+}
+
+function normModelToken(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/^[^:]+:/, "")
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/** Which quota pool inside `limits.groups` meters `model`, if any. */
+export function matchingUsageGroup(
+  limits: UsageLimits | undefined,
+  model: string | undefined,
+  displayName?: string,
+): UsageGroup | undefined {
+  const groups = limits?.groups;
+  if (!groups?.length) return undefined;
+  if (!model && !displayName) return groups[0];
+  const targets = [model, displayName].filter((s): s is string => !!s).map(normModelToken);
+  for (const group of groups) {
+    if (!group.models?.length) continue;
+    for (const entry of group.models) {
+      const needle = normModelToken(entry);
+      if (!needle) continue;
+      if (targets.some((t) => t === needle || t.startsWith(`${needle} `) || t.includes(needle))) {
+        return group;
+      }
+    }
+  }
+  const joined = targets.join(" ");
+  for (const group of groups) {
+    const label = `${group.id} ${group.name}`.toLowerCase();
+    if (/gemini|orchestrator/.test(joined) && /gemini/.test(label)) return group;
+    if (/claude|opus|sonnet|haiku|fable|gpt|codex/.test(joined) && /claude|gpt|3p/.test(label)) return group;
+  }
+  return groups[0];
+}
+
+/** Resolve the limit windows that actually meter `model` — picking the
+ *  matching pool when a harness reports separate pools (`groups`). */
+export function limitsForModel(
+  limits: UsageLimits | undefined,
+  model: string | undefined,
+  displayName?: string,
+): UsageLimits | undefined {
+  if (!limits) return undefined;
+  const group = matchingUsageGroup(limits, model, displayName);
+  if (!group) return limits;
+  return {
+    ...(group.fiveHour !== undefined ? { fiveHour: group.fiveHour } : {}),
+    ...(group.weekly !== undefined ? { weekly: group.weekly } : {}),
+    ...(group.resets ? { resets: group.resets } : {}),
+    ...(limits.at !== undefined ? { at: limits.at } : {}),
+  };
 }
 
 /** What a run of turns spent, added up. */
@@ -2163,12 +2290,14 @@ export interface StatusNeed {
 /** One harness's limits, for the phone. Percent used, 0–100; each reset
  *  and the reading's time ISO 8601. */
 export interface StatusUsage {
-  /** "Claude", "Codex" — and the account's own name beside it once a
-   *  harness has more than one read: "Claude (Personal)". */
+  /** "Claude", "Codex", "Antigravity · Gemini" — with the account's own name
+   *  beside it once a harness has more than one read: "Claude (Personal)". */
   name: string;
   /** Whose windows these are: an account's id, and its harness. */
   account?: string;
   provider?: string;
+  /** Pool id when a single account has multiple quota pools ("gemini", "3p"). */
+  group?: string;
   fiveHour?: number;
   weekly?: number;
   /** The weekly window of the account's premium model ("Fable"). */
@@ -3046,7 +3175,7 @@ export type ClientMessage =
       projectId?: string;
     }
   | { type: "plugin_uninstall"; harness: IntegrationHarness; id: string }
-  | { type: "plugin_enable"; id: string; enabled: boolean }
+  | { type: "plugin_enable"; harness?: IntegrationHarness; id: string; enabled: boolean }
   | { type: "marketplace_add"; harness: IntegrationHarness; source: string }
   | { type: "marketplace_remove"; harness: IntegrationHarness; name: string }
   /* ── the bridge (per channel) ───────────────────────────────────── */

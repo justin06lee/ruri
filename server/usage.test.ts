@@ -3,11 +3,14 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { accountKeychainService, addAccount } from "./accounts.js";
+import { limitsForModel, matchingUsageGroup, providerOfModel } from "../shared/protocol.js";
 import {
   EXPIRY_MARGIN_MS,
   fetchAllUsageLimits,
   needsRefresh,
+  parseAntigravityUsage,
   resetUsageBackoff,
+  setAgyUsageRunner,
   setSecurityRunner,
   type SecurityRunner,
 } from "./usage.js";
@@ -24,6 +27,7 @@ const VARS = [
   "CLAUDE_CONFIG_DIR",
   "RURI_PERSONAL_CLAUDE_DIR",
   "CODEX_HOME",
+  "RURI_AGY_CLI",
   "RURI_ACCOUNT_HOMES",
   "RURI_CONFIG_DIR",
 ];
@@ -44,11 +48,13 @@ beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "ruri-usage-"));
   process.env["CLAUDE_CONFIG_DIR"] = path.join(root, "work");
   process.env["RURI_PERSONAL_CLAUDE_DIR"] = path.join(root, "personal");
-  // no Codex rollouts to find
+  // no Codex rollouts or Antigravity CLI unless a test configures them
   process.env["CODEX_HOME"] = path.join(root, "codex");
+  process.env["RURI_AGY_CLI"] = "";
   process.env["RURI_ACCOUNT_HOMES"] = path.join(root, "homes");
   process.env["RURI_CONFIG_DIR"] = path.join(root, "config");
   resetUsageBackoff();
+  setAgyUsageRunner(null);
   // no keychain item for any account unless a test makes one
   setSecurityRunner(async () => ({ ok: false, stdout: "" }));
   asked = [];
@@ -64,6 +70,7 @@ beforeEach(() => {
 afterEach(() => {
   globalThis.fetch = realFetch;
   setSecurityRunner(null);
+  setAgyUsageRunner(null);
   for (const name of VARS) {
     if (saved[name] === undefined) delete process.env[name];
     else process.env[name] = saved[name];
@@ -111,6 +118,83 @@ test("each Codex account's windows come from its own rollouts", async () => {
   const limits = await fetchAllUsageLimits();
   expect(limits["codex"]?.fiveHour).toBe(20);
   expect(limits["codex:side"]?.weekly).toBe(90);
+});
+
+test("Antigravity usage --json parses both Gemini and Claude/GPT quota pools", async () => {
+  const sample = JSON.stringify({
+    status: "SUCCESS",
+    command: {
+      name: "usage",
+      data: {
+        groups: [
+          {
+            name: "Gemini Models",
+            description: "Models within this group: Gemini 4 Neon, Gemini 4 Carbon",
+            buckets: [
+              {
+                id: "gemini-weekly",
+                window: "weekly",
+                remaining_fraction: 0.9,
+                reset_time: "2026-12-18T00:00:00Z",
+              },
+              {
+                id: "gemini-5h",
+                window: "5h",
+                remaining_fraction: 0.75,
+                reset_time: "2026-12-12T08:00:00Z",
+              },
+            ],
+          },
+          {
+            name: "Claude and GPT models",
+            description: "Models within this group: Claude Opus 5.5, Claude Sonnet 5.5",
+            buckets: [
+              { id: "3p-weekly", window: "weekly", remaining_fraction: 1 },
+              { id: "3p-5h", window: "5h", remaining_fraction: 0.6 },
+            ],
+          },
+        ],
+      },
+    },
+  });
+  const parsed = parseAntigravityUsage(`spinner noise\n${sample}\n`);
+  expect(parsed).toMatchObject({
+    fiveHour: 25,
+    weekly: 10,
+    groups: [
+      {
+        id: "gemini",
+        name: "Gemini",
+        models: ["Gemini 4 Neon", "Gemini 4 Carbon"],
+        fiveHour: 25,
+        weekly: 10,
+      },
+      {
+        id: "3p",
+        name: "Claude & GPT",
+        models: ["Claude Opus 5.5", "Claude Sonnet 5.5"],
+        fiveHour: 40,
+        weekly: 0,
+      },
+    ],
+  });
+  const fakeAgy = path.join(root, "agy");
+  fs.writeFileSync(fakeAgy, "#!/bin/sh\n", { mode: 0o755 });
+  process.env["RURI_AGY_CLI"] = fakeAgy;
+  setAgyUsageRunner(async () => ({ ok: true, stdout: sample }));
+  const all = await fetchAllUsageLimits();
+  expect(all["antigravity"]?.fiveHour).toBe(25);
+  expect(all["antigravity"]?.groups?.length).toBe(2);
+  // per-model quota pool resolution: Gemini models read Gemini pool, Claude models read Claude & GPT pool
+  expect(
+    matchingUsageGroup(all["antigravity"], "antigravity:gemini-4-neon-high", "Gemini 4 Neon (High)")?.id,
+  ).toBe("gemini");
+  expect(limitsForModel(all["antigravity"], "antigravity:gemini-4-neon-high")?.fiveHour).toBe(25);
+  expect(limitsForModel(all["antigravity"], "antigravity:claude-opus-5-5-high")?.fiveHour).toBe(40);
+  expect(limitsForModel(all["antigravity"], "antigravity:claude-opus-5-5-high")?.weekly).toBe(0);
+  expect(providerOfModel("antigravity:gemini-4-neon-high")).toBe("antigravity");
+  expect(providerOfModel("codex:gpt-5.6-sol")).toBe("codex");
+  expect(providerOfModel("opencode:ollama/bonsai-2:latest")).toBe("opencode");
 });
 
 /* ── an expired sign-in ───────────────────────────────────────────── */

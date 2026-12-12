@@ -100,7 +100,8 @@ export const integrationHandlers = {
     changed(ctx, ws, msg.harness, undefined, () => uninstallPlugin(msg.harness, msg.id));
   },
   plugin_enable: (ctx, ws, msg) => {
-    changed(ctx, ws, "claude", undefined, () => setPluginEnabled(msg.id, msg.enabled));
+    const harness = msg.harness ?? "claude";
+    changed(ctx, ws, harness, undefined, () => setPluginEnabled(msg.id, msg.enabled, harness));
   },
   marketplace_add: (ctx, ws, msg) => {
     changed(ctx, ws, msg.harness, undefined, () => addMarketplace(msg.harness, msg.source));

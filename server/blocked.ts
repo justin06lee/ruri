@@ -20,7 +20,7 @@ export const NETWORK =
  *  Not "limit reached" alone — a context or turn limit says that too, and
  *  waiting is no answer to those. */
 const LIMIT =
-  /usage limit|rate limit|hit your (?:usage )?limit|(?:hour|weekly|daily|monthly|session) limit|limit (?:will )?resets?|limiting requests|quota|too many requests|credit balance|out of (?:credits|tokens)|billing/i;
+  /usage limit|rate limit|hit your (?:usage )?limit|(?:hour|weekly|daily|monthly|session) limit|limit (?:will )?resets?|limiting requests|quota|resource_exhausted|too many requests|credit balance|out of (?:credits|tokens)|billing/i;
 
 /** What a failed turn was up against, if it was the world. `status` is the
  *  HTTP status when the harness names one (Claude does). */
@@ -40,21 +40,35 @@ export function limitResetsAt(text: string | undefined): number | undefined {
   return at ? Number(at) * 1000 : undefined;
 }
 
-/** Where the harnesses' API is, for the probe: `ANTHROPIC_BASE_URL` points
- *  it elsewhere, as it does the CLI. */
-function apiHost(): { host: string; port: number } {
-  try {
-    const url = new URL(process.env["ANTHROPIC_BASE_URL"] || "https://api.anthropic.com");
-    return { host: url.hostname, port: Number(url.port) || (url.protocol === "http:" ? 80 : 443) };
-  } catch {
-    return { host: "api.anthropic.com", port: 443 };
+/** Where the harnesses' API is, for the probe: `ANTHROPIC_BASE_URL` or
+ *  `OPENAI_BASE_URL` when set, otherwise public HTTPS endpoints across
+ *  providers so an Anthropic-specific outage never hides connectivity for
+ *  Codex, Antigravity, Gemini, or OpenCode. */
+function apiHosts(): Array<{ host: string; port: number }> {
+  const out: Array<{ host: string; port: number }> = [];
+  const add = (raw: string | undefined) => {
+    if (!raw) return;
+    try {
+      const url = new URL(raw);
+      const entry = { host: url.hostname, port: Number(url.port) || (url.protocol === "http:" ? 80 : 443) };
+      if (!out.some((x) => x.host === entry.host && x.port === entry.port)) out.push(entry);
+    } catch {
+      // ignore invalid override
+    }
+  };
+  add(process.env["ANTHROPIC_BASE_URL"]);
+  add(process.env["OPENAI_BASE_URL"]);
+  if (out.length === 0) {
+    out.push(
+      { host: "api.anthropic.com", port: 443 },
+      { host: "api.openai.com", port: 443 },
+      { host: "generativelanguage.googleapis.com", port: 443 },
+    );
   }
+  return out;
 }
 
-/** Whether the API can be reached from here: a TCP handshake with its host,
- *  and nothing sent. */
-export function reachable(timeoutMs = 5_000): Promise<boolean> {
-  const { host, port } = apiHost();
+function probeHost(host: string, port: number, timeoutMs: number): Promise<boolean> {
   return new Promise((resolve) => {
     const socket = net.connect({ host, port });
     const done = (ok: boolean) => {
@@ -64,6 +78,29 @@ export function reachable(timeoutMs = 5_000): Promise<boolean> {
     socket.setTimeout(timeoutMs, () => done(false));
     socket.once("connect", () => done(true));
     socket.once("error", () => done(false));
+  });
+}
+
+/** Whether any provider API can be reached from here: a TCP handshake,
+ *  and nothing sent. */
+export async function reachable(timeoutMs = 5_000): Promise<boolean> {
+  const hosts = apiHosts();
+  if (hosts.length === 1) return probeHost(hosts[0]!.host, hosts[0]!.port, timeoutMs);
+  return new Promise((resolve) => {
+    let pending = hosts.length;
+    let settled = false;
+    for (const { host, port } of hosts) {
+      void probeHost(host, port, timeoutMs).then((ok) => {
+        if (settled) return;
+        if (ok) {
+          settled = true;
+          resolve(true);
+        } else if (--pending === 0) {
+          settled = true;
+          resolve(false);
+        }
+      });
+    }
   });
 }
 

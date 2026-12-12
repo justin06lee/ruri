@@ -43,7 +43,7 @@ const DESCRIBED: Record<string, string> = {
   context: "what is in the context window right now",
   cost: "what this session has spent",
   review: "review the changes on this branch",
-  init: "write a CLAUDE.md for this project",
+  init: "write project instructions (CLAUDE.md / AGENTS.md) for this repo",
   memory: "edit the memory files",
   todos: "the harness's own todo list",
 };
@@ -67,15 +67,27 @@ export function listCommands(projectDir?: string): CommandInfo[] {
       ...(skill.description ? { description: skill.description } : {}),
     });
   }
-  const custom = new Set([
-    ...commandFiles(path.join(os.homedir(), ".claude", "commands")),
-    ...(projectDir ? commandFiles(path.join(projectDir, ".claude", "commands")) : []),
-  ]);
+  const custom = new Set(customCommandDirs(projectDir).flatMap(commandFiles));
   for (const name of custom) if (!out.some((c) => c.name === name)) out.push({ name, kind: "custom" });
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Names of the custom commands in a .claude/commands folder. */
+/** Every folder where custom slash-command markdown files live, across harnesses. */
+function customCommandDirs(projectDir?: string): string[] {
+  const home = os.homedir();
+  const dirs = [
+    path.join(home, ".claude", "commands"),
+    path.join(home, ".codex", "prompts"),
+    path.join(home, ".agents", "commands"),
+    path.join(home, ".gemini", "commands"),
+  ];
+  if (projectDir) {
+    dirs.push(path.join(projectDir, ".claude", "commands"), path.join(projectDir, ".agents", "commands"));
+  }
+  return dirs;
+}
+
+/** Names of the custom commands in a commands folder. */
 function commandFiles(dir: string): string[] {
   try {
     return fs
@@ -99,9 +111,8 @@ export function knownCommands(projectDir?: string): Set<string> {
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.names;
   const names = new Set<string>([...RURI_COMMANDS, ...HARNESS_COMMANDS]);
   for (const skill of listSkills(projectDir)) if (skill.enabled) names.add(skill.name);
-  for (const name of commandFiles(path.join(os.homedir(), ".claude", "commands"))) names.add(name);
-  if (projectDir) {
-    for (const name of commandFiles(path.join(projectDir, ".claude", "commands"))) names.add(name);
+  for (const dir of customCommandDirs(projectDir)) {
+    for (const name of commandFiles(dir)) names.add(name);
   }
   cache.set(key, { at: Date.now(), names });
   return names;

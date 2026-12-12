@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ACCOUNT_PROVIDERS, HOME_ID, leadOf, type Project } from "../../../shared/protocol";
+import { ACCOUNT_PROVIDERS, harnessLabel, HOME_ID, leadOf, type Project } from "../../../shared/protocol";
 import {
   flatOrder,
   pathTo,
@@ -407,7 +407,7 @@ function RowMenu({
         const on = accountIn(accounts, project, provider);
         return (
           <div key={provider} role="group">
-            <div className="row-menu-label">{provider === "claude" ? "Claude account" : "Codex account"}</div>
+            <div className="row-menu-label">{harnessLabel(provider)} account</div>
             {theirs.map((a) => (
               <button
                 key={a.id}

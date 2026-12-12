@@ -3,9 +3,10 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { accountKeychainService, claudeHome, codexHome, codexHomes, listAccounts } from "./accounts.js";
 import { configPath } from "./configDir.js";
-import { DEFAULT_ACCOUNTS, usageKey, type UsageLimits } from "../shared/protocol.js";
+import { DEFAULT_ACCOUNTS, usageKey, type UsageGroup, type UsageLimits } from "../shared/protocol.js";
 import { writeTextAtomic } from "./atomic.js";
 import { errorCode, errorMessage, isMissing, warn } from "./log.js";
+import { findCommand } from "./projectHooks.js";
 
 /**
  * The usage gauges' account side: each harness's own limit windows, keyed by
@@ -309,6 +310,8 @@ export function resetUsageBackoff(): void {
   refreshing.clear();
   refused.clear();
   warned.clear();
+  agyQuietUntil = 0;
+  agyAskedAt = 0;
 }
 
 /** Fetch an account's limit windows; null when unavailable — or not
@@ -579,6 +582,152 @@ function rolloutFor(session: string): string | undefined {
   return undefined;
 }
 
+/* ── Antigravity ──────────────────────────────────────────────────── */
+
+export type AgyUsageRunner = (cli: string) => Promise<{ ok: boolean; stdout: string }>;
+
+const runAgyUsage: AgyUsageRunner = (cli) =>
+  new Promise((resolve) => {
+    execFile(cli, ["usage", "--json"], { timeout: 15_000, maxBuffer: 1024 * 1024 }, (err, stdout) =>
+      resolve({ ok: !err, stdout: err ? "" : String(stdout) }),
+    );
+  });
+let agyRunner: AgyUsageRunner = runAgyUsage;
+
+/** Swap the `agy usage` runner (tests); null puts the real one back. */
+export function setAgyUsageRunner(next: AgyUsageRunner | null): void {
+  agyRunner = next ?? runAgyUsage;
+}
+
+export const AGY_EVERY_MS = 60_000;
+export const AGY_BACKOFF_MS = 5 * 60_000;
+let agyQuietUntil = 0;
+let agyAskedAt = 0;
+
+/** Shorten Antigravity's verbose pool headings for gauges and mobile rows. */
+function shortAgyGroupName(name: string): string {
+  const trimmed = name.trim();
+  if (/^gemini\s+models$/i.test(trimmed)) return "Gemini";
+  if (/^claude\s+and\s+gpt\s+models$/i.test(trimmed)) return "Claude & GPT";
+  return trimmed.replace(/\s+models$/i, "");
+}
+
+/** Pull model display names from "Models within this group: A, B, C". */
+function agyGroupModels(description: string | undefined): string[] | undefined {
+  if (!description) return undefined;
+  const match = /models within this group:\s*(.+)$/i.exec(description);
+  if (!match) return undefined;
+  const items = match[1]!
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return items.length > 0 ? items : undefined;
+}
+
+function usedPercentFromRemaining(remaining: number): number {
+  const clamped = Math.max(0, Math.min(1, remaining));
+  return Math.round((1 - clamped) * 1000) / 10;
+}
+
+/** Parse `agy usage --json` stdout into ruri's UsageLimits shape (including
+ *  multi-pool `groups` for Gemini vs Claude/GPT quotas). */
+export function parseAntigravityUsage(raw: string): UsageLimits | null {
+  const start = raw.indexOf("{");
+  const end = raw.lastIndexOf("}");
+  if (start === -1 || end < start) return null;
+  let data: {
+    status?: string;
+    command?: {
+      data?: {
+        groups?: Array<{
+          name?: string;
+          description?: string;
+          buckets?: Array<{
+            id?: string;
+            window?: string;
+            remaining_fraction?: number;
+            reset_time?: string;
+          }>;
+        }>;
+      };
+    };
+  };
+  try {
+    data = JSON.parse(raw.slice(start, end + 1)) as typeof data;
+  } catch (err) {
+    warn("usage", err, "parseAntigravityUsage");
+    return null;
+  }
+  const rawGroups = data.command?.data?.groups;
+  if (!Array.isArray(rawGroups) || rawGroups.length === 0) return null;
+  const groups: UsageGroup[] = [];
+  for (const g of rawGroups) {
+    if (!g || !Array.isArray(g.buckets)) continue;
+    let fiveHour: number | undefined;
+    let weekly: number | undefined;
+    const resets: { fiveHour?: number; weekly?: number } = {};
+    let groupId = "";
+    for (const b of g.buckets) {
+      if (typeof b.remaining_fraction !== "number" || !Number.isFinite(b.remaining_fraction)) continue;
+      if (!groupId && typeof b.id === "string" && b.id) {
+        groupId = b.id.replace(/-(?:5h|weekly)$/i, "");
+      }
+      const used = usedPercentFromRemaining(b.remaining_fraction);
+      const resetAt = epoch(b.reset_time);
+      if (b.window === "5h") {
+        fiveHour = used;
+        if (resetAt !== undefined) resets.fiveHour = resetAt;
+      } else if (b.window === "weekly") {
+        weekly = used;
+        if (resetAt !== undefined) resets.weekly = resetAt;
+      }
+    }
+    if (fiveHour === undefined && weekly === undefined) continue;
+    const name = shortAgyGroupName(g.name || groupId || "Antigravity");
+    const models = agyGroupModels(g.description);
+    groups.push({
+      id: groupId || name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+      name,
+      ...(models ? { models } : {}),
+      ...(fiveHour !== undefined ? { fiveHour } : {}),
+      ...(weekly !== undefined ? { weekly } : {}),
+      ...(resets.fiveHour !== undefined || resets.weekly !== undefined ? { resets } : {}),
+    });
+  }
+  if (groups.length === 0) return null;
+  const primary = groups[0]!;
+  return {
+    ...(primary.fiveHour !== undefined ? { fiveHour: primary.fiveHour } : {}),
+    ...(primary.weekly !== undefined ? { weekly: primary.weekly } : {}),
+    ...(primary.resets ? { resets: primary.resets } : {}),
+    groups,
+  };
+}
+
+/** Fetch Antigravity's quota pools through `agy usage --json`; null when `agy`
+ *  isn't installed, isn't signed in, or is in its poll back-off. */
+async function fetchAntigravityUsage(): Promise<UsageLimits | null> {
+  const now = Date.now();
+  if (now < agyQuietUntil || now - agyAskedAt < AGY_EVERY_MS) return null;
+  const cli = findCommand("agy", "RURI_AGY_CLI");
+  if (!cli) return null;
+  agyAskedAt = now;
+  try {
+    const result = await agyRunner(cli);
+    if (!result.ok || !result.stdout) {
+      agyQuietUntil = Date.now() + AGY_BACKOFF_MS;
+      return null;
+    }
+    const parsed = parseAntigravityUsage(result.stdout);
+    if (!parsed) agyQuietUntil = Date.now() + AGY_BACKOFF_MS;
+    return parsed;
+  } catch (err) {
+    warn("usage", err, "fetchAntigravityUsage");
+    agyQuietUntil = Date.now() + AGY_BACKOFF_MS;
+    return null;
+  }
+}
+
 /** Every account's windows, keyed by usageKey, for the usage gauges. */
 export async function fetchAllUsageLimits(): Promise<Record<string, UsageLimits>> {
   const limits: Record<string, UsageLimits> = {};
@@ -590,7 +739,10 @@ export async function fetchAllUsageLimits(): Promise<Record<string, UsageLimits>
   const claude = accounts.filter(
     (a) => a.provider === "claude" && (a.id === DEFAULT_ACCOUNTS.claude || fs.existsSync(a.dir)),
   );
-  const read = await Promise.all(claude.map((a) => fetchUsageLimits(a.id)));
+  const [read, agy] = await Promise.all([
+    Promise.all(claude.map((a) => fetchUsageLimits(a.id))),
+    fetchAntigravityUsage(),
+  ]);
   claude.forEach((a, i) => {
     const reading = read[i];
     if (reading) limits[usageKey("claude", a.id)] = { ...reading, at };
@@ -605,6 +757,9 @@ export async function fetchAllUsageLimits(): Promise<Record<string, UsageLimits>
     if (codex && (codex.limits.fiveHour !== undefined || codex.limits.weekly !== undefined)) {
       limits[usageKey("codex", a.id)] = { ...codex.limits, at };
     }
+  }
+  if (agy) {
+    limits[usageKey("antigravity", DEFAULT_ACCOUNTS.antigravity)] = { ...agy, at };
   }
   return limits;
 }

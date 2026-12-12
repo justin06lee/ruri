@@ -30,6 +30,7 @@ const VARS = [
   "RURI_CONFIG_DIR",
   "RURI_CLAUDE_CLI",
   "RURI_CODEX_CLI",
+  "RURI_AGY_CLI",
 ];
 
 /** A stand-in Claude Code: signed in wherever a `signed-in` file says so. */
@@ -70,6 +71,7 @@ beforeEach(() => {
   process.env["RURI_CONFIG_DIR"] = path.join(root, "config");
   process.env["RURI_CLAUDE_CLI"] = standInClaude();
   process.env["RURI_CODEX_CLI"] = "";
+  process.env["RURI_AGY_CLI"] = "";
   resetAccountStatuses();
 });
 afterEach(() => {
@@ -139,6 +141,30 @@ describe("who each account is signed in as", () => {
     });
     // the default's home has no sign-in, and no Codex to ask
     expect(accountInfos().find((a) => a.id === "codex")?.signedIn).toBe(false);
+  });
+
+  test("Antigravity reports sign-in status through agy login --status", async () => {
+    const cli = path.join(root, "bin", "agy");
+    fs.mkdirSync(path.dirname(cli), { recursive: true });
+    fs.writeFileSync(
+      cli,
+      `#!/bin/sh
+if [ "$1 $2" = "login --status" ]; then
+  echo "Signed in as user@example.com (Google OAuth)."
+  exit 0
+fi
+exit 1
+`,
+      { mode: 0o755 },
+    );
+    process.env["RURI_AGY_CLI"] = cli;
+    await refreshAccount("antigravity");
+    expect(accountInfos().find((a) => a.id === "antigravity")).toMatchObject({
+      signedIn: true,
+      who: "user@example.com",
+      usage: "antigravity",
+    });
+    expect(signInCommand("antigravity")).toEqual({ command: `'${cli}' login && exit` });
   });
 });
 

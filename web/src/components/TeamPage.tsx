@@ -305,7 +305,9 @@ function OutsideChats({ project }: { project: Project }) {
               }}
             >
               <span className={`recent-tag ${item.provider}`}>
-                {item.provider === "claude" ? "cc" : "cx"}
+                {({ claude: "cc", codex: "cx", antigravity: "ag", opencode: "oc", gemini: "gm" } as Record<string, string>)[
+                  item.provider
+                ] ?? String(item.provider).slice(0, 2)}
               </span>
               <span className="project-name">{item.title}</span>
             </div>

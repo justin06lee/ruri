@@ -21,11 +21,41 @@ struct AccountMenu: View {
 
     private var accounts: [StatusAccount] { model.report?.accounts ?? [] }
 
-    /// The harness whose account the button names: the one the chat's
-    /// model runs on — Claude's for a project, and until the Mac says.
+    /// Ordered distinct providers present in `accounts`.
+    private var providers: [String] {
+        var seen: Set<String> = []
+        return accounts.compactMap { account in
+            seen.insert(account.provider).inserted ? account.provider : nil
+        }
+    }
+
+    /// Providers that have more than one account to pick between.
+    private var switchableProviders: [String] {
+        providers.filter { provider in accounts.filter { $0.provider == provider }.count > 1 }
+    }
+
+    /// The harness whose account the button names: the one the chat's (or
+    /// project lead's) model runs on — falling back to the first harness with
+    /// accounts rather than assuming Claude.
     private var harness: String {
-        guard let chat, let on = model.report?.model(of: chat) else { return "claude" }
-        return on.harness ?? "claude"
+        if let chat {
+            if let on = model.report?.model(of: chat) {
+                return on.harness ?? StatusModel.inferHarness(on.id)
+            }
+            if let id = model.report?.chat(chat)?.model {
+                return StatusModel.inferHarness(id)
+            }
+        } else if let leadId = project.lead?.id {
+            if let on = model.report?.model(of: leadId), let h = on.harness,
+               accounts.contains(where: { $0.provider == h }) {
+                return h
+            }
+            if let id = project.lead?.model {
+                let inferred = StatusModel.inferHarness(id)
+                if accounts.contains(where: { $0.provider == inferred }) { return inferred }
+            }
+        }
+        return providers.first ?? "claude"
     }
 
     /// The account the project runs a harness on: its pick while that is
@@ -59,33 +89,30 @@ struct AccountMenu: View {
     }
 
     var body: some View {
-        if let macId = project.macId, let shown = current(harness) {
+        if let macId = project.macId, let shown = current(harness), !switchableProviders.isEmpty {
             let full = (model.report?.usage(of: shown.id)?.fullest?.percent ?? 0) >= 90
             Menu {
-                ForEach(["claude", "codex"], id: \.self) { provider in
+                ForEach(switchableProviders, id: \.self) { provider in
                     let theirs = accounts.filter { $0.provider == provider }
-                    // a harness with one account has nothing to pick between
-                    if theirs.count > 1 {
-                        Section(Self.heading(provider, chat: chat != nil)) {
-                            ForEach(theirs) { account in
-                                Button {
-                                    pick(account, macId: macId)
-                                } label: {
-                                    if account.id == current(provider)?.id {
-                                        Label {
-                                            Text(account.name)
-                                            Text(detail(account))
-                                        } icon: {
-                                            Image(systemName: "checkmark")
-                                        }
-                                    } else {
+                    Section(Self.heading(provider, chat: chat != nil)) {
+                        ForEach(theirs) { account in
+                            Button {
+                                pick(account, macId: macId)
+                            } label: {
+                                if account.id == current(provider)?.id {
+                                    Label {
                                         Text(account.name)
                                         Text(detail(account))
+                                    } icon: {
+                                        Image(systemName: "checkmark")
                                     }
+                                } else {
+                                    Text(account.name)
+                                    Text(detail(account))
                                 }
-                                .disabled(account.signedIn == false)
-                                .accessibilityIdentifier("account.\(account.id)")
                             }
+                            .disabled(account.signedIn == false)
+                            .accessibilityIdentifier("account.\(account.id)")
                         }
                     }
                 }
@@ -101,7 +128,7 @@ struct AccountMenu: View {
     }
 
     static func heading(_ provider: String, chat: Bool) -> String {
-        let harness = provider == "claude" ? "Claude" : "Codex"
+        let harness = StatusModel.harnessName(provider)
         return chat ? "\(harness) account for this chat" : "\(harness) account for the project"
     }
 }

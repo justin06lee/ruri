@@ -5,7 +5,7 @@
  * how big each part is, and draws what these return.
  */
 import stringWidth from "string-width";
-import { HOME_ID, type QueuedPrompt } from "../../shared/protocol";
+import { HOME_ID, limitsForModel, usageKey, type QueuedPrompt } from "../../shared/protocol";
 import { accountLine, NEARLY_FULL, usageWord, windowsOf } from "../../web/src/lib/accounts";
 import { score } from "../../web/src/lib/fuzzy";
 import { compact, fit, pad, span } from "./rows";
@@ -25,8 +25,10 @@ export function gauges(s: Screen, controls: Controls): string {
   const context = s.contexts[s.activeId];
   if (context && context.window > 0) parts.push(percent("ctx", (context.tokens / context.window) * 100));
   if (controls.local) parts.push(paint.soft(`local · ${controls.local}`));
-  else if (controls.account) {
-    for (const w of windowsOf(s.usage[controls.account.usage])) parts.push(percent(w.label, w.percent));
+  else {
+    const key = controls.account?.usage ?? usageKey(controls.provider);
+    const activeLimits = limitsForModel(s.usage[key], controls.model, controls.modelLabel);
+    for (const w of windowsOf(activeLimits)) parts.push(percent(w.label, w.percent));
   }
   return parts.join(paint.soft(" · "));
 }

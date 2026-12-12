@@ -322,16 +322,24 @@ export function StatisticsPage() {
       // with more than one of a harness's accounts read, each says which
       const name = usageName(accounts, usage, provider);
       const lead = many ? `${name} · ` : "";
-      const add = (name: string, percent: number | undefined, at: number | undefined) => {
+      const add = (label: string, percent: number | undefined, at: number | undefined, keySuffix = label) => {
         if (percent === undefined) return;
         out.push({
-          key: `${provider}-${name}`,
-          label: `${lead}${name}`,
+          key: `${provider}-${keySuffix}`,
+          label: `${lead}${label}`,
           percent,
           ...(at !== undefined ? { resets: `back ${backIn(at)}` } : {}),
-          title: `${Math.round(percent)}% of the ${name} window used`,
+          title: `${Math.round(percent)}% of the ${label} window used`,
         });
       };
+      if (limit.groups && limit.groups.length > 1) {
+        for (const g of limit.groups) {
+          const pool = g.name.toLowerCase();
+          add(`${pool} · 5-hour`, g.fiveHour, g.resets?.fiveHour, `${g.id}-5h`);
+          add(`${pool} · weekly`, g.weekly, g.resets?.weekly, `${g.id}-weekly`);
+        }
+        continue;
+      }
       add("5-hour", limit.fiveHour, limit.resets?.fiveHour);
       add("weekly", limit.weekly, limit.resets?.weekly);
       if (limit.scoped) {

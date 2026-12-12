@@ -566,8 +566,12 @@ export function uninstallPlugin(harness: IntegrationHarness, id: string): Promis
   );
 }
 
-export function setPluginEnabled(id: string, enabled: boolean): Promise<ChangeResult> {
-  return change("claude", ["plugin", enabled ? "enable" : "disable", id], `${id} ${enabled ? "on" : "off"}`);
+export function setPluginEnabled(
+  id: string,
+  enabled: boolean,
+  harness: IntegrationHarness = "claude",
+): Promise<ChangeResult> {
+  return change(harness, ["plugin", enabled ? "enable" : "disable", id], `${id} ${enabled ? "on" : "off"}`);
 }
 
 export function addMarketplace(harness: IntegrationHarness, source: string): Promise<ChangeResult> {

@@ -99,8 +99,8 @@ struct StatusProject: Codable, Hashable, Sendable, Identifiable {
     /// How the Mac knows it (asked for with ?ids=1): what the sidebar's
     /// layout names it by.
     var macId: String?
-    /// The account it runs each harness on, by harness ("claude", "codex"),
-    /// from a Mac that has accounts (with ?ids=1).
+    /// The account it runs each harness on, by harness ("claude", "codex",
+    /// "antigravity", …), from a Mac that has accounts (with ?ids=1).
     var accounts: [String: String]?
 
     var id: String { name }
@@ -114,9 +114,9 @@ struct StatusProject: Codable, Hashable, Sendable, Identifiable {
 /// A sign-in a harness can run on, as the Mac's Accounts page lists it.
 struct StatusAccount: Codable, Hashable, Sendable, Identifiable {
     var id: String
-    /// What the user calls it: "Work", "Personal".
+    /// What the user calls it: "Work", "Personal", "Antigravity".
     var name: String
-    /// "claude" or "codex".
+    /// Harness id: "claude", "codex", "antigravity", …
     var provider: String
     /// Unset until the Mac has looked.
     var signedIn: Bool?
@@ -154,6 +154,26 @@ struct StatusModel: Codable, Hashable, Sendable, Identifiable {
     static func word(_ effort: String) -> String {
         effort == "xhigh" ? "XHigh" : effort.prefix(1).uppercased() + effort.dropFirst()
     }
+
+    /// Display name for any harness id ("claude" -> "Claude", "antigravity" -> "Antigravity").
+    static func harnessName(_ provider: String) -> String {
+        switch provider {
+        case "claude", "claude-acp": "Claude"
+        case "codex", "codex-acp": "Codex"
+        case "antigravity": "Antigravity"
+        case "opencode": "OpenCode"
+        case "gemini": "Gemini"
+        default: provider.isEmpty ? "Claude" : provider.prefix(1).uppercased() + provider.dropFirst()
+        }
+    }
+
+    /// Infer the harness id from a model id when the catalog hasn't listed it yet.
+    static func inferHarness(_ modelId: String) -> String {
+        if let colon = modelId.firstIndex(of: ":"), colon > modelId.startIndex {
+            return String(modelId[..<colon])
+        }
+        return "claude"
+    }
 }
 
 /// One harness's limits, as the Mac's gauges read them: percent used.
@@ -169,12 +189,14 @@ struct StatusUsage: Codable, Hashable, Sendable, Identifiable {
         var scoped: Date?
     }
 
-    /// "Claude", "Codex" — with the account's name beside it once a
-    /// harness has more than one: "Claude (Personal)".
+    /// "Claude", "Codex", "Antigravity · Gemini" — with the account's name
+    /// beside it once a harness has more than one: "Claude (Personal)".
     var name: String
     /// Whose windows these are: the account's id, and its harness.
     var account: String?
     var provider: String?
+    /// Quota pool id when one account meters model families independently.
+    var group: String?
     var fiveHour: Int?
     var weekly: Int?
     /// The weekly window of the account's premium model.
@@ -182,7 +204,11 @@ struct StatusUsage: Codable, Hashable, Sendable, Identifiable {
     var resets: Resets?
     var at: Date?
 
-    var id: String { account ?? name }
+    var id: String {
+        if let group, let account { return "\(account):\(group)" }
+        if let group { return "\(provider ?? name):\(group)" }
+        return account ?? name
+    }
 
     /// The fullest of its windows, in a word: "Fable 100%".
     var fullest: (label: String, percent: Int)? {
@@ -355,9 +381,11 @@ struct StatusReport: Codable, Hashable, Sendable {
         return groups
     }
 
-    /// An account's limits, when the Mac has a reading of them.
+    /// An account's limits, when the Mac has a reading of them. When an
+    /// account reports multiple quota pools, returns the fullest one.
     func usage(of account: String) -> StatusUsage? {
-        usage?.first { $0.account == account }
+        let matches = usage?.filter { $0.account == account } ?? []
+        return matches.max { ($0.fullest?.percent ?? -1) < ($1.fullest?.percent ?? -1) }
     }
 
     func needs(of project: String) -> [StatusNeed] {

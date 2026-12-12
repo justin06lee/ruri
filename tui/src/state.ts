@@ -13,6 +13,7 @@ import {
   TRANSCRIPT_TAIL,
   keepRecent,
   leadOf,
+  providerOfModel,
   type AccountInfo,
   type BackgroundWork,
   type ContextUsage,
@@ -407,7 +408,7 @@ export function controlsOf(s: State, chatId: string): Controls {
   const effort = efforts.some((e) => e.value === picked)
     ? picked
     : (selected?.defaultEffort ?? efforts[0]?.value ?? picked);
-  const provider = selected?.provider ?? "claude";
+  const provider = providerOfModel(model, s.models);
   return {
     model,
     modelLabel: selected?.displayName ?? (model ? roughName(model) : "…"),

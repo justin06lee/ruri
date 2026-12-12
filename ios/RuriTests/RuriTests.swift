@@ -225,6 +225,37 @@ struct StatusTests {
         #expect(report.usage(of: "personal") == nil)
     }
 
+    @Test func readsMultiPoolAndAnyProviderUsage() throws {
+        let json = """
+            {
+              "computer": "Mac", "at": "2026-12-12T05:00:00.000Z", "needsYou": [],
+              "projects": [],
+              "usage": [
+                { "name": "Antigravity · Gemini", "account": "antigravity", "provider": "antigravity",
+                  "group": "gemini", "fiveHour": 22, "weekly": 17,
+                  "resets": { "fiveHour": "2026-12-12T08:00:00.000Z" } },
+                { "name": "Antigravity · Claude & GPT", "account": "antigravity", "provider": "antigravity",
+                  "group": "3p", "fiveHour": 92, "weekly": 10 },
+                { "name": "Gemini", "provider": "gemini", "fiveHour": 5, "weekly": 12 }
+              ]
+            }
+            """
+        let report = try StatusReport.decoder().decode(StatusReport.self, from: Data(json.utf8))
+        let rows = try #require(report.usage)
+        #expect(rows.count == 3)
+        // every multi-pool row has a distinct SwiftUI id
+        #expect(Set(rows.map(\.id)).count == 3)
+        // usage(of:) returns the fullest pool for the account
+        let agy = try #require(report.usage(of: "antigravity"))
+        #expect(agy.group == "3p")
+        #expect(agy.fullest?.percent == 92)
+        // harness display names work for any provider, not only Claude/Codex
+        #expect(AccountMenu.heading("antigravity", chat: true) == "Antigravity account for this chat")
+        #expect(AccountMenu.heading("opencode", chat: false) == "OpenCode account for the project")
+        #expect(AccountMenu.heading("gemini", chat: false) == "Gemini account for the project")
+        #expect(AccountMenu.heading("custom", chat: true) == "Custom account for this chat")
+    }
+
     @Test func readsModels() throws {
         let json = """
             {

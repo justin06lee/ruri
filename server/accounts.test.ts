@@ -52,6 +52,7 @@ const VARS = [
   "CLAUDE_CONFIG_DIR",
   "RURI_PERSONAL_CLAUDE_DIR",
   "CODEX_HOME",
+  "RURI_ANTIGRAVITY_DIR",
   "RURI_ACCOUNT_HOMES",
   "RURI_CONFIG_DIR",
 ];
@@ -66,6 +67,7 @@ beforeEach(() => {
   process.env["CLAUDE_CONFIG_DIR"] = work;
   process.env["RURI_PERSONAL_CLAUDE_DIR"] = personal;
   process.env["CODEX_HOME"] = path.join(root, "codex");
+  process.env["RURI_ANTIGRAVITY_DIR"] = path.join(root, "antigravity");
   process.env["RURI_ACCOUNT_HOMES"] = path.join(root, "homes");
   // accounts.json of this test's own
   process.env["RURI_CONFIG_DIR"] = path.join(root, "config");
@@ -211,11 +213,12 @@ test("the usage gauges keep each harness's default under its own id", () => {
 });
 
 describe("the accounts ruri knows", () => {
-  test("the built-in three are always there, each in its own folder", () => {
+  test("the built-in accounts are always there, each in its own folder", () => {
     expect(listAccounts().map((a) => [a.id, a.provider, a.dir, a.builtIn])).toEqual([
       ["work", "claude", work, true],
       ["personal", "claude", personal, true],
       ["codex", "codex", path.join(root, "codex"), true],
+      ["antigravity", "antigravity", path.join(root, "antigravity"), true],
     ]);
   });
 
@@ -246,7 +249,7 @@ describe("the accounts ruri knows", () => {
     expect(listAccounts().find((a) => a.id === side.id)?.name).toBe("Spare");
     expect(removeAccount("work")).toBeUndefined();
     expect(removeAccount(side.id)?.id).toBe(side.id);
-    expect(listAccounts().map((a) => a.id)).toEqual(["work", "personal", "codex"]);
+    expect(listAccounts().map((a) => a.id)).toEqual(["work", "personal", "codex", "antigravity"]);
     // its folder, sign-in and all, stays where it was
     expect(fs.existsSync(side.dir)).toBe(true);
   });
@@ -258,7 +261,7 @@ describe("the accounts ruri knows", () => {
     renameAccount("personal", "Brother");
     expect(removeAccount("codex")).toBeUndefined();
     expect(removeAccount("personal")?.name).toBe("Brother");
-    expect(listAccounts().map((a) => a.id)).toEqual(["work", "codex"]);
+    expect(listAccounts().map((a) => a.id)).toEqual(["work", "codex", "antigravity"]);
     expect(findAccount("personal")).toBeUndefined();
     // a project or a chat on it runs on the default from here
     expect(accountOf({ accounts: { claude: "personal" } }, "claude")).toBe("work");
@@ -267,11 +270,11 @@ describe("the accounts ruri knows", () => {
     ).toBe("work");
     // read again, as the next launch would: still off the list
     reloadAccounts();
-    expect(listAccounts().map((a) => a.id)).toEqual(["work", "codex"]);
+    expect(listAccounts().map((a) => a.id)).toEqual(["work", "codex", "antigravity"]);
     // a new account doesn't take its id; one added by its name brings it back
     expect(addAccount("claude", "Personal").id).toBe("personal");
     expect(findAccount("personal")?.builtIn).toBe(true);
-    expect(listAccounts().map((a) => a.id)).toEqual(["work", "personal", "codex"]);
+    expect(listAccounts().map((a) => a.id)).toEqual(["work", "personal", "codex", "antigravity"]);
   });
 
   test("a turn stopped for want of a sign-in says which account and what to do", () => {
@@ -307,6 +310,7 @@ describe("the accounts ruri knows", () => {
     expect(channelAccounts(project, { accounts: { claude: side.id } })).toEqual({
       claude: side.id,
       codex: "codex",
+      antigravity: "antigravity",
     });
     removeAccount(side.id);
     expect(chatAccountOf(project, { accounts: { claude: side.id } }, "claude")).toBe("personal");

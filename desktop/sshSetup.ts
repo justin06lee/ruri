@@ -162,7 +162,7 @@ BODY=$(printf '%s\\n' "$OUT" | sed '$d')
 [ "$CODE" = 404 ] && fail too-old "The ruri on $HOST is older than this one — update it there."
 [ "$CODE" = 200 ] || fail pair-failed "$HOST would not pair ($CODE): $BODY"
 HARNESSES=""
-for h in claude codex opencode gemini; do command -v $h >/dev/null 2>&1 && HARNESSES="$HARNESSES $h"; done
+for h in claude codex agy opencode gemini; do command -v $h >/dev/null 2>&1 && HARNESSES="$HARNESSES $h"; done
 printf 'RURI-HARNESSES%s\\n' "$HARNESSES"
 printf 'RURI-RESULT %s\\n' "$BODY"
 `;

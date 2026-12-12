@@ -96,15 +96,30 @@ extension StatusReport {
                 fiveHour: 12, weekly: 31, scoped: .init(label: "Fable", percent: 41), at: now
             ),
             StatusUsage(name: "Codex", account: "codex", provider: "codex", fiveHour: 3, weekly: 41, at: now),
+            StatusUsage(
+                name: "Antigravity · Gemini", account: "antigravity", provider: "antigravity", group: "gemini",
+                fiveHour: 2, weekly: 8,
+                resets: .init(fiveHour: now.addingTimeInterval(10_800), weekly: now.addingTimeInterval(5 * 86_400)),
+                at: now
+            ),
+            StatusUsage(
+                name: "Antigravity · Claude & GPT", account: "antigravity", provider: "antigravity", group: "3p",
+                fiveHour: 0, weekly: 0, at: now
+            ),
         ]
         report.accounts = [
             StatusAccount(id: "work", name: "Work", provider: "claude", signedIn: true, who: "me@work.dev"),
             StatusAccount(id: "personal", name: "Personal", provider: "claude", signedIn: true, who: "me@home.dev"),
             StatusAccount(id: "side", name: "Side gig", provider: "claude", signedIn: false),
             StatusAccount(id: "codex", name: "Codex", provider: "codex", signedIn: true, who: "me@home.dev"),
+            StatusAccount(id: "antigravity", name: "Antigravity", provider: "antigravity", signedIn: true, who: "me@home.dev"),
         ]
         for at in report.projects.indices {
-            report.projects[at].accounts = ["claude": report.projects[at].name == "garden" ? "personal" : "work", "codex": "codex"]
+            report.projects[at].accounts = [
+                "claude": report.projects[at].name == "garden" ? "personal" : "work",
+                "codex": "codex",
+                "antigravity": "antigravity",
+            ]
         }
         report.models = [
             StatusModel(
@@ -118,6 +133,10 @@ extension StatusReport {
             StatusModel(
                 id: "codex:gpt-5.6-sol", name: "GPT-5.6-Sol", provider: "Codex", harness: "codex",
                 efforts: ["low", "medium", "high"], defaultEffort: "medium"
+            ),
+            StatusModel(
+                id: "antigravity:gemini-4-neon-high", name: "Gemini 4 Neon (High)", provider: "Antigravity",
+                harness: "antigravity", efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "high"
             ),
             StatusModel(
                 id: "opencode:ollama/bonsai-2:latest", name: "bonsai-2:latest", provider: "Ollama",

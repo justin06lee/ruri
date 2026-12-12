@@ -27,20 +27,22 @@ private struct UsageRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(harness.name)
-                .font(.ruri(.subheadline, .medium))
-                .foregroundStyle(palette.ink)
-            HStack(alignment: .top, spacing: 14) {
-                ForEach(gauges, id: \.label) { gauge in
-                    Gauge(label: gauge.label, percent: gauge.percent, resets: gauge.resets)
+        if !gauges.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(harness.name)
+                    .font(.ruri(.subheadline, .medium))
+                    .foregroundStyle(palette.ink)
+                HStack(alignment: .top, spacing: 14) {
+                    ForEach(gauges, id: \.label) { gauge in
+                        Gauge(label: gauge.label, percent: gauge.percent, resets: gauge.resets)
+                    }
                 }
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
     }
 }
 

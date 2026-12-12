@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { WebSocket } from "ws";
-import { ideaDraftKey, type Project, type ServerMessage } from "../../shared/protocol.js";
+import { harnessLabel, ideaDraftKey, type Project, type ServerMessage } from "../../shared/protocol.js";
 import {
   adoptShared,
   pushSheet,
@@ -388,7 +388,7 @@ export const projectHandlers = {
     if (!project) throw new Error("unknown project");
     const imported = importRecent(project, msg.id);
     if (!imported) throw new Error("that session's file is gone");
-    const harness = imported.provider === "claude" ? "Claude Code" : "Codex";
+    const harness = imported.provider === "claude" ? "Claude Code" : harnessLabel(imported.provider);
     const opening = imported.events.find((e) => e.kind === "user");
     const began = opening?.kind === "user" ? titleOf(opening.text) : "";
     const fresh = ctx.store.addMember(project.id, {
@@ -416,7 +416,7 @@ export const projectHandlers = {
         ws.send(
           JSON.stringify({
             type: "error",
-            message: `brought the ${imported.provider === "claude" ? "Claude" : "Codex"} chat in — this project runs on a different harness, so the next prompt continues from a brief of it rather than resuming it`,
+            message: `brought the ${harnessLabel(imported.provider)} chat in — this project runs on a different harness, so the next prompt continues from a brief of it rather than resuming it`,
           } satisfies ServerMessage),
         );
       }

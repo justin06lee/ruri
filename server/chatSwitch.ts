@@ -16,7 +16,10 @@
 import { WebSocket } from "ws";
 import {
   ACCOUNT_PROVIDERS,
+  harnessLabel,
   isAccountProvider,
+  limitsForModel,
+  matchingUsageGroup,
   usageKey,
   type AccountProvider,
   type ModelChoice,
@@ -158,6 +161,18 @@ function windowWords(
 /** An account's windows, in a line — or that none has been read. */
 export function limitsWords(limits: UsageLimits | undefined, now = Date.now()): string {
   if (!limits) return "no reading of its limits yet";
+  if (limits.groups && limits.groups.length > 1) {
+    const parts = limits.groups
+      .map((g) => {
+        const w = [
+          ...windowWords("5-hour", g.fiveHour, g.resets?.fiveHour, now),
+          ...windowWords("weekly", g.weekly, g.resets?.weekly, now),
+        ];
+        return w.length ? `${g.name}: ${w.join("; ")}` : "";
+      })
+      .filter(Boolean);
+    if (parts.length) return parts.join(" | ");
+  }
   const said = [
     ...windowWords("5-hour", limits.fiveHour, limits.resets?.fiveHour, now),
     ...windowWords("weekly", limits.weekly, limits.resets?.weekly, now),
@@ -179,7 +194,10 @@ export function spent(limits: UsageLimits | undefined): { all: boolean; scoped?:
 
 /** Whether a model would run on an account, as far as its windows say. */
 export function roomFor(limits: UsageLimits | undefined, model: ModelChoice | string): boolean {
-  const gone = spent(limits);
+  const id = typeof model === "string" ? model : model.value;
+  const display = typeof model === "string" ? undefined : model.displayName;
+  const effective = limitsForModel(limits, id, display);
+  const gone = spent(effective);
   if (gone.all) return false;
   if (!gone.scoped) return true;
   const name = typeof model === "string" ? model : `${model.displayName} ${model.value}`;
@@ -219,7 +237,7 @@ export function accountsReport(ctx: ServerContext, channelId: string, now = Date
   for (const provider of ACCOUNT_PROVIDERS) {
     const here = infos.filter((a) => a.provider === provider);
     if (here.length === 0) continue;
-    lines.push("", `${provider === "claude" ? "Claude" : "Codex"}:`);
+    lines.push("", `${harnessLabel(provider)}:`);
     for (const account of here) {
       const who = [account.who, account.plan].filter(Boolean).join(", ");
       const state =
@@ -298,9 +316,9 @@ export function planSwitch(
     if (found.signedIn === false)
       return `${found.name} isn't signed in, so nothing can run on it. Only the user can sign it in (Settings → Accounts). Pick another: list_accounts shows them.`;
     if (!isAccountProvider(harness))
-      return `${modelName(ctx, now)} runs on ${harness}, which has no accounts to pick: leave the account out, or pick a ${found.provider === "claude" ? "Claude" : "Codex"} model with it.`;
+      return `${modelName(ctx, now)} runs on ${harnessLabel(harness)}, which has no accounts to pick: leave the account out, or pick a ${harnessLabel(found.provider)} model with it.`;
     if (found.provider !== harness)
-      return `${found.name} is a ${found.provider === "claude" ? "Claude" : "Codex"} account, and ${modelName(ctx, now)} runs on ${harness === "claude" ? "Claude" : "Codex"}: pick a model of its harness with it, or an account of ${harness === "claude" ? "Claude's" : "Codex's"}.`;
+      return `${found.name} is a ${harnessLabel(found.provider)} account, and ${modelName(ctx, now)} runs on ${harnessLabel(harness)}: pick a model of its harness with it, or an account of ${harnessLabel(harness)}'s.`;
     account = { provider: found.provider, id: found.id };
   }
   if (asked.effort !== undefined) {
@@ -381,14 +399,25 @@ export function limitWords(
       .filter((a) => a.provider === harness && a.signedIn !== false)
       .map((a) => ({ a, limits: limitsOf(ctx, harness, a.id) }))
       .filter(({ a, limits }) => a.id !== account && roomFor(limits, catalogModel ?? model));
-    const scoped = spent(account ? limitsOf(ctx, harness, account) : undefined).scoped;
+    const currentLimits = account ? limitsOf(ctx, harness, account) : undefined;
+    const scoped = spent(currentLimits).scoped;
+    const hitGroup = matchingUsageGroup(currentLimits, model, catalogModel?.displayName);
+    const otherGroup =
+      hitGroup &&
+      currentLimits?.groups?.find(
+        (g) => g.id !== hitGroup.id && (g.fiveHour ?? 0) < FULL && (g.weekly ?? 0) < FULL,
+      );
     lines.push(
       room.length > 0
         ? `Accounts with room for it now: ${room.map(({ a, limits }) => `${a.name} ("${a.id}": ${limitsWords(limits, now)})`).join("; ")}.`
-        : `No other ${harness === "claude" ? "Claude" : "Codex"} account has room for it as far as ruri can tell.`,
+        : `No other ${harnessLabel(harness)} account has room for it as far as ruri can tell.`,
     );
     if (scoped)
       lines.push(`Only its weekly ${scoped} window is spent: another model on the same account runs.`);
+    if (otherGroup)
+      lines.push(
+        `Only its ${hitGroup.name} pool is spent: models in ${otherGroup.name} still have room on this account.`,
+      );
   }
   const handle = ctx.talk.handleOf(chat);
   lines.push(

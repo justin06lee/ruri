@@ -1,10 +1,13 @@
-import type { ModelChoice } from "../../../shared/protocol";
+import { harnessLabel, providerOfModel, type ModelChoice } from "../../../shared/protocol";
 
 /** The name to put on a card asking for permission: the harness the channel
  *  runs on, since it is the one asking — not Claude by default. */
 export function harnessName(models: ModelChoice[], model: string | undefined, fallback: string): string {
-  const choice = models.find((m) => m.value === (model || fallback));
-  return choice?.providerLabel ?? "Claude";
+  const id = model || fallback;
+  const choice = models.find((m) => m.value === id);
+  if (choice?.providerLabel) return choice.providerLabel;
+  if (choice) return "Claude";
+  return harnessLabel(providerOfModel(id, models));
 }
 
 /** "claude-fable-5-1[1m]" → "Fable 5.1": a label for a model id the catalog

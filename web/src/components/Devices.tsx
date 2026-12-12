@@ -510,9 +510,7 @@ function SetUp({ peer, user }: { peer: Peer; user: string }) {
       });
   };
 
-  const missing = outcome?.ok
-    ? ["claude", "codex"].filter((h) => !(outcome.harnesses ?? []).includes(h))
-    : [];
+  const noHarnesses = outcome?.ok && (outcome.harnesses ?? []).length === 0;
 
   return (
     <div className="devices-setup">
@@ -584,8 +582,8 @@ function SetUp({ peer, user }: { peer: Peer; user: string }) {
       {outcome?.ok && (
         <p className="settings-note">
           Paired with {outcome.name} — moving this window there…
-          {missing.length > 0 &&
-            ` ${missing.map((h) => (h === "claude" ? "Claude Code" : "Codex")).join(" and ")} ${missing.length > 1 ? "aren't" : "isn't"} installed on ${outcome.name} yet: install and sign in from a terminal in ruri, which now runs there.`}
+          {noHarnesses &&
+            ` No coding CLI is installed on ${outcome.name} yet: install and sign in to one from a terminal in ruri, which now runs there.`}
         </p>
       )}
 

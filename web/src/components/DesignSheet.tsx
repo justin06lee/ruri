@@ -1,5 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { DesignItem, DesignNote, DesignTokenGroup, DesignVerdict } from "../../../shared/protocol";
+import {
+  harnessLabel,
+  type DesignItem,
+  type DesignNote,
+  type DesignTokenGroup,
+  type DesignVerdict,
+} from "../../../shared/protocol";
 import { send, useRuri } from "../store";
 import { Viewer } from "./Attachments";
 
@@ -408,8 +414,7 @@ function Review({
               key={`${note.at}-${i}`}
               className={`sheet-said${note.author === "you" ? " you" : " agent"}${i < seen ? " seen" : ""}`}
             >
-              <b>{note.author === "you" ? "You" : note.author === "claude" ? "Claude" : note.author}</b>{" "}
-              {note.text}
+              <b>{note.author === "you" ? "You" : harnessLabel(note.author)}</b> {note.text}
               {note.images && note.images.length > 0 && (
                 <div className="sheet-pics">
                   {note.images.map((src) => (

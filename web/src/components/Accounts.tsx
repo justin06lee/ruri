@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import {
   ACCOUNT_PROVIDERS,
   DEFAULT_ACCOUNTS,
+  harnessLabel,
+  supportsMultipleAccounts,
   type AccountInfo,
   type AccountProvider,
 } from "../../../shared/protocol";
@@ -21,13 +23,13 @@ import { LoneShell } from "./Terminal";
  * the chip in its prompt box (AccountPicker), not here.
  */
 
-const HARNESS: Record<AccountProvider, string> = { claude: "Claude", codex: "Codex" };
-
 const ABOUT: Record<AccountProvider, string> = {
   claude:
     "Each is a Claude Code sign-in kept in a folder of its own (its CLAUDE_CONFIG_DIR). Work is Claude Code's own; one you add shares your instructions, settings and skills with it, never the sign-in.",
   codex:
     "Each is a Codex sign-in kept in a folder of its own (its CODEX_HOME). The first is Codex's own; one you add shares your config and instructions with it, never the sign-in.",
+  antigravity:
+    "Your Antigravity (`agy`) sign-in on this machine, with its live Gemini and Claude/GPT quota pools.",
 };
 
 export function Accounts({ shown }: { shown: boolean }) {
@@ -61,30 +63,28 @@ function ProviderAccounts({ provider, accounts }: { provider: AccountProvider; a
     send({ type: "account_add", provider, name: given });
     setName("");
   };
+  const title = harnessLabel(provider);
   return (
-    <FoldList
-      id={`accounts-${provider}`}
-      title={HARNESS[provider]}
-      count={accounts.length}
-      info={ABOUT[provider]}
-    >
+    <FoldList id={`accounts-${provider}`} title={title} count={accounts.length} info={ABOUT[provider]}>
       {accounts.map((a) => (
         <AccountRow key={a.id} account={a} />
       ))}
-      <div className="vault-form account-add">
-        <input
-          placeholder={`Another ${HARNESS[provider]} account — what will you call it?`}
-          value={name}
-          maxLength={64}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") add();
-          }}
-        />
-        <button className="ghost" disabled={!name.trim()} onClick={add}>
-          Add
-        </button>
-      </div>
+      {supportsMultipleAccounts(provider) && (
+        <div className="vault-form account-add">
+          <input
+            placeholder={`Another ${title} account — what will you call it?`}
+            value={name}
+            maxLength={64}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") add();
+            }}
+          />
+          <button className="ghost" disabled={!name.trim()} onClick={add}>
+            Add
+          </button>
+        </div>
+      )}
     </FoldList>
   );
 }

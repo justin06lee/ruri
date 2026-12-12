@@ -96,13 +96,21 @@ export interface Window {
 }
 
 /** An account's windows that have a reading: 5 hours, the week, and the
- *  premium model's week when the harness has one. */
+ *  premium model's week when the harness has one — or each pool's windows
+ *  when a harness reports separate quota pools (`groups`). */
 export function windowsOf(limits: UsageLimits | undefined): Window[] {
   if (!limits) return [];
   const out: Window[] = [];
   const add = (key: string, label: string, percent: number | undefined, resets: number | undefined) => {
     if (percent !== undefined) out.push({ key, label, percent, ...(resets !== undefined ? { resets } : {}) });
   };
+  if (limits.groups && limits.groups.length > 1) {
+    for (const g of limits.groups) {
+      add(`${g.id}-fiveHour`, `${g.name} 5h`, g.fiveHour, g.resets?.fiveHour);
+      add(`${g.id}-weekly`, `${g.name} week`, g.weekly, g.resets?.weekly);
+    }
+    return out;
+  }
   add("fiveHour", "5h", limits.fiveHour, limits.resets?.fiveHour);
   add("weekly", "week", limits.weekly, limits.resets?.weekly);
   if (limits.scoped) add("scoped", limits.scoped.label, limits.scoped.percent, limits.resets?.scoped);

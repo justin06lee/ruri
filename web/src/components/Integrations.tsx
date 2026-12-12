@@ -86,7 +86,7 @@ export function Integrations() {
 
   return (
     <div className="integrations">
-      <p className="settings-note grants-note">MCP servers and plugins for Claude Code and Codex.</p>
+      <p className="settings-note grants-note">MCP servers and plugins for your installed coding CLIs.</p>
       <div className="int-for">
         <span className="settings-label">For</span>
         <select value={projectId} onChange={(e) => setProjectId(e.target.value)}>
@@ -230,12 +230,14 @@ function PluginLine({
           {plugin.scope && plugin.scope !== "user" ? ` · ${plugin.scope}` : ""}
         </span>
       </span>
-      {plugin.harness === "claude" && (
-        <span className="int-switch" title="Load it in new Claude sessions">
+      {(plugin.harness === "claude" || plugin.harness === "antigravity") && (
+        <span className="int-switch" title={`Load it in new ${HARNESS[plugin.harness]} sessions`}>
           <Switch
             on={plugin.enabled !== false}
-            label={`Load ${plugin.name} in new Claude sessions`}
-            onChange={(on) => onAct({ type: "plugin_enable", id: plugin.id, enabled: on })}
+            label={`Load ${plugin.name} in new ${HARNESS[plugin.harness]} sessions`}
+            onChange={(on) =>
+              onAct({ type: "plugin_enable", harness: plugin.harness, id: plugin.id, enabled: on })
+            }
           />
         </span>
       )}

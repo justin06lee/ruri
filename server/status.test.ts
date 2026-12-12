@@ -314,11 +314,81 @@ describe("the status report", () => {
       ["work", "claude"],
       ["personal", "claude"],
       ["codex", "codex"],
+      ["antigravity", "antigravity"],
     ]);
-    expect(withIds.projects[0]!.accounts).toEqual({ claude: "work", codex: "codex" });
+    expect(withIds.projects[0]!.accounts).toEqual({
+      claude: "work",
+      codex: "codex",
+      antigravity: "antigravity",
+    });
     // each chat with the account it runs on: its own, else its project's
-    expect(withIds.projects[0]!.lead?.accounts).toEqual({ claude: "work", codex: "codex" });
+    expect(withIds.projects[0]!.lead?.accounts).toEqual({
+      claude: "work",
+      codex: "codex",
+      antigravity: "antigravity",
+    });
     expect(plain.projects[0]!.lead?.accounts).toBeUndefined();
+  });
+
+  test("multi-pool Antigravity and non-account harnesses surface on the phone Limits card", () => {
+    const w = world();
+    const at = Date.UTC(2026, 11, 12, 5, 0);
+    (w.ctx as unknown as { usage: { limits: Record<string, UsageLimits> } }).usage = {
+      limits: {
+        antigravity: {
+          fiveHour: 22,
+          weekly: 17,
+          groups: [
+            {
+              id: "gemini",
+              name: "Gemini",
+              models: ["Gemini 4 Neon"],
+              fiveHour: 22,
+              weekly: 17,
+              resets: { fiveHour: at + 3_600_000 },
+            },
+            {
+              id: "3p",
+              name: "Claude & GPT",
+              models: ["Claude Opus 5.5"],
+              fiveHour: 0,
+              weekly: 5,
+            },
+          ],
+          at,
+        },
+        gemini: { fiveHour: 40, weekly: 10, at },
+      },
+    };
+    const usage = statusReport(w.ctx, { now: w.now() }).usage!;
+    expect(usage).toEqual([
+      {
+        name: "Antigravity · Gemini",
+        account: "antigravity",
+        provider: "antigravity",
+        group: "gemini",
+        fiveHour: 22,
+        weekly: 17,
+        resets: { fiveHour: "2026-12-12T06:00:00.000Z" },
+        at: "2026-12-12T05:00:00.000Z",
+      },
+      {
+        name: "Antigravity · Claude & GPT",
+        account: "antigravity",
+        provider: "antigravity",
+        group: "3p",
+        fiveHour: 0,
+        weekly: 5,
+        at: "2026-12-12T05:00:00.000Z",
+      },
+      {
+        name: "Gemini",
+        provider: "gemini",
+        fiveHour: 40,
+        weekly: 10,
+        at: "2026-12-12T05:00:00.000Z",
+      },
+    ]);
   });
 
   test("with ids, the models a chat can be put on, and the one each chat is on", () => {

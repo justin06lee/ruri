@@ -46,7 +46,11 @@ export function PromptRail({
   // one prompt is nowhere to jump to
   if (prompts.length < 2) return null;
   const show = (index: number, line: HTMLElement) => {
-    const y = line.offsetTop - (rail.current?.scrollTop ?? 0) + line.offsetHeight / 2;
+    const track = rail.current;
+    const raw = line.offsetTop - (track?.scrollTop ?? 0) + line.offsetHeight / 2;
+    const maxH = track?.clientHeight ?? 0;
+    // Keep the tooltip vertically bounded so top/bottom marks never clip it.
+    const y = maxH > 56 ? Math.min(Math.max(raw, 28), maxH - 28) : raw;
     setHover({ index, y });
   };
   const preview = last ? prompts[last.index] : undefined;
@@ -96,7 +100,7 @@ export function PromptRail({
           aria-hidden="true"
           style={{ top: last.y }}
         >
-          {preview.label}
+          <span className="prompt-rail-preview-text">{preview.label}</span>
         </div>
       )}
     </nav>

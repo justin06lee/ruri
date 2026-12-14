@@ -1,4 +1,5 @@
-import { memo, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { clipPrompt } from "../../../shared/promptText";
 import {
   excerpt,
   handoffNote,
@@ -49,7 +50,7 @@ export function turnExcerpts(turn: Turn): { prompt: string; reply: string } {
     if (event.kind === "assistant" && event.text.trim()) reply = event.text;
   }
   return {
-    prompt: excerpt(head?.kind === "user" ? head.text : "", PROMPT_EXCERPT),
+    prompt: head?.kind === "user" ? clipPrompt(head.text, PROMPT_EXCERPT) : "",
     reply: excerpt(unmarked(reply), REPLY_EXCERPT),
   };
 }
@@ -168,6 +169,46 @@ function OpenHalf({
   );
 }
 
+/** Glass circle button under a finished reply: copies the turn's reply
+ *  markdown to the clipboard with a quick checkmark confirmation. */
+function CopyReply({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  return (
+    <button
+      type="button"
+      className={`reply-action-btn${copied ? " copied" : ""}`}
+      aria-label={copied ? "Copied" : "Copy reply"}
+      title={copied ? "Copied" : "Copy reply"}
+      onClick={() => {
+        void navigator.clipboard?.writeText(text).then(() => {
+          setCopied(true);
+          window.clearTimeout(timer.current);
+          timer.current = window.setTimeout(() => setCopied(false), 1600);
+        });
+      }}
+    >
+      {copied ? (
+        <Icon d="M20 6L9 17l-5-5" />
+      ) : (
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden
+        >
+          <rect x="9" y="9" width="13" height="13" rx="2" />
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+        </svg>
+      )}
+    </button>
+  );
+}
+
 /**
  * One exchange, each half on its own. A half is either shown in full or
  * folded to its recall note, laid out like the chat either way: the
@@ -241,6 +282,16 @@ export const Exchange = memo(function Exchange({
   const view = (event: TranscriptEvent) => (
     <EventView key={event.id} event={event} project={project} channelId={channelId} onRewind={onRewind} />
   );
+  const replyText = rest
+    ? rest
+        .filter(
+          (e): e is Extract<TranscriptEvent, { kind: "assistant" }> =>
+            e.kind === "assistant" && !!e.text.trim(),
+        )
+        .map((e) => e.text.trim())
+        .join("\n\n")
+    : "";
+  const replyDone = rest ? rest.some((e) => e.kind === "result") : false;
   return (
     <div className={`turn${folded ? " folded" : ""}${far ? " far" : ""}`} data-turn={turnId}>
       {!folded && foldable && (
@@ -295,6 +346,11 @@ export const Exchange = memo(function Exchange({
         </NoteHalf>
       ) : null}
       {rest && channelId && <ChangesCard events={rest} channelId={channelId} />}
+      {replyDone && replyText && (
+        <div className="reply-actions">
+          <CopyReply text={replyText} />
+        </div>
+      )}
       {!(head && rest) && (
         <button
           className="folded-open"

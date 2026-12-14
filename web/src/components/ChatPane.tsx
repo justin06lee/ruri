@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { clipPrompt } from "../../../shared/promptText";
 import { HOME_ID, leadOf, type Project, type TranscriptEvent } from "../../../shared/protocol";
 import { beat } from "../lib/beat";
 import { StreamingMarkdown } from "../markdown";
@@ -31,6 +32,7 @@ import { AskCard } from "./PermissionBanner";
 import { QueuedList, QueueStandby } from "./Queue";
 import { RapidBar, type RapidFire } from "./RapidFire";
 import { PromptRail } from "./PromptRail";
+import { SidebarToggle } from "./SidebarToggle";
 import { SelectionFlags } from "./Selection";
 import { Sketch, type SketchBackground } from "./Sketch";
 import { Skills } from "./Skills";
@@ -868,47 +870,50 @@ function ChatView({
           : page === "team"
             ? "Team"
             : null;
-  const header = !isHome && (
+  const header = !isHome ? (
     <header className="chat-header">
-      {isLead && pageName ? (
-        // a page of the project's own: its title is the project's, and it
-        // goes back to the chat — no second heading naming the page
-        <div className="chat-id">
-          <button
-            type="button"
-            className="chat-title chat-title-link"
-            title={`Back to ${project.name}`}
-            onClick={() => (agentsOpen ? closeAgent() : setPage("chat"))}
-          >
-            {project.name}
-          </button>
-        </div>
-      ) : isLead ? (
-        <div className="chat-id">
-          <div className="chat-title">{project.name}</div>
-          {/* a folder's agent: the folder's chat, over every project in it */}
-          {project.folderAgent && (
-            <div className="chat-role">folder agent · minds every project in this folder</div>
-          )}
-        </div>
-      ) : (
-        <div className="chat-id seat">
-          <button
-            className="ghost chat-back"
-            title={`Back to ${project.name}'s lead`}
-            onClick={() => seat.leadId && useRuri.getState().setActive(seat.leadId)}
-          >
-            <Icon d="M15 18l-6-6 6-6" />
-            {project.name}
-          </button>
-          <div className="chat-title">{seatName}</div>
-          <div className="chat-role" title={seat.liaison ? undefined : seat.duty || undefined}>
-            {seat.liaison
-              ? `liaison of ${project.name} · other projects’ agents reach it`
-              : `teammate of ${project.name}${seat.duty ? ` · ${seat.duty}` : ""}`}
+      <div className="chat-header-left">
+        <SidebarToggle />
+        {isLead && pageName ? (
+          // a page of the project's own: its title is the project's, and it
+          // goes back to the chat — no second heading naming the page
+          <div className="chat-id">
+            <button
+              type="button"
+              className="chat-title chat-title-link"
+              title={`Back to ${project.name}`}
+              onClick={() => (agentsOpen ? closeAgent() : setPage("chat"))}
+            >
+              {project.name}
+            </button>
           </div>
-        </div>
-      )}
+        ) : isLead ? (
+          <div className="chat-id">
+            <div className="chat-title">{project.name}</div>
+            {/* a folder's agent: the folder's chat, over every project in it */}
+            {project.folderAgent && (
+              <div className="chat-role">folder agent · minds every project in this folder</div>
+            )}
+          </div>
+        ) : (
+          <div className="chat-id seat">
+            <button
+              className="ghost chat-back"
+              title={`Back to ${project.name}'s lead`}
+              onClick={() => seat.leadId && useRuri.getState().setActive(seat.leadId)}
+            >
+              <Icon d="M15 18l-6-6 6-6" />
+              {project.name}
+            </button>
+            <div className="chat-title">{seatName}</div>
+            <div className="chat-role" title={seat.liaison ? undefined : seat.duty || undefined}>
+              {seat.liaison
+                ? `liaison of ${project.name} · other projects’ agents reach it`
+                : `teammate of ${project.name}${seat.duty ? ` · ${seat.duty}` : ""}`}
+            </div>
+          </div>
+        )}
+      </div>
       {seat.watched && (
         // midna's to set and unset (set_chat_watch): only a word here
         <div className="chat-watch" title="midna hears when this chat is done or waiting on you">
@@ -969,6 +974,8 @@ function ChatView({
         />
       </div>
     </header>
+  ) : (
+    <SidebarToggle floating />
   );
 
   // Home's tab strip steps aside while a pad is open (styles.css)
@@ -1259,11 +1266,7 @@ function ChatView({
               }}
             >
               <div className="confirm-title">Rewind to this prompt?</div>
-              <div className="confirm-quote">
-                {rewindTarget.text.length > 240
-                  ? `${rewindTarget.text.slice(0, 240).trimEnd()}…`
-                  : rewindTarget.text}
-              </div>
+              <div className="confirm-quote">{clipPrompt(rewindTarget.text, 240, rewindTarget.text)}</div>
               <div className="confirm-body">
                 {claudeRoute || providerRoute === "codex"
                   ? "The conversation goes back to the moment before this prompt ran — everything after it is discarded."

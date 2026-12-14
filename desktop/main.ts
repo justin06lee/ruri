@@ -10,6 +10,7 @@ import {
   dialog,
   ipcMain,
   Menu,
+  nativeTheme,
   screen,
   session,
   shell,
@@ -244,7 +245,7 @@ function createWindow(target: Target): BrowserWindow {
     height: 850,
     minWidth: 880,
     minHeight: 560,
-    backgroundColor: "#f6f1e6",
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#0a0a09" : "#f8f7f2",
     // the peek band is the title bar on macOS, under the traffic lights; a
     // Linux desktop keeps its own title bar (a frameless window there has
     // no buttons to close it by, nor the desktop's own look)

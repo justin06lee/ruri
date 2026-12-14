@@ -42,13 +42,33 @@ export const ChangesCard = memo(function ChangesCard({
         </span>
         <span className="diff-added">+{added}</span>
         <span className="diff-removed">−{removed}</span>
+        <button
+          type="button"
+          className="changes-inspect"
+          title="Inspect turn changes in the sidebar"
+          aria-label="Inspect turn changes"
+          onClick={() => show(channelId, files[0]!, files)}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <path d="M14 4v16" />
+          </svg>
+        </button>
       </div>
       {files.map((file) => (
         <button
           key={file.path}
           className={`changes-file${open === file.path ? " open" : ""}`}
           title={`Open ${file.path} in the sidebar`}
-          onClick={() => show(channelId, file)}
+          onClick={() => show(channelId, file, files)}
         >
           <span className="changes-path">{file.path}</span>
           {file.created ? (

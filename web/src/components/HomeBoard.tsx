@@ -17,6 +17,7 @@ import {
   type SessionInfo,
   type TranscriptEvent,
 } from "../../../shared/protocol";
+import { clipPrompt, stripPromptTags } from "../../../shared/promptText";
 import { useRuri, watchBoard } from "../store";
 import { Capped } from "./Capped";
 import { money } from "./figures";
@@ -78,11 +79,14 @@ function lineOf(event: TranscriptEvent): Line | null {
       return { kind: "tool", text: clip(`${event.name} · ${event.summary}`) };
     case "assistant":
       return event.text.trim() ? { kind: "said", text: clip(event.text) } : null;
-    case "user":
+    case "user": {
       // ruri carrying it on after it compacted itself — not the user's
-      return handoffNote(event.text) !== undefined
-        ? { kind: "note", text: "carried on from its handoff note" }
-        : { kind: "you", text: clip(`you: ${event.text}`) };
+      if (handoffNote(event.text) !== undefined) {
+        return { kind: "note", text: "carried on from its handoff note" };
+      }
+      const clean = stripPromptTags(event.text);
+      return clean ? { kind: "you", text: clipPrompt(`you: ${clean}`, LINE_CHARS) } : null;
+    }
     case "result":
       return {
         kind: "done",
@@ -466,9 +470,7 @@ export function ProjectsPage() {
                     {errored} {errored === 1 ? "error" : "errors"}
                   </span>
                 )}
-                {fresh > 0 && (
-                  <span className="st-finished">{fresh} done</span>
-                )}
+                {fresh > 0 && <span className="st-finished">{fresh} done</span>}
                 {live.length === 0 && fresh === 0 && (
                   <span className="st-idle">{projects.length === 0 ? "nothing open" : "all quiet"}</span>
                 )}
@@ -476,11 +478,7 @@ export function ProjectsPage() {
             </div>
           </div>
 
-          {projects.length === 0 && (
-            <div className="board-empty projects-empty">
-              No projects open.
-            </div>
-          )}
+          {projects.length === 0 && <div className="board-empty projects-empty">No projects open.</div>}
 
           {live.length > 0 && (
             <>

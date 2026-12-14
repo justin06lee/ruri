@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { listSessions } from "@anthropic-ai/claude-agent-sdk";
+import { clipPrompt, stripPromptTags } from "../shared/promptText.js";
 import type { Project, RecentSession, TranscriptEvent } from "../shared/protocol.js";
 import {
   claudeHomes,
@@ -38,19 +39,12 @@ const LIST_LIMIT = 24;
  * was nothing of the user's in it at all.
  */
 export function humanText(text: string): string {
-  let t = text.trim();
-  for (;;) {
-    const block = /^<([a-z][\w:-]*)(?:\s[^>]*)?>[^]*?<\/\1>\s*/i.exec(t);
-    if (!block) break;
-    t = t.slice(block[0].length).trimStart();
-  }
-  return t;
+  return stripPromptTags(text);
 }
 
 /** A title the way a person would want it: the first thing said, short. */
 export function titleOf(text: string): string {
-  const flat = humanText(text).replace(/\s+/g, " ").trim();
-  return flat.length > 90 ? `${flat.slice(0, 89).trimEnd()}…` : flat;
+  return clipPrompt(text, 90);
 }
 
 function sameDir(a: string, b: string): boolean {

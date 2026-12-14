@@ -1,7 +1,8 @@
-/** A prompt's words cut to what the prompt rail's preview holds
+import { clipPrompt } from "../../../shared/promptText";
+
+/** A prompt's words cleaned of injected `<ruri:…>` / harness wrappers and
+ *  clipped on a word boundary for the prompt rail's tooltip
  *  (components/PromptRail.tsx). */
 export function railLabel(text: string): string {
-  const flat = text.replace(/\s+/g, " ").trim();
-  if (!flat) return "Prompt";
-  return flat.length > 220 ? `${flat.slice(0, 219)}…` : flat;
+  return clipPrompt(text, 160, "Prompt");
 }

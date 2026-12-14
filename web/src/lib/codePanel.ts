@@ -35,14 +35,23 @@ export function changedFiles(events: readonly TranscriptEvent[]): ChangedFile[] 
   return [...files.values()];
 }
 
-/** The code sidebar (components/CodePanel.tsx): the file it shows, of the
- *  chat it was opened from, or nothing while it is shut. */
+/** The code sidebar (components/CodePanel.tsx): the file it shows and the
+ *  rest of the turn's changed files, of the chat it was opened from, or
+ *  nothing while it is shut. */
 export const useCodePanel = create<{
-  showing: { channelId: string; file: ChangedFile } | null;
-  show(channelId: string, file: ChangedFile): void;
+  showing: { channelId: string; file: ChangedFile; files: ChangedFile[] } | null;
+  show(channelId: string, file: ChangedFile, files?: ChangedFile[]): void;
+  pick(path: string): void;
   close(): void;
 }>((set) => ({
   showing: null,
-  show: (channelId, file) => set({ showing: { channelId, file } }),
+  show: (channelId, file, files) =>
+    set({ showing: { channelId, file, files: files?.length ? files : [file] } }),
+  pick: (path) =>
+    set((state) => {
+      if (!state.showing) return state;
+      const found = state.showing.files.find((f) => f.path === path);
+      return found ? { showing: { ...state.showing, file: found } } : state;
+    }),
   close: () => set({ showing: null }),
 }));

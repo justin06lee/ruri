@@ -6,6 +6,7 @@ import { Settings } from "./components/Settings";
 import { RapidWaiting, useRapidFire } from "./components/RapidFire";
 import { ProjectsPage } from "./components/HomeBoard";
 import { Sidebar } from "./components/Sidebar";
+import { SidebarToggle, useSidebar } from "./components/SidebarToggle";
 import { Switcher } from "./components/Switcher";
 import { prewarmMarkdown } from "./lib/markdownHtml";
 import { connect, useRuri } from "./store";
@@ -97,12 +98,27 @@ export function App() {
   const showing = rapid.on ? rapid.current : undefined;
   const settingsOpen = useRuri((s) => s.settingsOpen);
   const setSettingsOpen = useRuri((s) => s.setSettingsOpen);
+  const sidebarCollapsed = useSidebar((s) => s.collapsed);
+  // ⌘\ (or Ctrl+\) folds the left sidebar smoothly away and brings it back
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key === "\\") {
+        if (useRuri.getState().settingsOpen) return;
+        e.preventDefault();
+        useSidebar.getState().toggle();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   // the projects page takes the pane the way settings does: it is not a
   // chat, and nothing about a chat should be underneath it
   const projectsOpen = useRuri((s) => s.projectsOpen);
 
   return (
-    <div className={`app${settingsOpen ? " settings-open" : ""}`}>
+    <div
+      className={`app${settingsOpen ? " settings-open" : ""}${sidebarCollapsed && !settingsOpen ? " sidebar-collapsed" : ""}`}
+    >
       <Prewarm />
       <Sidebar />
       <Switcher />
@@ -110,6 +126,7 @@ export function App() {
         <Settings onClose={() => setSettingsOpen(false)} />
       ) : projectsOpen ? (
         <main className="chat projects-pane">
+          <SidebarToggle floating />
           <ProjectsPage />
         </main>
       ) : rapid.on && !showing ? (

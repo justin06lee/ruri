@@ -36,12 +36,16 @@ describe("changedFiles", () => {
 });
 
 describe("railLabel", () => {
-  test("a prompt is flattened to one line", () => {
+  test("a prompt is flattened to one line and stripped of <ruri:*> tags", () => {
     expect(railLabel("fix\n\n  the   thing ")).toBe("fix the thing");
+    expect(
+      railLabel("<ruri:context>160k of 1M tokens used (16%).</ruri:context>\nmake the tooltip crisp"),
+    ).toBe("make the tooltip crisp");
   });
-  test("a long one is cut to 220 with an ellipsis, an empty one named", () => {
-    expect(railLabel("x".repeat(300))).toHaveLength(220);
+  test("a long one is cut cleanly with an ellipsis, an empty one named", () => {
+    expect(railLabel("x".repeat(300))).toHaveLength(160);
     expect(railLabel("x".repeat(300)).endsWith("…")).toBe(true);
     expect(railLabel("  ")).toBe("Prompt");
+    expect(railLabel("<ruri:context>160k</ruri:context>")).toBe("Prompt");
   });
 });

@@ -16,6 +16,7 @@
  * card it waits at, else its last reply — server/projectHooks.ts).
  */
 import type * as http from "node:http";
+import { clipPrompt } from "../shared/promptText.js";
 import {
   CARRY_ON,
   ACCOUNT_PROVIDERS,
@@ -77,7 +78,9 @@ function ruris(text: string): boolean {
  *  another agent's message — the last one that wasn't ruri's own. */
 function onWhat(events: TranscriptEvent[]): string | undefined {
   const prompt = events.findLast((event) => event.kind === "user" && !ruris(event.text));
-  return prompt?.kind === "user" && prompt.text.trim() ? line(prompt.text, DOING_CHARS) : undefined;
+  if (prompt?.kind !== "user") return undefined;
+  const cleaned = clipPrompt(prompt.text, DOING_CHARS);
+  return cleaned || undefined;
 }
 
 /** What a chat with no turn running still has going, in a line. */
@@ -182,7 +185,9 @@ function readProject(
       lastWords: trimSummary(hooks?.lastSummary ?? "", WORDS_CHARS),
       ...(ended !== undefined ? { lastActive: iso(ended) } : {}),
       ...(session.watched ? { watched: true as const } : {}),
-      ...(ids ? { id: session.id, accounts: channelAccounts(project, session), ...runsOn(ctx, session.id) } : {}),
+      ...(ids
+        ? { id: session.id, accounts: channelAccounts(project, session), ...runsOn(ctx, session.id) }
+        : {}),
     };
     if (state === "working") working.push(chat);
     if (role === "lead") lead = chat;
@@ -243,9 +248,7 @@ export function statusReport(ctx: ServerContext, opts: { ids?: boolean; now?: nu
     .list()
     .filter((project) => !project.hidden)
     .map((project) => readProject(ctx, project, opts.ids === true, now));
-  read.sort(
-    (a, b) => ORDER[a.project.state] - ORDER[b.project.state] || b.lastActive - a.lastActive,
-  );
+  read.sort((a, b) => ORDER[a.project.state] - ORDER[b.project.state] || b.lastActive - a.lastActive);
   const shown = new Set(read.map((r) => r.id));
   const layout = opts.ids ? shownLayout(ctx, shown) : undefined;
   return {
@@ -263,9 +266,9 @@ export function statusReport(ctx: ServerContext, opts: { ids?: boolean; now?: nu
 /** The model and reasoning level a chat runs on, as its settings stand. */
 function runsOn(ctx: ServerContext, chatId: string): { model?: string; effort?: string } {
   // a stand-in store (the tests') may not say
-  const settings = (ctx.store as Partial<Pick<ServerContext["store"], "effectiveSettings">>).effectiveSettings?.(
-    chatId,
-  );
+  const settings = (
+    ctx.store as Partial<Pick<ServerContext["store"], "effectiveSettings">>
+  ).effectiveSettings?.(chatId);
   return settings ? { model: settings.model, effort: settings.effort } : {};
 }
 

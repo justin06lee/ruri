@@ -319,6 +319,8 @@ struct StatusReport: Codable, Hashable, Sendable {
     var needsYou: [StatusNeed]
     /// Those needing the user first, then stopped, at work, at rest.
     var projects: [StatusProject]
+    /// This computer serves Foresight over the paired connection.
+    var predict: Bool?
     /// With ?ids=1, from a Mac that keeps one: how its sidebar is arranged.
     var sidebar: SidebarLayout?
     /// How much of each account's limits is used.

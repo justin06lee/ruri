@@ -10,6 +10,8 @@ struct MacSheet: View {
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
     @AppStorage(Appearance.key) private var appearance = Appearance.system
+    @AppStorage(PredictionSource.setting) private var prediction = "chat"
+    @AppStorage(PredictionSource.confidence) private var gated = false
     /// The computer asked to be unpaired from.
     @State private var unpairing: PairedMac?
 
@@ -61,6 +63,23 @@ struct MacSheet: View {
                     Text("Computers")
                 } footer: {
                     Text("One is shown at a time; each tells this iPhone of its own projects.")
+                }
+                .formRows(palette)
+                Section {
+                    Picker("Suggestions", selection: $prediction) {
+                        Text("Off").tag("off")
+                        Text("Chat computer").tag("chat")
+                        ForEach(model.macs) { mac in
+                            Text(model.label(mac)).tag(mac.deviceId)
+                        }
+                    }
+                    if prediction != "off" {
+                        Toggle("Only when sure", isOn: $gated)
+                    }
+                } header: {
+                    Text("Foresight")
+                } footer: {
+                    Text("Turn on Prediction in ruri Wails on your Mac. Choose that Mac here to share drafts and recent messages from chats on other computers with it.")
                 }
                 .formRows(palette)
                 Section {

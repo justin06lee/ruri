@@ -566,6 +566,9 @@ final class RuriModel {
         guard let id = id ?? mac?.deviceId else { return }
         Keychain.delete(account: id)
         try? FileManager.default.removeItem(at: Self.keptURL(id))
+        if UserDefaults.standard.string(forKey: PredictionSource.setting) == id {
+            UserDefaults.standard.set("off", forKey: PredictionSource.setting)
+        }
         paired.remove(id)
         if id == mac?.deviceId {
             liveTask?.cancel()

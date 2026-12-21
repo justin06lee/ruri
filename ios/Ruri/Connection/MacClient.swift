@@ -210,6 +210,30 @@ final class MacClient: Sendable {
     /// The status with each chat's id, which its conversation is read by.
     private static let ids = [URLQueryItem(name: "ids", value: "1")]
 
+    /// The same pinned session and device key as chat. Reading in the caller's
+    /// task lets URLSession cancel the request when the draft changes.
+    func predict(_ body: Prediction.Request, at address: String, port: Int,
+                 update: @MainActor @Sendable (String) -> Void) async throws {
+        struct Frame: Decodable { let ghost: String; let done: Bool }
+        var request = try request(address, port: port, path: "/predict", timeout: 15)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        request.httpBody = try JSONEncoder().encode(body)
+        let (bytes, response) = try await session.bytes(for: request, delegate: pinned)
+        try Self.check(response)
+        var stream = EventStream()
+        let decoder = JSONDecoder()
+        for try await byte in bytes {
+            guard case .event(let event) = stream.feed(byte) else { continue }
+            let frame = try decoder.decode(Frame.self, from: Data(event.data.utf8))
+            try Task.checkCancellation()
+            await update(frame.ghost)
+            if frame.done { return }
+        }
+        throw MacError.unreachable
+    }
+
     /// Every project's state, once.
     func status(at address: String, port: Int) async throws -> StatusReport {
         let (data, response) = try await session.data(

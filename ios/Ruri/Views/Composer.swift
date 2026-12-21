@@ -14,6 +14,11 @@ struct Composer: View {
     var sent: () -> Void
 
     @Environment(\.palette) private var palette
+    @Environment(\.scenePhase) private var phase
+    @AppStorage(PredictionSource.setting) private var source = "chat"
+    @AppStorage(PredictionSource.confidence) private var gated = false
+    @State private var atEnd = true
+    @State private var suggestion: Prediction.Suggestion?
     @State private var draft = ""
     @State private var attachments = AttachmentPicking()
     @State private var editing = false
@@ -31,7 +36,14 @@ struct Composer: View {
     /// Nothing written while a turn runs: the button stops the turn.
     private var stops: Bool { empty && working && attachments.loading == 0 }
 
+    private var prediction: Prediction? {
+        guard phase == .active, atEnd, session.asks.isEmpty else { return nil }
+        return session.prediction(source: source, draft: draft, gated: gated)
+    }
+
     var body: some View {
+        let request = prediction
+        let ghost = suggestion?.remaining(for: request) ?? ""
         VStack(spacing: 8) {
             AskDock(session: session)
             RunningDock(session: session, opened: $looking)
@@ -39,7 +51,20 @@ struct Composer: View {
             if let problem = session.problem {
                 Notice(text: problem) { session.problem = nil }
             }
-            box
+            box(ghost)
+        }
+        .task(id: request) {
+            guard let request else { suggestion = nil; return }
+            if ghost.isEmpty { suggestion = nil }
+            do {
+                try await Task.sleep(for: .milliseconds(65))
+                try await session.predict(request) { text in
+                    guard !Task.isCancelled else { return }
+                    suggestion = Prediction.Suggestion(prediction: request, ghost: text)
+                }
+            } catch {
+                if !Task.isCancelled { suggestion = nil }
+            }
         }
         .glassGroup()
         .padding(.horizontal, 12)
@@ -85,7 +110,12 @@ struct Composer: View {
         #endif
     }
 
-    private var box: some View {
+    private func accept(_ ghost: String, word: Bool) {
+        guard !ghost.isEmpty, suggestion?.remaining(for: prediction) == ghost else { return }
+        draft += word ? Prediction.word(ghost) : ghost
+    }
+
+    private func box(_ ghost: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             AttachmentStrip(picking: attachments, session: session) { gone in
                 session.detached(gone)
@@ -94,6 +124,7 @@ struct Composer: View {
             }
             PromptField(
                 text: $draft, placeholder: placeholder, palette: palette, editing: $editing,
+                atEnd: $atEnd, ghost: ghost, accept: { accept(ghost, word: $0) },
                 pasted: { providers in Task { await attachments.load(providers: providers) } },
                 submit: { send(now: false) }
             )
@@ -102,6 +133,24 @@ struct Composer: View {
                 // the model this chat runs on, where the Mac's box has it
                 ModelMenu(chat: session.chat)
                 Spacer(minLength: 0)
+                if !ghost.isEmpty {
+                    HStack(spacing: 0) {
+                        Button { accept(ghost, word: true) } label: {
+                            Image(systemName: "chevron.right").frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel("Accept next word")
+                        .accessibilityIdentifier("prediction.word")
+                        Button { accept(ghost, word: false) } label: {
+                            Image(systemName: "checkmark").frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel("Accept suggestion")
+                        .accessibilityValue(ghost)
+                        .accessibilityIdentifier("prediction.all")
+                    }
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(palette.inkSoft)
+                    .layoutPriority(1)
+                }
                 sendButton
             }
         }

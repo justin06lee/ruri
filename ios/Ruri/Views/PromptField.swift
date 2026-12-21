@@ -17,6 +17,9 @@ struct PromptField: UIViewRepresentable {
     var maxHeight: CGFloat = 148
     /// Whether the caret is in it.
     @Binding var editing: Bool
+    @Binding var atEnd: Bool
+    var ghost: String
+    var accept: (Bool) -> Void
     /// Pictures or files pasted in.
     var pasted: ([NSItemProvider]) -> Void = { _ in }
     /// ⌘↩ on a keyboard: send.
@@ -49,6 +52,8 @@ struct PromptField: UIViewRepresentable {
         context.coordinator.parent = self
         view.pasteFiles = pasted
         view.submit = submit
+        view.accept = accept
+        view.inlinePredictionType = ghost.isEmpty ? .default : .no
         // only when it differs: setting it moves the caret, and would break
         // a character still being composed
         if view.text != text {
@@ -59,16 +64,19 @@ struct PromptField: UIViewRepresentable {
         view.tintColor = UIColor(palette.accent)
         view.hint.text = placeholder
         view.hint.textColor = UIColor(palette.inkFaint)
-        view.hint.isHidden = !view.text.isEmpty
+        view.suffix.textColor = UIColor(palette.inkFaint)
+        view.ghost = ghost
+        view.hint.isHidden = !view.text.isEmpty || !ghost.isEmpty
         view.accessibilityLabel = placeholder
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView view: PromptTextView, context: Context) -> CGSize? {
         guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
         let fit = view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        let height = max(fit, view.suffixFrame(width: width).maxY + view.textContainerInset.bottom)
         let scrolls = fit > maxHeight
         if view.isScrollEnabled != scrolls { view.isScrollEnabled = scrolls }
-        return CGSize(width: width, height: min(fit, maxHeight))
+        return CGSize(width: width, height: min(height, maxHeight))
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -79,7 +87,13 @@ struct PromptField: UIViewRepresentable {
 
         init(_ parent: PromptField) { self.parent = parent }
 
+        func textViewDidChangeSelection(_ view: UITextView) {
+            let end = view.markedTextRange == nil && view.selectedRange == NSRange(location: view.text.utf16.count, length: 0)
+            if parent.atEnd != end { parent.atEnd = end }
+        }
+
         func textViewDidChange(_ view: UITextView) {
+            textViewDidChangeSelection(view)
             (view as? PromptTextView)?.hint.isHidden = !view.text.isEmpty
             if parent.text != view.text { parent.text = view.text }
             view.invalidateIntrinsicContentSize()
@@ -98,6 +112,33 @@ struct PromptField: UIViewRepresentable {
 /// The text view itself: its placeholder, and a paste that takes pictures.
 final class PromptTextView: UITextView {
     let hint = UILabel()
+    // A non-interactive suffix anchored to the real caret. The text storage,
+    // clipboard, draft sync and send action can only see accepted characters.
+    let suffix = UILabel()
+    var accept: (Bool) -> Void = { _ in }
+    var ghost = "" {
+        didSet {
+            guard oldValue != ghost else { return }
+            suffix.isHidden = ghost.isEmpty
+            invalidateIntrinsicContentSize()
+            setNeedsLayout()
+        }
+    }
+
+    func suffixFrame(width: CGFloat) -> CGRect {
+        guard !ghost.isEmpty, let font, width > 0 else { return .zero }
+        let caret = caretRect(for: endOfDocument)
+        let style = NSMutableParagraphStyle()
+        style.firstLineHeadIndent = min(max(0, caret.minX), width)
+        style.lineBreakMode = .byCharWrapping
+        let words = NSMutableAttributedString(string: ghost, attributes: [.font: font, .foregroundColor: suffix.textColor!])
+        let first = (ghost as NSString).paragraphRange(for: NSRange(location: 0, length: 0))
+        words.addAttribute(.paragraphStyle, value: style, range: first)
+        if suffix.attributedText != words { suffix.attributedText = words }
+        let size = suffix.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        return CGRect(x: 0, y: caret.minY, width: width, height: size.height)
+    }
+
     var pasteFiles: ([NSItemProvider]) -> Void = { _ in }
     var submit: () -> Void = {}
 
@@ -107,6 +148,10 @@ final class PromptTextView: UITextView {
         hint.isUserInteractionEnabled = false
         hint.isAccessibilityElement = false
         addSubview(hint)
+        suffix.isUserInteractionEnabled = false
+        suffix.isAccessibilityElement = false
+        suffix.numberOfLines = 0
+        addSubview(suffix)
     }
 
     @available(*, unavailable)
@@ -116,6 +161,7 @@ final class PromptTextView: UITextView {
         super.layoutSubviews()
         let inset = textContainerInset
         let width = bounds.width - inset.left - inset.right
+        suffix.frame = suffixFrame(width: width)
         hint.frame = CGRect(
             x: inset.left, y: inset.top, width: max(0, width), height: hint.sizeThatFits(.zero).height
         )
@@ -144,8 +190,18 @@ final class PromptTextView: UITextView {
     override var keyCommands: [UIKeyCommand]? {
         let send = UIKeyCommand(input: "\r", modifierFlags: .command, action: #selector(sendFromKeyboard))
         send.wantsPriorityOverSystemBehavior = true
-        return (super.keyCommands ?? []) + [send]
+        var commands = (super.keyCommands ?? []) + [send]
+        if !ghost.isEmpty && markedTextRange == nil && selectedRange == NSRange(location: text.utf16.count, length: 0) {
+            for input in ["\t", UIKeyCommand.inputRightArrow] {
+                let command = UIKeyCommand(input: input, modifierFlags: [], action: #selector(complete(_:)))
+                command.wantsPriorityOverSystemBehavior = true
+                commands.append(command)
+            }
+        }
+        return commands
     }
+
+    @objc private func complete(_ command: UIKeyCommand) { accept(command.input == UIKeyCommand.inputRightArrow) }
 
     @objc private func sendFromKeyboard() { submit() }
 }

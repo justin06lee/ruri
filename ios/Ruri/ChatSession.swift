@@ -88,6 +88,56 @@ final class ChatSession {
     /// Made up, for a look at the screen without a Mac: it never opens a line.
     private let made: Bool
 
+    @ObservationIgnored private var predictor: (source: PredictionSource, client: MacClient, address: String, port: Int)?
+
+    func prediction(source choice: String, draft: String, gated: Bool) -> Prediction? {
+        guard line == .live, draft.unicodeScalars.count <= 480 else { return nil }
+        #if DEBUG
+        if made && MadeScreen.asked == "chat-prediction" {
+            return Prediction(source: .init(device: "sample", network: 0),
+                              request: .init(repo: "lighthouse", turns: [], draft: draft, gated: gated))
+        }
+        #endif
+        guard !made, let machine, model.mac?.deviceId == machine, model.link == .live,
+              let source = PredictionSource.resolve(choice, chat: machine, available: model.report?.predict == true,
+                                                     paired: model.macs.map(\.deviceId), network: model.network) else { return nil }
+        let repo = model.report?.project(holding: chat)?.name ?? ""
+        let request = Prediction.Request(repo: repo, turns: Prediction.turns(log.items), draft: draft, gated: gated)
+        return Prediction(source: source, request: request)
+    }
+
+    func predict(_ prediction: Prediction, update: @MainActor @Sendable (String) -> Void) async throws {
+        #if DEBUG
+        if made {
+            let text = "Show me which ports I can close"
+            let draft = prediction.request.draft
+            update(text.hasPrefix(draft) ? String(text.dropFirst(draft.count)) : "")
+            return
+        }
+        #endif
+        let source = prediction.source
+        if predictor?.source != source {
+            let (client, address, port) = try await model.line(to: source.device)
+            // For a second computer we have no live report. Check its
+            // capability before sending it any part of this conversation.
+            if source.device != machine {
+                guard try await client.status(at: address, port: port).predict == true else {
+                    update("")
+                    return
+                }
+            }
+            try Task.checkCancellation()
+            predictor = (source, client, address, port)
+        }
+        guard let line = predictor else { return }
+        do {
+            try await line.client.predict(prediction.request, at: line.address, port: line.port, update: update)
+        } catch {
+            if !Task.isCancelled { predictor = nil }
+            throw error
+        }
+    }
+
     init(chat: String, model: RuriModel) {
         self.chat = chat
         self.model = model
@@ -127,6 +177,7 @@ final class ChatSession {
     }
 
     func close() {
+        guard !made else { return }
         task?.cancel()
         task = nil
         if line == .live { line = .connecting }

@@ -358,10 +358,12 @@ private struct Preview: View {
     var kind: ChatAttachment.Kind
     var name: String
     var data: Data?
+    /// The picture itself, already read from its bytes.
+    var image: UIImage?
     @Environment(\.palette) private var palette
 
     var body: some View {
-        if kind == .image, let data, let image = Picture.image(data) {
+        if kind == .image, let image = image ?? data.flatMap(Picture.image) {
             Color.clear.overlay {
                 // a UIKit view takes the touches over it and hands on none:
                 // left to, a tap on the picture never reaches what holds it
@@ -402,13 +404,52 @@ struct Picture: UIViewRepresentable {
         // views ask on every redraw; a GIF's frames are decoded once
         if let held = decoded.object(forKey: data as NSData) { return held }
         let image = decode(data)
-        if let image { decoded.setObject(image, forKey: data as NSData) }
+        if let image { decoded.setObject(image, forKey: data as NSData, cost: weight(image)) }
         return image
+    }
+
+    /// What a picture takes up once it is drawn, in bytes.
+    nonisolated fileprivate static func weight(_ image: UIImage) -> Int {
+        let frame = image.images?.first ?? image
+        return Int(frame.size.width * frame.scale * frame.size.height * frame.scale) * 4 * max(1, image.images?.count ?? 1)
+    }
+
+    /// A picture no larger than a conversation shows it, read from its bytes
+    /// without ever holding all of it: a screenshot of a Mac takes 25 MB
+    /// whole, and a reply may show several.
+    nonisolated static func small(_ data: Data) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let first = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let wide = first[kCGImagePropertyPixelWidth] as? Double, let high = first[kCGImagePropertyPixelHeight] as? Double,
+              wide > 0, high > 0
+        else { return UIImage(data: data) }
+        let count = min(CGImageSourceGetCount(source), 400)
+        // as wide as it is shown, on the sharpest screen
+        var side = min(max(wide, high), 780 * max(1, high / wide), 2_000)
+        if count > 1 {
+            // every frame of one that moves is held: the more, the smaller
+            let area = side * side * min(wide, high) / max(wide, high) * 4 * Double(count)
+            side *= min(1, (Double(24 << 20) / area).squareRoot())
+        }
+        let options = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: side,
+        ] as CFDictionary
+        var frames: [UIImage] = []
+        var duration = 0.0
+        for at in 0..<count {
+            guard let frame = CGImageSourceCreateThumbnailAtIndex(source, at, options) else { continue }
+            frames.append(UIImage(cgImage: frame))
+            if count > 1 { duration += delay(source, at) }
+        }
+        guard frames.count > 1 else { return frames.first ?? UIImage(data: data) }
+        return UIImage.animatedImage(with: frames, duration: duration > 0 ? duration : Double(frames.count) / 10)
     }
 
     nonisolated(unsafe) private static let decoded: NSCache<NSData, UIImage> = {
         let cache = NSCache<NSData, UIImage>()
         cache.countLimit = 60
+        cache.totalCostLimit = 96 << 20
         return cache
     }()
 
@@ -428,7 +469,7 @@ struct Picture: UIViewRepresentable {
     }
 
     /// How long one frame shows, as a GIF or an animated PNG says.
-    private static func delay(_ source: CGImageSource, _ at: Int) -> Double {
+    nonisolated private static func delay(_ source: CGImageSource, _ at: Int) -> Double {
         let properties = CGImageSourceCopyPropertiesAtIndex(source, at, nil) as? [CFString: Any]
         let gif = properties?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
         let png = properties?[kCGImagePropertyPNGDictionary] as? [CFString: Any]
@@ -467,7 +508,7 @@ struct SentAttachment: View {
     var attachment: ChatAttachment
     var session: ChatSession
 
-    @State private var data: Data?
+    @State private var image: UIImage?
     @State private var opened: URL?
     @State private var viewing: ViewedPicture?
     @State private var opening = false
@@ -476,7 +517,7 @@ struct SentAttachment: View {
     /// once it is in hand; a square until then.
     private var side: CGSize {
         guard attachment.kind == .image else { return CGSize(width: 220, height: 64) }
-        guard let data, let size = Picture.image(data)?.size, size.width > 0, size.height > 0 else {
+        guard let size = image?.size ?? session.shapes[attachment.id], size.width > 0, size.height > 0 else {
             return CGSize(width: 220, height: 220)
         }
         let width: CGFloat = 260
@@ -488,7 +529,7 @@ struct SentAttachment: View {
         Button {
             Task { await open() }
         } label: {
-            Preview(kind: attachment.kind, name: attachment.name, data: data)
+            Preview(kind: attachment.kind, name: attachment.name, image: image)
                 .frame(width: side.width, height: side.height)
                 .clipShape(.rect(cornerRadius: 14, style: .continuous))
                 .overlay { if opening { ProgressView() } }
@@ -499,7 +540,8 @@ struct SentAttachment: View {
         .pictureViewer($viewing)
         .task(id: attachment.id) {
             guard attachment.kind == .image else { return }
-            data = try? await session.file(attachment)
+            image = await SmallPictures.shared.picture(attachment, from: session)
+            if let image { session.shapes[attachment.id] = image.size }
         }
     }
 
@@ -508,6 +550,27 @@ struct SentAttachment: View {
         defer { opening = false }
         guard let bytes = try? await session.file(attachment) else { return }
         Attaching.open(bytes, of: attachment, picture: $viewing, file: $opened)
+    }
+}
+
+/// The pictures a conversation shows, read one at a time and off the main
+/// thread, and the latest of them kept.
+actor SmallPictures {
+    static let shared = SmallPictures()
+
+    private let held: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = 64 << 20
+        return cache
+    }()
+
+    func picture(_ attachment: ChatAttachment, from session: ChatSession) async -> UIImage? {
+        let key = "\(session.chat) \(attachment.id)" as NSString
+        if let image = held.object(forKey: key) { return image }
+        guard let data = try? await session.file(attachment), !Task.isCancelled else { return nil }
+        guard let image = Picture.small(data) else { return nil }
+        held.setObject(image, forKey: key, cost: Picture.weight(image))
+        return image
     }
 }
 

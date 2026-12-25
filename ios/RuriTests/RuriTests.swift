@@ -872,4 +872,23 @@ struct PictureTests {
         let image = try #require(Picture.image(Self.gif(frames: 1)))
         #expect(image.images == nil)
     }
+
+    @Test func aConversationsPictureIsNoLargerThanItIsShown() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let png = { (width: Double, height: Double) in
+            UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).pngData { context in
+                UIColor.red.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            }
+        }
+        #expect(Picture.small(png(2_400, 1_200))?.size == CGSize(width: 780, height: 390))
+        // as wide as it is shown, however tall
+        #expect(Picture.small(png(1_000, 2_000))?.size == CGSize(width: 780, height: 1_560))
+        // one already small stays as it is
+        #expect(Picture.small(png(200, 100))?.size == CGSize(width: 200, height: 100))
+        // one that moves still does
+        #expect(Picture.small(Self.gif(frames: 3))?.images?.count == 3)
+        #expect(Picture.small(Data("not a picture".utf8)) == nil)
+    }
 }

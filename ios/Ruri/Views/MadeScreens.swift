@@ -16,6 +16,7 @@ enum MadeScreen {
         switch asked {
         case "prediction-settings": MacSheet()
         case "chat-pictures": NavigationStack { PicturesChat() }
+        case "chat-long": NavigationStack { LongChat() }
         case "chat-table", "chat-prediction": NavigationStack { TableChat() }
         default: RootView()
         }

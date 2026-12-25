@@ -131,25 +131,49 @@ private struct Conversation: View {
     /// isn't shown at all: it arrives from the Mac after the screen opens,
     /// and would otherwise flash from its top.
     @State private var landed = false
+    /// The rows laid out: those around the reader (Place.swift).
+    @State private var stretch = Stretch()
+    @State private var keeper = PlaceKeeper()
+    /// How many more of a reply's pictures were asked for, by its id.
+    @State private var asked: [String: Int] = [:]
+
+    /// What decides whether more rows are to be laid out, or some let go.
+    private struct Edges: Equatable {
+        var above: Int
+        var below: Int
+        var height: CGFloat
+
+        init(_ geometry: ScrollGeometry) {
+            let band = { (room: CGFloat) in room < Stretch.near ? 0 : room > Stretch.far ? 2 : 1 }
+            above = band(geometry.visibleRect.minY)
+            below = band(geometry.contentSize.height - geometry.visibleRect.maxY)
+            height = geometry.contentSize.height
+        }
+    }
 
     var body: some View {
-        let rows = Transcript.rows(session)
+        let rows = Transcript.rows(session, asked: asked)
+        let laid = stretch.range(in: rows.map(\.id))
         ScrollView {
-            // every row is laid out, not only those in view: a lazy stack
-            // kept to its end loses its place when rows change under it
-            VStack(alignment: .leading, spacing: 0) {
+            // each of these is measured, not guessed at: a lazy stack loses
+            // its place when rows change around the reader
+            RowStack(keeper: keeper) {
                 // the rest of the conversation: fetched as the reader nears
                 // the top, a page at a time, or on a tap
-                if session.log.more {
+                if session.log.more, laid.lowerBound == 0 {
                     Earlier(loading: session.pagingEarlier) { session.loadEarlier() }
-                        .padding(.bottom, 14)
+                        .layoutValue(key: RowStack.RowKey.self, value: .init(id: "earlier"))
                 }
-                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                    RowView(row: row, session: session)
+                ForEach(Array(zip(laid, rows[laid])), id: \.1.id) { index, row in
+                    RowView(row: row, session: session) { asked[$0, default: 0] += 10 }
                         .equatable()
-                        .padding(.top, index == 0 ? 0 : Transcript.gap(rows[index - 1], row))
+                        .layoutValue(
+                            key: RowStack.RowKey.self,
+                            value: .init(id: row.id, gap: index == 0 ? 14 : Transcript.gap(rows[index - 1], row),
+                                picture: row.isPicture))
                 }
             }
+            .background { ScrollFinder(keeper: keeper) }
             .padding(.horizontal, 16)
             .padding(.top, 12)
             .padding(.bottom, 10)
@@ -157,21 +181,22 @@ private struct Conversation: View {
         }
         .scrollPosition($position)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
-        // held from its end while the reader is there, and while earlier
-        // messages land above them: what they are reading stays where it is
-        .defaultScrollAnchor(atEnd || session.pagingEarlier ? .bottom : .top, for: .sizeChanges)
+        // held from its end while the reader is there; once they have
+        // scrolled up, the keeper holds what they are reading
+        .defaultScrollAnchor(atEnd ? .bottom : .top, for: .sizeChanges)
         .onScrollGeometryChange(for: Bool.self) { geometry in
             geometry.contentSize.height - geometry.visibleRect.maxY < 56
         } action: { _, now in
-            atEnd = now
+            // the end of what is laid out isn't always the conversation's
+            atEnd = now && stretch.last == nil
         }
-        // near the top: more of the conversation is asked for before the
-        // reader gets there
-        .onScrollGeometryChange(for: Bool.self) { geometry in
-            geometry.contentOffset.y < 320 && geometry.contentSize.height > geometry.containerSize.height
-        } action: { _, near in
-            if near, landed { session.loadEarlier() }
+        // more is laid out, and asked for, before the reader gets to it
+        .onScrollGeometryChange(for: Edges.self, of: Edges.init) { _, _ in follow() }
+        .onScrollPhaseChange { _, phase in
+            if phase == .interacting { follow() }
         }
+        .onChange(of: atEnd, initial: true) { _, now in keeper.following = now }
+        .onChange(of: session.log.items.first?.id) { follow() }
         .scrollDismissesKeyboard(.interactively)
         .opacity(!landed && !rows.isEmpty ? 0 : session.line == .offline ? 0.5 : 1)
         // opened on its latest: once the first of it has arrived and been
@@ -184,6 +209,7 @@ private struct Conversation: View {
             }
             atEnd = true
             landed = true
+            follow()
         }
         // nothing held, and more to be had: asked for without waiting to
         // be scrolled to, since there is nothing to scroll
@@ -232,8 +258,21 @@ private struct Conversation: View {
         }
     }
 
+    /// The rows laid out keep up with the reader, and the Mac is asked for
+    /// what comes before them well before they run out.
+    private func follow() {
+        guard landed, let beyond = keeper.beyond else { return }
+        let ids = Transcript.rows(session, asked: asked).map(\.id)
+        let moved = stretch.moved(in: ids, above: beyond.above, below: beyond.below, keep: keeper.near)
+        if moved != stretch { stretch = moved }
+        if beyond.above < Stretch.near, moved.range(in: ids).lowerBound < 40 { session.loadEarlier() }
+    }
+
     private func toEnd() {
+        // from far back, the end isn't laid out: straight to it
+        if stretch.last != nil { stretch = Stretch() }
         atEnd = true
+        keeper.following = true
         withAnimation(.snappy(duration: 0.3)) { position.scrollTo(edge: .bottom) }
     }
 }
@@ -306,15 +345,28 @@ enum Transcript {
 
     enum Row: Identifiable, Equatable {
         case item(ChatItem)
+        /// A reply's pictures are rows of their own under its words, so one
+        /// arriving over what is being read is seen to: the ones left out,
+        /// those shown, and then the reply's foot.
+        case earlier(of: String, Int)
+        case picture(ChatAttachment, of: String)
+        case foot(ChatItem)
         case sending(Sending)
         case working
 
         var id: String {
             switch self {
             case .item(let item): item.id
+            case .earlier(let reply, _): "more:\(reply)"
+            case .picture(let picture, let reply): "pic:\(reply):\(picture.id)"
+            case .foot(let item): "foot:\(item.id)"
             case .sending(let sending): "out:\(sending.id)"
             case .working: "working"
             }
+        }
+
+        var isPicture: Bool {
+            if case .picture = self { true } else { false }
         }
 
         /// Whose it is: runs of the same side sit close, like Messages.
@@ -322,14 +374,23 @@ enum Transcript {
             switch self {
             case .item(let item): item.kind == .user ? 0 : item.kind == .note ? 2 : 1
             case .sending: 0
-            case .working: 1
+            case .working, .earlier, .picture, .foot: 1
             }
         }
     }
 
     @MainActor
-    static func rows(_ session: ChatSession) -> [Row] {
-        var rows = session.log.items.map(Row.item)
+    static func rows(_ session: ChatSession, asked: [String: Int] = [:]) -> [Row] {
+        var rows: [Row] = []
+        rows.reserveCapacity(session.log.items.count + 8)
+        for item in session.log.items {
+            rows.append(.item(item))
+            guard item.kind == .assistant, let pictures = item.attachments, !pictures.isEmpty else { continue }
+            let shown = Self.shown(of: pictures.count, asked: asked[item.id] ?? 0)
+            if shown < pictures.count { rows.append(.earlier(of: item.id, pictures.count - shown)) }
+            rows += pictures.suffix(shown).map { .picture($0, of: item.id) }
+            rows.append(.foot(item))
+        }
         // at work: the dragon's head under what it is on
         let writing = session.log.items.last?.pending == true
         if session.log.state == .working, !writing { rows.append(.working) }
@@ -345,14 +406,26 @@ enum Transcript {
         return rows
     }
 
+    /// How many of a reply's pictures show. A long run of work can open
+    /// thousands before it says anything: the last few do, and the rest a
+    /// tap at a time.
+    static func shown(of count: Int, asked: Int) -> Int {
+        count <= 8 ? count : min(count, 6 + asked)
+    }
+
     static func gap(_ before: Row, _ row: Row) -> CGFloat {
-        before.side == row.side ? 8 : 18
+        switch row {
+        case .earlier, .picture, .foot: 6
+        default: before.side == row.side ? 8 : 18
+        }
     }
 }
 
 private struct RowView: View, Equatable {
     var row: Transcript.Row
     var session: ChatSession
+    /// More of a reply's pictures are asked for, by the reply's id.
+    var more: (String) -> Void
 
     nonisolated static func == (a: RowView, b: RowView) -> Bool {
         a.row == b.row && a.session === b.session
@@ -364,10 +437,16 @@ private struct RowView: View, Equatable {
             switch item.kind {
             case .user:
                 Bubble(text: item.text, from: item.from, attachments: item.attachments ?? [], session: session)
-            case .assistant: Reply(item: item, session: session)
+            case .assistant: Reply(item: item, foot: item.attachments?.isEmpty ?? true)
             case .steps: Steps(item: item)
             case .note: Note(text: item.text)
             }
+        case .earlier(let reply, let count):
+            More(count: count, of: "picture") { more(reply) }
+        case .picture(let picture, _):
+            SentAttachment(attachment: picture, session: session)
+        case .foot(let item):
+            ReplyFoot(item: item)
         case .sending(let sending):
             Outgoing(sending: sending, session: session)
         case .working:
@@ -446,14 +525,12 @@ private struct Bubble: View {
     }
 }
 
-/// A reply, in full, across the screen — with the dragon's head while it is
-/// still being written, and a way to copy it once it is.
+/// A reply, in full, across the screen. The pictures it drew, and those its
+/// tools opened, are the rows after it, with its foot under them: the Mac
+/// takes them out of its words and hands them over.
 private struct Reply: View {
     var item: ChatItem
-    /// What fetches the pictures it showed.
-    var session: ChatSession?
-    @Environment(\.palette) private var palette
-    @State private var copied = false
+    var foot: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -461,35 +538,64 @@ private struct Reply: View {
                 MarkdownText(source: item.text, font: .ruri(.body))
                     .textSelection(.enabled)
             }
-            // the pictures it drew, and those its tools opened (GIFs moving):
-            // the Mac takes them out of its words and hands them over
-            if let session, let pictures = item.attachments, !pictures.isEmpty {
-                ForEach(pictures) { picture in
-                    SentAttachment(attachment: picture, session: session)
-                }
+            if foot { ReplyFoot(item: item) }
+        }
+    }
+}
+
+/// Under a reply: the dragon's head while it is still being written, and a
+/// way to copy it once it is.
+private struct ReplyFoot: View {
+    var item: ChatItem
+    @Environment(\.palette) private var palette
+    @State private var copied = false
+
+    var body: some View {
+        if item.pending == true {
+            DragonHead(size: 22)
+        } else if !item.text.isEmpty {
+            Button {
+                UIPasteboard.general.string = item.text
+                copied = true
+            } label: {
+                Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(palette.inkFaint)
+                    .frame(width: 30, height: 30, alignment: .leading)
+                    .contentShape(.rect)
             }
-            if item.pending == true {
-                DragonHead(size: 22)
-            } else if !item.text.isEmpty {
-                Button {
-                    UIPasteboard.general.string = item.text
-                    copied = true
-                } label: {
-                    Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(palette.inkFaint)
-                        .frame(width: 30, height: 30, alignment: .leading)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(copied ? "Copied" : "Copy reply")
-                .task(id: copied) {
-                    guard copied else { return }
-                    try? await Task.sleep(for: .seconds(1.6))
-                    copied = false
-                }
+            .buttonStyle(.plain)
+            .accessibilityLabel(copied ? "Copied" : "Copy reply")
+            .task(id: copied) {
+                guard copied else { return }
+                try? await Task.sleep(for: .seconds(1.6))
+                copied = false
             }
         }
+    }
+}
+
+/// What a long run of something leaves out, a tap away.
+private struct More: View {
+    var count: Int
+    var of: String
+    var show: () -> Void
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Button(action: show) {
+            Text("\(count.formatted()) earlier \(of)\(count == 1 ? "" : "s")")
+                .font(.ruriMono(.caption))
+                .foregroundStyle(palette.inkSoft)
+                .padding(.horizontal, 10)
+                .frame(minHeight: 28)
+                .background(palette.paperDim, in: .rect(cornerRadius: 8, style: .continuous))
+                .padding(.vertical, 6)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, -6)
+        .accessibilityIdentifier("chat.more")
     }
 }
 
@@ -498,8 +604,11 @@ private struct Steps: View {
     var item: ChatItem
     @Environment(\.palette) private var palette
     @State private var open = false
+    @State private var asked = 0
 
     var body: some View {
+        let steps = item.steps ?? []
+        let shown = steps.count <= 40 ? steps.count : min(steps.count, 30 + asked)
         VStack(alignment: .leading, spacing: 6) {
             Button {
                 withAnimation(.snappy(duration: 0.2)) { open.toggle() }
@@ -524,8 +633,11 @@ private struct Steps: View {
             .buttonStyle(.plain)
             .padding(.vertical, -6)
             if open {
+                if shown < steps.count {
+                    More(count: steps.count - shown, of: "step") { asked += 100 }
+                }
                 VStack(alignment: .leading, spacing: 4) {
-                    ForEach(Array((item.steps ?? []).enumerated()), id: \.offset) { _, step in
+                    ForEach(Array(steps.enumerated().suffix(shown)), id: \.offset) { _, step in
                         Text(step)
                             .font(.ruriMono(.caption))
                             .foregroundStyle(palette.inkSoft)

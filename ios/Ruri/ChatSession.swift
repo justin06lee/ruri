@@ -83,7 +83,15 @@ final class ChatSession {
     private var task: Task<Void, Never>?
     /// Attachments already in hand, by id: those sent from here, and those
     /// fetched from the Mac, so a bubble doesn't fetch what it just showed.
-    private let files = NSCache<NSString, NSData>()
+    private let files: NSCache<NSString, NSData> = {
+        let cache = NSCache<NSString, NSData>()
+        // fetched ones only: those sent from here count for nothing
+        cache.totalCostLimit = 48 << 20
+        return cache
+    }()
+    /// The size of each picture shown so far: scrolled back to, it takes
+    /// its room before it is in hand.
+    @ObservationIgnored var shapes: [String: CGSize] = [:]
 
     /// Made up, for a look at the screen without a Mac: it never opens a line.
     private let made: Bool
@@ -156,6 +164,12 @@ final class ChatSession {
         log.apply(sample)
         line = .live
     }
+
+    /// What was said before a sample, newest page first: what the Mac
+    /// would answer as the reader scrolls back.
+    @ObservationIgnored var madeEarlier: [EarlierPage] = []
+    /// A sample's picture, drawn when it is asked for: too many to hold.
+    @ObservationIgnored var madePicture: (@Sendable (ChatAttachment) async -> Data)?
 
     /// The sample moves on: a frame as the Mac would send one.
     func apply(sample frame: ChatFrame) {
@@ -398,29 +412,36 @@ final class ChatSession {
 
     // MARK: the rest of the conversation
 
-    /// What was said before the oldest thing held is being fetched, or has
-    /// just landed above it: the screen keeps the reader's place meanwhile.
+    /// What was said before the oldest thing held is being fetched.
     private(set) var pagingEarlier = false
 
     /// Fetch the things said before the oldest held, when there are any.
     func loadEarlier() {
-        guard !made, !pagingEarlier, log.more else { return }
+        guard !pagingEarlier, log.more else { return }
         // none held: a chat that has said nothing since it compacted
         let oldest = log.items.first?.id
         pagingEarlier = true
         Task {
             do {
-                let (client, address, port) = try await model.line(to: machine)
-                let page = try await client.earlier(before: oldest ?? "", chat: chat, at: address, port: port)
+                let page = try await earlier(before: oldest)
                 log.prepend(page, before: oldest)
             } catch {
                 // out of reach, or a Mac from before this: what is held stays,
                 // and coming back to the top asks again
             }
-            // until what landed has been laid out above the reader
-            try? await Task.sleep(for: .milliseconds(350))
             pagingEarlier = false
         }
+    }
+
+    private func earlier(before oldest: String?) async throws -> EarlierPage {
+        #if DEBUG
+        if made {
+            try await Task.sleep(for: .milliseconds(120))
+            return madeEarlier.isEmpty ? EarlierPage(items: [], more: false) : madeEarlier.removeFirst()
+        }
+        #endif
+        let (client, address, port) = try await model.line(to: machine)
+        return try await client.earlier(before: oldest ?? "", chat: chat, at: address, port: port)
     }
 
     // MARK: what it has running
@@ -555,18 +576,25 @@ final class ChatSession {
     /// An attachment's bytes: in hand, or from the Mac.
     func file(_ attachment: ChatAttachment) async throws -> Data {
         if let held = files.object(forKey: attachment.id as NSString) { return held as Data }
+        #if DEBUG
+        if let madePicture {
+            let data = await madePicture(attachment)
+            files.setObject(data as NSData, forKey: attachment.id as NSString, cost: data.count)
+            return data
+        }
+        #endif
         // a picture on the web a reply drew comes from the web, not the Mac
         if let web = URL(string: attachment.url), web.scheme == "https" || web.scheme == "http" {
             let (data, response) = try await URLSession.shared.data(from: web)
             if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
                 throw URLError(.badServerResponse)
             }
-            files.setObject(data as NSData, forKey: attachment.id as NSString)
+            files.setObject(data as NSData, forKey: attachment.id as NSString, cost: data.count)
             return data
         }
         let (client, address, port) = try await model.line(to: machine)
         let data = try await client.attachment(attachment.url, at: address, port: port)
-        files.setObject(data as NSData, forKey: attachment.id as NSString)
+        files.setObject(data as NSData, forKey: attachment.id as NSString, cost: data.count)
         return data
     }
 

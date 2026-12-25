@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clipPrompt } from "../../../shared/promptText";
 import {
   excerpt,
@@ -10,6 +10,7 @@ import {
 } from "../../../shared/protocol";
 import { ChangesCard } from "./Changes";
 import { CARRY_ON_ICON, EventView } from "./EventView";
+import { Steps } from "./Steps";
 import { Icon } from "./chat/Icon";
 
 export interface Turn {
@@ -271,7 +272,7 @@ export const Exchange = memo(function Exchange({
   onFoldHalf(turnId: string, half: "prompt" | "reply"): void;
 }) {
   const head = promptOpen ? events?.[0] : undefined;
-  const rest = replyOpen && events ? events.slice(1) : undefined;
+  const rest = useMemo(() => (replyOpen && events ? events.slice(1) : undefined), [replyOpen, events]);
   const folded = !head && !rest;
   const asked = note?.user || prompt || "an exchange";
   // ruri's prompt carrying the chat on after it compacted itself folds to
@@ -279,8 +280,11 @@ export const Exchange = memo(function Exchange({
   const first = events?.[0];
   const carried = handoffNote(first?.kind === "user" ? first.text : prompt);
   const answered = note?.reply || reply;
-  const view = (event: TranscriptEvent) => (
-    <EventView key={event.id} event={event} project={project} channelId={channelId} onRewind={onRewind} />
+  const view = useCallback(
+    (event: TranscriptEvent) => (
+      <EventView key={event.id} event={event} project={project} channelId={channelId} onRewind={onRewind} />
+    ),
+    [project, channelId, onRewind],
   );
   const replyText = rest
     ? rest
@@ -334,7 +338,7 @@ export const Exchange = memo(function Exchange({
           folds={foldable && replyFolds && rest.length > 0}
           onFold={() => onFoldHalf(turnId, "reply")}
         >
-          {rest.map(view)}
+          <Steps events={rest} live={!replyDone} view={view} />
         </OpenHalf>
       ) : answered ? (
         <NoteHalf

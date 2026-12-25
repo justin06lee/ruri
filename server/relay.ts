@@ -22,6 +22,7 @@
  */
 import { WebSocket } from "ws";
 import type { ServerMessage } from "../shared/protocol.js";
+import { writable } from "./clients.js";
 import type { ClientConn } from "./context.js";
 
 /** Bytes already queued on a socket before it is considered behind. One
@@ -36,11 +37,6 @@ const MAX_BACKLOG = 400_000;
 /** How often a held window is looked at again. One frame at 60Hz: fast
  *  enough that catching up feels immediate, slow enough to coalesce. */
 const DRAIN_MS = 16;
-
-/** Bytes queued on a socket that is not draining at all. Past this it is
- *  not slow, it is gone: it is closed, and the window reconnects and is
- *  sent a fresh snapshot (web/src/store.ts retries). */
-const ABANDON = 8 * 1024 * 1024;
 
 interface Held {
   projectId: string;
@@ -70,11 +66,8 @@ export class TerminalRelay {
     let payload: string | undefined;
     let behind = false;
     for (const ws of this.sockets) {
-      if (ws.readyState !== WebSocket.OPEN) continue;
-      if (ws.bufferedAmount >= ABANDON) {
-        ws.terminate();
-        continue;
-      }
+      // one not draining at all is not slow, it is gone (server/clients.ts)
+      if (!writable(ws)) continue;
       const waiting = this.backlogs.get(ws)?.get(termId);
       if (waiting === undefined && ws.bufferedAmount < HIGH_WATER) {
         payload ??= JSON.stringify(frame(projectId, termId, data));
@@ -138,12 +131,7 @@ export class TerminalRelay {
 
   private readonly drain = (): void => {
     for (const [ws, held] of this.backlogs) {
-      if (ws.readyState !== WebSocket.OPEN) {
-        this.backlogs.delete(ws);
-        continue;
-      }
-      if (ws.bufferedAmount >= ABANDON) {
-        ws.terminate();
+      if (!writable(ws)) {
         this.backlogs.delete(ws);
         continue;
       }

@@ -15,10 +15,32 @@ import { IMAGE_EXTS, IMAGE_MIME, mimeOf } from "./mime.js";
  *  events are re-registered on the way out (allowArchived). */
 const READABLE_MAX = 5_000;
 
-/** How many pictures ruri keeps copies of, and how big one may be. Past
- *  the count, the copy looked at least lately goes. */
-const KEPT_MAX = 2_000;
+/** How much disk ruri's copies of pictures may take, and how big one may
+ *  be. Past it, the copies looked at least lately go. By size and not by
+ *  count: one long chat can show more pictures than any count worth
+ *  setting, and a chat past the count had its copies thrown away and made
+ *  again every time it was opened. */
+const KEPT_BUDGET = 2 * 1024 * 1024 * 1024;
 const KEPT_MAX_BYTES = 50 * 1024 * 1024;
+/** What room is made down to, as a share of the budget: once in a while,
+ *  not on every picture. */
+const KEPT_TRIM_TO = 0.9;
+/** How many pictures are looked at or copied at once. A chat is registered
+ *  whole when it opens, thousands of pictures in the long ones; all at
+ *  once, they were this process's whole heap. */
+const KEEP_AT_ONCE = 8;
+/** A copy ruri made, by its name (keptCopy). Anything else in the folder
+ *  is somebody else's, and is neither counted nor deleted. */
+const KEPT_NAME = /^[0-9a-f]{24}\.[a-z0-9]+$/;
+
+/** Runs `job` over `items`, a few at a time. */
+async function fewAtOnce<T>(items: T[], job: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) await job(items[next++]!);
+  };
+  await Promise.all(Array.from({ length: Math.min(KEEP_AT_ONCE, items.length) }, worker));
+}
 
 const MD_IMAGE = /!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+["'][^"']*["'])?\s*\)/g;
 
@@ -42,6 +64,12 @@ export class ReadableImages {
 
   /** Copies being made, so one picture is copied once at a time. */
   private readonly keeping = new Map<string, Promise<void>>();
+  /** Copies waiting their turn, and how many are being made. */
+  private readonly waiting: Array<() => void> = [];
+  private copying = 0;
+  /** What the copies take on disk, once counted; and the counting. */
+  private keptBytes: number | undefined;
+  private making: Promise<void> | undefined;
 
   /**
    * @param base Where a channel's relative paths start from.
@@ -53,6 +81,7 @@ export class ReadableImages {
   constructor(
     private readonly base: (channelId: string) => string | undefined,
     private readonly keptDir = configPath("pictures"),
+    private readonly budget = KEPT_BUDGET,
   ) {}
 
   /** Register a whole snapshot's worth of transcripts, then hand them back. */
@@ -103,7 +132,7 @@ export class ReadableImages {
     const going = this.keeping.get(file);
     if (going) return going;
     const copy = this.keptCopy(file);
-    const made = (async () => {
+    const made = this.turn(async () => {
       const source = await fs.promises.stat(file).catch(() => undefined);
       if (!source?.isFile() || source.size > KEPT_MAX_BYTES) return;
       const kept = await fs.promises.stat(copy).catch(() => undefined);
@@ -118,29 +147,61 @@ export class ReadableImages {
       const part = `${copy}.${process.pid}.part`;
       await fs.promises.copyFile(file, part);
       await fs.promises.rename(part, copy);
-      if (!kept) await this.makeRoom();
-    })()
+      if (this.keptBytes !== undefined) this.keptBytes += source.size - (kept?.size ?? 0);
+      this.makeRoom();
+    })
       .catch((err: unknown) => warn("server", err, "keeping a picture"))
       .finally(() => this.keeping.delete(file));
     this.keeping.set(file, made);
     return made;
   }
 
-  /** Past KEPT_MAX copies, the ones looked at least lately go. */
-  private async makeRoom(): Promise<void> {
-    const names = await fs.promises.readdir(this.keptDir);
-    if (names.length <= KEPT_MAX) return;
-    const aged = await Promise.all(
-      names.map(async (name) => {
-        const file = path.join(this.keptDir, name);
-        const stat = await fs.promises.stat(file).catch(() => undefined);
-        return { file, at: stat?.mtimeMs ?? 0 };
-      }),
-    );
-    aged.sort((a, b) => a.at - b.at);
-    for (const { file } of aged.slice(0, aged.length - KEPT_MAX)) {
-      await fs.promises.rm(file, { force: true });
+  /** `job`, once there is room for it among the few going at a time. */
+  private async turn(job: () => Promise<void>): Promise<void> {
+    if (this.copying >= KEEP_AT_ONCE) await new Promise<void>((go) => this.waiting.push(go));
+    else this.copying += 1;
+    try {
+      await job();
+    } finally {
+      // its place goes straight to the next one waiting
+      const next = this.waiting.shift();
+      if (next) next();
+      else this.copying -= 1;
     }
+  }
+
+  /** Past the budget, the copies looked at least lately go. One pass at a
+   *  time, however many pictures ask for it: each reads the whole folder. */
+  private makeRoom(): void {
+    if (this.making || (this.keptBytes !== undefined && this.keptBytes <= this.budget)) return;
+    this.making = this.trim()
+      .catch((err: unknown) => warn("server", err, "making room for pictures"))
+      .finally(() => (this.making = undefined));
+  }
+
+  /** Resolves once no room is being made — for the tests. */
+  async settled(): Promise<void> {
+    await this.making;
+  }
+
+  private async trim(): Promise<void> {
+    const names = (await fs.promises.readdir(this.keptDir)).filter((name) => KEPT_NAME.test(name));
+    const copies: Array<{ file: string; at: number; size: number }> = [];
+    await fewAtOnce(names, async (name) => {
+      const file = path.join(this.keptDir, name);
+      const stat = await fs.promises.stat(file).catch(() => undefined);
+      if (stat?.isFile()) copies.push({ file, at: stat.mtimeMs, size: stat.size });
+    });
+    let total = copies.reduce((sum, copy) => sum + copy.size, 0);
+    if (total > this.budget) {
+      copies.sort((a, b) => a.at - b.at);
+      for (const { file, size } of copies) {
+        if (total <= this.budget * KEPT_TRIM_TO) break;
+        await fs.promises.rm(file, { force: true });
+        total -= size;
+      }
+    }
+    this.keptBytes = total;
   }
 
   /** Sets and Maps iterate in insertion order, so the first key is the oldest. */

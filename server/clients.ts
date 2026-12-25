@@ -68,13 +68,39 @@ const RESUME_MAX = 200;
  * the window reconnects and is sent a whole fresh snapshot
  * (web/src/store.ts tries again at once, then every few seconds). Terminal output, which is what
  * actually fills a socket, is paced long before this (server/relay.ts).
+ *
+ * Measured from what was queued when the socket last had this much on it,
+ * not from nothing: a long chat's transcript is itself more than this, and
+ * a window opening one was closed for it by the next word sent to anybody,
+ * reconnected, asked for the transcript again, and was closed again.
  */
 const ABANDON = 8 * 1024 * 1024;
+/** What may be queued on top of that while it goes out: another long chat
+ *  or two, opened meanwhile. */
+const PILED_UP = 64 * 1024 * 1024;
+/** How long a socket may hold that much without any of it going out. */
+const STALLED_MS = 30_000;
 
-/** True when this socket can be written to at all. */
-function writable(client: ClientConn): boolean {
+/** Sockets with more than ABANDON on them: how much there was at its
+ *  least since, and when that was. */
+const backed = new WeakMap<ClientConn, { bytes: number; at: number }>();
+
+/** True when this socket can be written to at all; one that is gone is
+ *  closed on the way. */
+export function writable(client: ClientConn, now = Date.now()): boolean {
   if (client.readyState !== WebSocket.OPEN) return false;
-  if (client.bufferedAmount < ABANDON) return true;
+  const bytes = client.bufferedAmount;
+  if (bytes < ABANDON) {
+    backed.delete(client);
+    return true;
+  }
+  const was = backed.get(client);
+  if (!was || bytes < was.bytes) {
+    backed.set(client, { bytes, at: now });
+    return true;
+  }
+  if (bytes < was.bytes + PILED_UP && now - was.at < STALLED_MS) return true;
+  backed.delete(client);
   client.terminate();
   return false;
 }

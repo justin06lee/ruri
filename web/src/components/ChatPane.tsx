@@ -33,6 +33,7 @@ import { QueuedList, QueueStandby } from "./Queue";
 import { RapidBar, type RapidFire } from "./RapidFire";
 import { PromptRail } from "./PromptRail";
 import { SidebarToggle } from "./SidebarToggle";
+import { Steps } from "./Steps";
 import { SelectionFlags } from "./Selection";
 import { Sketch, type SketchBackground } from "./Sketch";
 import { Skills } from "./Skills";
@@ -512,6 +513,9 @@ function ChatView({
   const lastTopRef = useRef(0);
   /** Whether this visit to the top has already asked for more turns. */
   const grewAtTop = useRef(false);
+  /** The turn being read as more was asked for above it, and how far down
+   *  the view it stood. */
+  const heldRef = useRef<{ el: HTMLElement; top: number } | null>(null);
 
   // Scroll events arrive faster than the answer can change, and each one
   // reads three layout properties — measuring once a frame is enough.
@@ -560,8 +564,15 @@ function ChatView({
       // it. Resting at the top used to add thirty turns every frame, which
       // on a long session is the whole history rendered in a second.
       if (el.scrollTop >= 600) grewAtTop.current = false;
-      else if (!grewAtTop.current) {
+      else if (!grewAtTop.current && moreAbove.current) {
         grewAtTop.current = true;
+        const from = el.getBoundingClientRect().top;
+        for (const turn of el.querySelectorAll<HTMLElement>(".transcript-inner > .turn")) {
+          const at = turn.getBoundingClientRect();
+          if (at.bottom <= from) continue;
+          heldRef.current = { el: turn, top: at.top };
+          break;
+        }
         setRenderedTurns((shown) => shown + TURN_STEP);
         // and the folded exchanges above them, by the same approach
         setRenderedEarlier((shown) => shown + EARLIER_STEP);
@@ -763,6 +774,27 @@ function ChatView({
     () => new Map((history ? groupTurns(history) : []).map((turn) => [turn.turnId, turn])),
     [history],
   );
+  // What went in above goes in out of sight: what was being read stays
+  // where it was. The browser's own anchoring does this everywhere but at
+  // the very top, where it stands down — and the very top is where a fast
+  // scroll up arrives. The view was left there, thirty turns further back
+  // than the words that had been under it, and stuck: nothing more came
+  // until it had been scrolled down again.
+  const moreAbove = useRef(false);
+  useLayoutEffect(() => {
+    moreAbove.current = shownTurns.length < allTurns.length || shownEarlier.length < earlier.length;
+    const held = heldRef.current;
+    const scroller = scrollRef.current;
+    if (!held || !scroller) return;
+    heldRef.current = null;
+    grewAtTop.current = false;
+    if (pinnedRef.current || !held.el.isConnected) return;
+    const moved = held.el.getBoundingClientRect().top - held.top;
+    if (Math.abs(moved) < 1) return;
+    scroller.scrollTop += moved;
+    lastTopRef.current = scroller.scrollTop;
+  }, [shownTurns, shownEarlier, allTurns, earlier]);
+
   /** What was just opened, for the view to go to the top of once it's on screen. */
   const revealRef = useRef<{ turnId: string; half: Half } | null>(null);
   const openHalf = useCallback(
@@ -856,6 +888,19 @@ function ChatView({
   const claudeRoute = !providerRoute;
   const canRewind = !isHome && !busy;
   const askRewind = canRewind ? startRewind : undefined;
+
+  const viewEvent = useCallback(
+    (event: TranscriptEvent) => (
+      <EventView
+        key={event.id}
+        event={event}
+        project={project}
+        channelId={activeId}
+        onRewind={askRewind}
+      />
+    ),
+    [project, activeId, askRewind],
+  );
 
   // Home keeps no header bar — the transcript starts at the top; the
   // tracker page still auto-opens there and closes from its own X.
@@ -1160,15 +1205,11 @@ function ChatView({
                 if (turn.solo || head?.kind !== "user") {
                   return (
                     <div className={far ? "turn far" : "turn"} key={turn.turnId}>
-                      {turn.events.map((event) => (
-                        <EventView
-                          key={event.id}
-                          event={event}
-                          project={project}
-                          channelId={activeId}
-                          onRewind={askRewind}
-                        />
-                      ))}
+                      <Steps
+                        events={turn.events}
+                        live={index === shownTurns.length - 1 && status === "working"}
+                        view={viewEvent}
+                      />
                     </div>
                   );
                 }

@@ -96,3 +96,67 @@ describe("pictures that outlive their files", () => {
     expect((await get(images, path.join(dir, "secret.png"))).status).toBe(403);
   });
 });
+
+describe("room for the copies", () => {
+  const shot = (name: string, size: number) => {
+    const file = path.join(dir, name);
+    fs.writeFileSync(file, Buffer.alloc(size, name));
+    return file;
+  };
+
+  test("past the budget the oldest go, and nothing in the folder that isn't ruri's", async () => {
+    const kept = path.join(dir, "kept");
+    // a folder of the user's own, older than everything: deleting it threw,
+    // and the copies then grew without end
+    const theirs = path.join(kept, "walkthroughs");
+    fs.mkdirSync(theirs, { recursive: true });
+    fs.writeFileSync(path.join(theirs, "a.png"), "mine");
+    fs.writeFileSync(path.join(kept, "notes.png"), "also mine");
+    fs.utimesSync(theirs, 1, 1);
+    const images = new ReadableImages(() => dir, kept, 10_000);
+    const files = Array.from({ length: 20 }, (_, i) => shot(`s${i}.png`, 1_000));
+    for (const [i, file] of files.entries()) {
+      await images.keep(file);
+      await images.settled();
+      if (fs.existsSync(images.keptCopy(file))) fs.utimesSync(images.keptCopy(file), 100 + i, 100 + i);
+    }
+    const left = files.filter((file) => fs.existsSync(images.keptCopy(file)));
+    expect(left.length).toBeGreaterThan(7);
+    expect(left.length).toBeLessThanOrEqual(10);
+    expect(left).toEqual(files.slice(-left.length));
+    expect(fs.existsSync(path.join(theirs, "a.png"))).toBe(true);
+    expect(fs.existsSync(path.join(kept, "notes.png"))).toBe(true);
+  });
+
+  test("a chat of thousands of pictures reads the folder once, a few files at a time", async () => {
+    const kept = path.join(dir, "kept");
+    const files = Array.from({ length: 400 }, (_, i) => shot(`p${i}.png`, 10));
+    const { readdir, stat } = fs.promises;
+    let reads = 0;
+    let going = 0;
+    let most = 0;
+    fs.promises.readdir = ((...args: Parameters<typeof readdir>) => {
+      reads += 1;
+      return readdir(...args);
+    }) as typeof readdir;
+    fs.promises.stat = (async (...args: Parameters<typeof stat>) => {
+      most = Math.max(most, (going += 1));
+      try {
+        return await stat(...args);
+      } finally {
+        going -= 1;
+      }
+    }) as typeof stat;
+    try {
+      const images = new ReadableImages(() => dir, kept);
+      await Promise.all(files.map((file) => images.keep(file)));
+      await images.settled();
+      expect(files.every((file) => fs.existsSync(images.keptCopy(file)))).toBe(true);
+    } finally {
+      fs.promises.readdir = readdir;
+      fs.promises.stat = stat;
+    }
+    expect(reads).toBeLessThanOrEqual(2);
+    expect(most).toBeLessThanOrEqual(16);
+  });
+});

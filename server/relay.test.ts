@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setSystemTime, test } from "bun:test";
 import type { ClientConn } from "./context.js";
 import { TerminalRelay } from "./relay.js";
 
@@ -155,7 +155,15 @@ describe("TerminalRelay", () => {
     const { relay, add } = setup();
     const window = add();
     window.bufferedAmount = 64 * 1024 * 1024;
+    // a long chat on its way looks like this too, for a moment
     relay.data("p", "p#1", "output");
+    expect(window.terminated).toBe(false);
+    setSystemTime(Date.now() + 31_000);
+    try {
+      relay.data("p", "p#1", "output");
+    } finally {
+      setSystemTime();
+    }
     expect(window.terminated).toBe(true);
     expect(window.sent).toHaveLength(0);
     relay.stop();

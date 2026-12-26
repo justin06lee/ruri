@@ -307,6 +307,54 @@ struct SidebarLayout: Codable, Hashable, Sendable {
         if let at = layout.folders.firstIndex(where: { $0.id == id }) { layout.folders[at].collapsed = collapsed }
         return layout
     }
+
+    func naming(_ id: String, _ name: String) -> SidebarLayout {
+        var layout = self
+        if let at = layout.folders.firstIndex(where: { $0.id == id }) { layout.folders[at].name = name }
+        return layout
+    }
+
+    /// A new folder, as the Mac makes one (addFolder): around a project it
+    /// takes that one's place, with it inside; else at the top of the folder
+    /// `inside`, or of the list.
+    func adding(_ id: String, named name: String, around: String? = nil, inside: String? = nil) -> SidebarLayout {
+        guard folder(id) == nil else { return self }
+        var layout = self
+        var made = Folder(id: id, name: name, collapsed: nil, projects: [])
+        if let around, order.contains(around) || folder(holding: around) != nil {
+            made.projects = [around]
+            layout.order = order.map { $0 == around ? id : $0 }
+            for at in layout.folders.indices {
+                layout.folders[at].projects = layout.folders[at].projects.map { $0 == around ? id : $0 }
+            }
+        } else if let at = layout.folders.firstIndex(where: { $0.id == inside }) {
+            layout.folders[at].projects.insert(id, at: 0)
+        } else {
+            layout.order.insert(id, at: 0)
+        }
+        layout.folders.append(made)
+        return layout
+    }
+
+    /// A folder taken away, what was in it left where it stood.
+    func removing(_ id: String) -> SidebarLayout {
+        guard let gone = folder(id) else { return self }
+        let spill = { (list: [String]) in list.flatMap { $0 == id ? gone.projects : [$0] } }
+        return SidebarLayout(
+            order: spill(order),
+            folders: folders.filter { $0.id != id }.map { folder in
+                var folder = folder
+                folder.projects = spill(folder.projects)
+                return folder
+            }
+        )
+    }
+}
+
+/// A project tucked away on the Mac: its name, to be brought back by.
+struct HiddenProject: Codable, Hashable, Sendable, Identifiable {
+    var id: String
+    var name: String
 }
 
 /// Every open project's state, and what needs the user.
@@ -323,6 +371,9 @@ struct StatusReport: Codable, Hashable, Sendable {
     var predict: Bool?
     /// With ?ids=1, from a Mac that keeps one: how its sidebar is arranged.
     var sidebar: SidebarLayout?
+    /// With ?ids=1: the projects tucked away. A Mac that sends it, empty or
+    /// not, takes everything a row's menu asks; one from before says nothing.
+    var hidden: [HiddenProject]?
     /// How much of each account's limits is used.
     var usage: [StatusUsage]?
     /// With ?ids=1, from a Mac that has them: every account a project can

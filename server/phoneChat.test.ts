@@ -14,7 +14,7 @@ import {
   type SubagentState,
   type TranscriptEvent,
 } from "../shared/protocol.js";
-import { moveInLayout, setFolder, type SidebarLayout } from "../shared/sidebar.js";
+import { addFolder, moveInLayout, removeFolder, setFolder, type SidebarLayout } from "../shared/sidebar.js";
 import type { ClientConn, ServerContext } from "./context.js";
 import {
   boxedUploads,
@@ -380,11 +380,12 @@ describe("the phone's hand on the sidebar", () => {
       order: ["f", "c", "hid"],
       folders: [{ id: "f", name: "Work", projects: ["a", "b"] }],
     };
-    const projects = [
+    const projects: { id: string; name: string; hidden?: true; starred?: true; folderAgent?: string }[] = [
       { id: "a", name: "a" },
       { id: "b", name: "b" },
       { id: "c", name: "c" },
       { id: "hid", name: "hid", hidden: true },
+      { id: "agent", name: "Work", hidden: true, folderAgent: "f" },
     ];
     const sent: ServerMessage[] = [];
     const ctx = {
@@ -397,10 +398,22 @@ describe("the phone's hand on the sidebar", () => {
         setFolder: (id: string, patch: { name?: string; collapsed?: boolean }) => {
           layout = setFolder(layout, id, patch);
         },
+        addFolder: (id: string, name: string, around?: string, inside?: string) => {
+          layout = addFolder(layout, { id, name }, around, inside);
+        },
+        removeFolder: (id: string) => {
+          layout = removeFolder(layout, id);
+        },
+        folderAgentOf: () => undefined,
+        get: (id: string) => projects.find((p) => p.id === id),
+        update: (id: string, patch: object) => {
+          const found = projects.find((p) => p.id === id);
+          return found && Object.assign(found, patch);
+        },
       },
       clients: { broadcast: (message: ServerMessage) => sent.push(message) },
     } as unknown as ServerContext;
-    return { ctx, sent, layout: () => layout };
+    return { ctx, sent, layout: () => layout, project: (id: string) => projects.find((p) => p.id === id)! };
   }
 
   test("a body moves something somewhere, or folds a folder", () => {
@@ -419,6 +432,76 @@ describe("the phone's hand on the sidebar", () => {
     expect(readSidebarBody({ do: "move" })).toBeUndefined();
     expect(readSidebarBody({ do: "fold", folderId: "f" })).toBeUndefined();
     expect(readSidebarBody({ do: "rename", folderId: "f", name: "x" })).toBeUndefined();
+  });
+
+  test("a body does what a row's menu does", () => {
+    expect(readSidebarBody({ do: "rename", id: "a", name: "  new\n name " })).toEqual({
+      do: "rename",
+      id: "a",
+      name: "new name",
+    });
+    expect(readSidebarBody({ do: "rename", id: "a", name: "  " })).toBeUndefined();
+    expect(readSidebarBody({ do: "rename", id: "a", name: "x".repeat(201) })).toBeUndefined();
+    expect(readSidebarBody({ do: "star", id: "a", on: true })).toEqual({ do: "star", id: "a", on: true });
+    expect(readSidebarBody({ do: "hide", id: "a" })).toBeUndefined();
+    expect(readSidebarBody({ do: "folder", id: "n", name: "New", around: "a" })).toEqual({
+      do: "folder",
+      id: "n",
+      name: "New",
+      around: "a",
+    });
+    expect(readSidebarBody({ do: "remove", id: "a" })).toEqual({ do: "remove", id: "a" });
+    expect(readSidebarBody({ do: "remove" })).toBeUndefined();
+  });
+
+  test("a project and a folder take a new name", () => {
+    const w = world();
+    expect(phoneSidebar(w.ctx, { do: "rename", id: "a", name: "apples" })).toBe(true);
+    expect(w.project("a").name).toBe("apples");
+    expect(w.sent.some((m) => m.type === "projects")).toBe(true);
+    expect(phoneSidebar(w.ctx, { do: "rename", id: "f", name: "Play" })).toBe(true);
+    expect(w.layout().folders[0]!.name).toBe("Play");
+    expect(phoneSidebar(w.ctx, { do: "rename", id: "hid", name: "x" })).toBe(false);
+    expect(w.project("hid").name).toBe("hid");
+  });
+
+  test("a star is set the way asked, however often", () => {
+    const w = world();
+    expect(phoneSidebar(w.ctx, { do: "star", id: "a", on: true })).toBe(true);
+    expect(phoneSidebar(w.ctx, { do: "star", id: "a", on: true })).toBe(true);
+    expect(w.project("a").starred).toBe(true);
+    expect(phoneSidebar(w.ctx, { do: "star", id: "a", on: false })).toBe(true);
+    expect(w.project("a").starred).toBeUndefined();
+    expect(phoneSidebar(w.ctx, { do: "star", id: "f", on: true })).toBe(false);
+  });
+
+  test("a project is tucked away and brought back; a folder's agent stays put", () => {
+    const w = world();
+    expect(phoneSidebar(w.ctx, { do: "hide", id: "a", on: true })).toBe(true);
+    expect(w.project("a").hidden).toBe(true);
+    expect(phoneSidebar(w.ctx, { do: "hide", id: "a", on: false })).toBe(true);
+    expect(phoneSidebar(w.ctx, { do: "hide", id: "a", on: false })).toBe(true);
+    expect(w.project("a").hidden).toBeUndefined();
+    expect(phoneSidebar(w.ctx, { do: "hide", id: "hid", on: false })).toBe(true);
+    expect(w.project("hid").hidden).toBeUndefined();
+    expect(phoneSidebar(w.ctx, { do: "hide", id: "agent", on: false })).toBe(false);
+    expect(w.project("agent").hidden).toBe(true);
+  });
+
+  test("a folder is made around a project or inside another, and taken away with what was in it left", () => {
+    const w = world();
+    expect(phoneSidebar(w.ctx, { do: "folder", id: "n", name: "New", around: "c" })).toBe(true);
+    expect(w.layout().order).toEqual(["f", "n", "hid"]);
+    expect(phoneSidebar(w.ctx, { do: "folder", id: "m", name: "In", inside: "f" })).toBe(true);
+    expect(w.layout().folders.find((f) => f.id === "f")!.projects).toEqual(["m", "a", "b"]);
+    // an id already in use, and places the phone isn't shown
+    expect(phoneSidebar(w.ctx, { do: "folder", id: "f", name: "x" })).toBe(false);
+    expect(phoneSidebar(w.ctx, { do: "folder", id: "o", name: "x", around: "hid" })).toBe(false);
+    expect(phoneSidebar(w.ctx, { do: "folder", id: "o", name: "x", inside: "gone" })).toBe(false);
+    expect(phoneSidebar(w.ctx, { do: "remove", id: "n" })).toBe(true);
+    expect(w.layout().order).toEqual(["f", "c", "hid"]);
+    expect(phoneSidebar(w.ctx, { do: "remove", id: "hid" })).toBe(false);
+    expect(phoneSidebar(w.ctx, { do: "remove", id: "agent" })).toBe(false);
   });
 
   test("a project moves out of its folder and into another place, every window told", () => {

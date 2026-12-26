@@ -257,6 +257,7 @@ export function statusReport(ctx: ServerContext, opts: { ids?: boolean; now?: nu
     needsYou: read.flatMap((r) => r.needs).sort((a, b) => a.since.localeCompare(b.since)),
     projects: read.map((r) => r.project),
     ...(layout ? { sidebar: layout } : {}),
+    ...(opts.ids ? { hidden: hiddenOf(ctx) } : {}),
     ...(opts.ids ? { accounts: accountsOf() } : {}),
     ...(opts.ids ? modelsOf(ctx, read) : {}),
     ...usageOf(ctx),
@@ -406,6 +407,15 @@ function usageOf(ctx: ServerContext): { usage?: StatusUsage[] } {
     usage.push(...formatUsageRows(l, harnessLabel(provider), provider));
   }
   return usage.length ? { usage } : {};
+}
+
+/** The projects the user tucked away. A folder's agent is kept hidden by
+ *  ruri itself, and isn't one. */
+function hiddenOf(ctx: ServerContext): { id: string; name: string }[] {
+  return ctx.store
+    .list()
+    .filter((p) => p.hidden && !p.folderAgent)
+    .map((p) => ({ id: p.id, name: p.name }));
 }
 
 /** The sidebar's layout with only the projects the phone is shown in it:

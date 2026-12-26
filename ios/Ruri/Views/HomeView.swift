@@ -13,6 +13,8 @@ struct HomeView: View {
     @State private var screen: ScreenRoute?
     @State private var path = NavigationPath()
     @State private var opener = Opener.shared
+    /// What a row's menu has asked for.
+    @State private var edit = SidebarEdit()
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -46,6 +48,11 @@ struct HomeView: View {
                                                 ChatRow(chat: item.chat, opens: true)
                                             }
                                             .buttonStyle(RowPress())
+                                            .contextMenu {
+                                                if item.chat.role == .lead, let project = report.project(holding: id) {
+                                                    ProjectMenu(project: project, edit: edit)
+                                                }
+                                            }
                                             .accessibilityIdentifier("working.\(item.chat.name)")
                                         } else {
                                             ChatRow(chat: item.chat)
@@ -68,7 +75,7 @@ struct HomeView: View {
                                 }
                             }
                             if !report.projects.isEmpty {
-                                SidebarList(report: report)
+                                SidebarList(report: report, edit: edit)
                             }
                         }
                         .grayedWhenOffline(model.link)
@@ -115,6 +122,7 @@ struct HomeView: View {
                 }
             }
         }
+        .sidebarQuestions(edit)
         // a tapped notification opens its project
         .onChange(of: opener.project, initial: true) { _, _ in open() }
         // the screens there are to open, asked each time the line comes up

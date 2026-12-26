@@ -383,10 +383,12 @@ struct QueueBody: Encodable, Sendable {
     var itemId: String?
 }
 
-/// What POST /sidebar carries: something moved, or a folder folded.
+/// What POST /sidebar carries: something moved or a folder folded, or what a
+/// row's menu does — a project or a folder renamed or removed, a project
+/// starred or tucked away, a folder made.
 struct SidebarBody: Encodable, Sendable {
     enum What: String, Encodable, Sendable {
-        case move, fold
+        case move, fold, rename, star, hide, folder, remove
     }
 
     var `do`: What
@@ -394,6 +396,12 @@ struct SidebarBody: Encodable, Sendable {
     var folderId: String?
     var beforeId: String?
     var collapsed: Bool?
+    var name: String?
+    /// Starred or hidden, or no longer.
+    var on: Bool?
+    /// A new folder's place: around something, or inside another folder.
+    var around: String?
+    var inside: String?
 }
 
 /// What POST /chat/account carries: a chat's own account for a harness,

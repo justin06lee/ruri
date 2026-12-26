@@ -152,6 +152,7 @@ extension StatusReport {
             order: ["f-work", "p-garden", "p-atlas"],
             folders: [SidebarLayout.Folder(id: "f-work", name: "C & Tech", projects: ["p-lighthouse", "p-orchard"])]
         )
+        report.hidden = [HiddenProject(id: "p-harbour", name: "harbour")]
         return report
     }
 }

@@ -488,6 +488,9 @@ describe("the status report", () => {
         { id: "f-in", name: "Inside", projects: [] },
       ],
     });
+    // tucked away: its name, to bring it back by, and nothing else of it
+    expect(statusReport(w.ctx, { now: w.now() }).hidden).toBeUndefined();
+    expect(report.hidden).toEqual([{ id: "p-old", name: "old" }]);
     expect(report.projects.find((p) => p.name === "mira")!.starred).toBe(true);
     expect(report.projects.find((p) => p.name === "ruri")!.starred).toBeUndefined();
   });

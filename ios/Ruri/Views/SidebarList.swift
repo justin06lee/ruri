@@ -10,8 +10,12 @@ import UniformTypeIdentifiers
 /// into a folder dropped on its name, or to the end below the last. Only
 /// the handle carries a row, so a scroll or a tap never moves one. Every
 /// move and fold goes to the Mac too, and its windows follow.
+///
+/// Held down, a row opens its menu: rename, star, hide, a folder, remove
+/// (SidebarMenu.swift).
 struct SidebarList: View {
     var report: StatusReport
+    var edit: SidebarEdit
     @Environment(RuriModel.self) private var model
 
     enum Entry: Identifiable {
@@ -71,6 +75,7 @@ struct SidebarList: View {
                             FolderRow(folder: folder, inside: inside, depth: depth) {
                                 model.fold(folder.id, folder.collapsed != true)
                             }
+                            .contextMenu { FolderMenu(folder: folder, edit: edit) }
                             .droppable(fill: true) { dropped($0, onFolder: folder.id, layout) }
                             .overlay(alignment: .trailing) { handle(folder.id, folder.name, layout) }
                         case .project(let project, let folder, let depth):
@@ -86,6 +91,11 @@ struct SidebarList: View {
                 Color.clear
                     .frame(height: 36)
                     .droppable { id in model.move(id, into: nil, before: nil) }
+                if let hidden = report.hidden, !hidden.isEmpty {
+                    HiddenFold(hidden: hidden)
+                        .padding(.top, -24)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         } else {
             // a Mac from before the phone was told its sidebar
@@ -102,6 +112,7 @@ struct SidebarList: View {
                 .padding(.trailing, report.sidebar == nil ? 0 : 30)
         }
         .buttonStyle(RowPress())
+        .contextMenu { ProjectMenu(project: project, edit: edit) }
         .accessibilityIdentifier("project.\(project.name)")
     }
 

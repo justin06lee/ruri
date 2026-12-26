@@ -841,6 +841,24 @@ struct NestedFolderTests {
         let back = moved.moving("G", into: "F", before: "b")
         #expect(back.folder("F")?.projects == ["G", "b"])
     }
+
+    /// The same as shared/sidebar.ts's addFolder and removeFolder, so what
+    /// the phone shows at once is what the Mac will say.
+    @Test func aFolderIsMadeAndTakenAway() {
+        let around = Self.deep.adding("N", named: "new", around: "c")
+        #expect(around.folder("G")?.projects == ["N"])
+        #expect(around.folder("N")?.projects == ["c"])
+        let inside = Self.deep.adding("N", named: "new", inside: "F")
+        #expect(inside.folder("F")?.projects == ["N", "b", "G"])
+        #expect(Self.deep.adding("N", named: "new").order == ["N", "a", "F"])
+        #expect(Self.deep.adding("F", named: "again") == Self.deep)
+
+        let gone = Self.deep.removing("F")
+        #expect(gone.order == ["a", "b", "G"])
+        #expect(gone.folders.map(\.id) == ["G"])
+        #expect(Self.deep.removing("G").folder("F")?.projects == ["b", "c"])
+        #expect(Self.deep.removing("nope") == Self.deep)
+    }
 }
 
 /// A GIF a session shows moves on the phone.
@@ -890,5 +908,45 @@ struct PictureTests {
         // one that moves still does
         #expect(Picture.small(Self.gif(frames: 3))?.images?.count == 3)
         #expect(Picture.small(Data("not a picture".utf8)) == nil)
+    }
+}
+
+/// What a row's menu does, shown at once (RuriModel).
+@MainActor
+struct RowMenuTests {
+    private func model() -> RuriModel { RuriModel(demo: .sample) }
+
+    @Test func aProjectIsRenamedWhereverItIsNamed() {
+        let model = model()
+        model.rename("p-lighthouse", to: "  the \n lamp ")
+        #expect(model.report?.project(named: "the lamp")?.macId == "p-lighthouse")
+        #expect(model.report?.needsYou.contains { $0.project == "the lamp" } == true)
+        model.rename("p-garden", to: "   ")
+        #expect(model.report?.project(named: "garden") != nil)
+        model.rename("f-work", to: "Work")
+        #expect(model.report?.sidebar?.folder("f-work")?.name == "Work")
+    }
+
+    @Test func aProjectIsHiddenBroughtBackAndRemoved() {
+        let model = model()
+        model.hide("p-lighthouse")
+        #expect(model.report?.project(named: "lighthouse") == nil)
+        #expect(model.report?.needsYou.contains { $0.project == "lighthouse" } == false)
+        #expect(model.report?.hidden?.map(\.id) == ["p-harbour", "p-lighthouse"])
+        model.unhide("p-harbour")
+        #expect(model.report?.hidden?.map(\.id) == ["p-lighthouse"])
+        model.remove("p-garden")
+        #expect(model.report?.project(named: "garden") == nil)
+        model.remove("f-work")
+        #expect(model.report?.sidebar?.order == ["p-lighthouse", "p-orchard", "p-garden", "p-atlas"])
+    }
+
+    @Test func aMacFromBeforeTheMenuIsSaidToNeedItsUpdate() {
+        var report = StatusReport.sample
+        report.hidden = nil
+        let model = RuriModel(demo: report)
+        model.remove("p-garden")
+        #expect(model.report?.project(named: "garden") != nil)
+        #expect(model.problem?.contains("Update ruri") == true)
     }
 }

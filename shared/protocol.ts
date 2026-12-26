@@ -2542,6 +2542,10 @@ export interface StatusReport {
    *  the order of everything, by id — for the phone to show the same. Only
    *  the projects in `projects` are named in it. */
   sidebar?: SidebarLayout;
+  /** Only with ?ids=1: the projects tucked away, by name alone, to be
+   *  brought back. Sent empty when there are none: that it is there tells
+   *  a phone this ruri takes all of POST /sidebar. */
+  hidden?: { id: string; name: string }[];
   /** Only with ?ids=1: every account a project can be put on. */
   accounts?: StatusAccount[];
   /** Only with ?ids=1: the models a chat can be put on — the starred ones,

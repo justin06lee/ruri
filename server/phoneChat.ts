@@ -181,10 +181,21 @@ export function readQueueBody(body: Record<string, unknown>): PhoneQueueBody | u
 const nobody = { readyState: WebSocket.CLOSED, send() {} } as unknown as ClientConn;
 
 /** What a phone may do to the sidebar: put a project or a folder somewhere
- *  (`moveInLayout`'s place), or fold or open a folder. */
+ *  (`moveInLayout`'s place), fold or open a folder, and what a row's own
+ *  buttons and menu do in the window — rename or remove either, star or
+ *  hide a project (or not), and make a folder, `around` something or
+ *  `inside` another. */
 export type PhoneSidebarBody =
   | { do: "move"; id: string; folderId?: string; beforeId?: string }
-  | { do: "fold"; folderId: string; collapsed: boolean };
+  | { do: "fold"; folderId: string; collapsed: boolean }
+  | { do: "rename"; id: string; name: string }
+  | { do: "star"; id: string; on: boolean }
+  | { do: "hide"; id: string; on: boolean }
+  | { do: "folder"; id: string; name: string; around?: string; inside?: string }
+  | { do: "remove"; id: string };
+
+/** A name typed on a phone never runs past this. */
+const NAME_MAX = 200;
 
 const sidebarId = (raw: unknown): string | undefined =>
   typeof raw === "string" && raw.length > 0 && raw.length <= 200 ? raw : undefined;
@@ -200,14 +211,28 @@ export function readSidebarBody(body: Record<string, unknown>): PhoneSidebarBody
   if (body["do"] === "fold" && folderId && typeof body["collapsed"] === "boolean") {
     return { do: "fold", folderId, collapsed: body["collapsed"] };
   }
+  if (!id) return undefined;
+  if (body["do"] === "remove") return { do: "remove", id };
+  if ((body["do"] === "star" || body["do"] === "hide") && typeof body["on"] === "boolean") {
+    return { do: body["do"], id, on: body["on"] };
+  }
+  const name = typeof body["name"] === "string" ? body["name"].trim().replace(/\s+/g, " ") : "";
+  if (!name || name.length > NAME_MAX) return undefined;
+  if (body["do"] === "rename") return { do: "rename", id, name };
+  if (body["do"] === "folder") {
+    const around = sidebarId(body["around"]);
+    const inside = sidebarId(body["inside"]);
+    return { do: "folder", id, name, ...(around ? { around } : {}), ...(inside ? { inside } : {}) };
+  }
   return undefined;
 }
 
 /**
  * The phone's hand on the sidebar, the way the window's drag has one: the
  * same handlers, so every window sees the change at once and the phone with
- * its next status. Only what the phone is shown can be named — a hidden
- * project is the Mac's own business. Answers whether it was done.
+ * its next status. Only what the phone is shown can be named: of a hidden
+ * project it knows the name, and can only bring it back. Answers whether
+ * it was done.
  */
 export function phoneSidebar(ctx: ServerContext, body: PhoneSidebarBody): boolean {
   const layout = ctx.store.sidebar();
@@ -222,7 +247,59 @@ export function phoneSidebar(ctx: ServerContext, body: PhoneSidebarBody): boolea
     });
     return true;
   }
-  if (!shown(body.id) || (body.folderId && !folders.has(body.folderId))) return false;
+  if (body.do === "hide" && !body.on) {
+    // a folder's agent is hidden too, and was never the user's to bring back
+    const project = ctx.store.list().find((p) => p.id === body.id && !p.folderAgent);
+    if (!project) return false;
+    if (project.hidden) {
+      void projectHandlers.toggle_hidden(ctx, nobody, { type: "toggle_hidden", projectId: project.id });
+    }
+    return true;
+  }
+  if (body.do === "folder") {
+    if (folders.has(body.id) || (body.around && !shown(body.around))) return false;
+    if (body.inside && !folders.has(body.inside)) return false;
+    void projectHandlers.folder_add(ctx, nobody, {
+      type: "folder_add",
+      folderId: body.id,
+      name: body.name,
+      ...(body.around ? { projectId: body.around } : {}),
+      ...(body.inside ? { insideId: body.inside } : {}),
+    });
+    return true;
+  }
+  if (!shown(body.id)) return false;
+  const isFolder = folders.has(body.id);
+  if (body.do === "rename") {
+    if (isFolder) {
+      void projectHandlers.folder_set(ctx, nobody, { type: "folder_set", folderId: body.id, name: body.name });
+    } else {
+      void projectHandlers.rename_project(ctx, nobody, {
+        type: "rename_project",
+        projectId: body.id,
+        name: body.name,
+      });
+    }
+    return true;
+  }
+  if (body.do === "remove") {
+    if (isFolder) void projectHandlers.folder_remove(ctx, nobody, { type: "folder_remove", folderId: body.id });
+    else void projectHandlers.remove_project(ctx, nobody, { type: "remove_project", projectId: body.id });
+    return true;
+  }
+  if (body.do === "star" || body.do === "hide") {
+    if (isFolder) return false;
+    // the window's buttons toggle; the phone says which way, so a tap made
+    // on an older picture never undoes what was done since
+    const starred = ctx.store.list().find((p) => p.id === body.id)?.starred === true;
+    if (body.do === "hide") {
+      void projectHandlers.toggle_hidden(ctx, nobody, { type: "toggle_hidden", projectId: body.id });
+    } else if (starred !== body.on) {
+      void projectHandlers.toggle_star(ctx, nobody, { type: "toggle_star", projectId: body.id });
+    }
+    return true;
+  }
+  if (body.folderId && !folders.has(body.folderId)) return false;
   if (body.beforeId && !shown(body.beforeId)) return false;
   void projectHandlers.sidebar_move(ctx, nobody, {
     type: "sidebar_move",
@@ -1177,7 +1254,10 @@ export async function servePhoneChat(
     const body = parsed ? readSidebarBody(parsed) : undefined;
     if (!body) {
       json(res, 400, {
-        error: 'send { do: "move", id, folderId?, beforeId? } or { do: "fold", folderId, collapsed }',
+        error:
+          'send { do: "move", id, folderId?, beforeId? }, { do: "fold", folderId, collapsed }, ' +
+          '{ do: "rename", id, name }, { do: "star" | "hide", id, on }, ' +
+          '{ do: "folder", id, name, around?, inside? } or { do: "remove", id }',
       });
       return;
     }

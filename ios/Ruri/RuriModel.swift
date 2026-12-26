@@ -193,13 +193,101 @@ final class RuriModel {
         arrange(SidebarBody(do: .fold, folderId: folder, collapsed: collapsed))
     }
 
+    // MARK: a row's menu
+
+    /// Something asked of the Mac's sidebar that it couldn't do, in words
+    /// to show.
+    var problem: String?
+
+    /// Whether the Mac can do what a row's menu asks. One from before the
+    /// phone had the menu is said to need its update.
+    private func takesMenus() -> Bool {
+        if report?.hidden != nil { return true }
+        problem = "Update ruri on \(mac.map(label) ?? "your Mac") to do this from your iPhone."
+        return false
+    }
+
+    /// Call a project or a folder something else. Its folder on disk keeps
+    /// its name.
+    func rename(_ id: String, to name: String) {
+        let name = name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard !name.isEmpty, takesMenus() else { return }
+        if let at = report?.projects.firstIndex(where: { $0.macId == id }) {
+            guard let old = report?.projects[at].name, old != name else { return }
+            report?.projects[at].name = name
+            for need in report?.needsYou.indices ?? 0..<0 where report?.needsYou[need].project == old {
+                report?.needsYou[need].project = name
+            }
+        } else if let layout = report?.sidebar, let folder = layout.folder(id), folder.name != name {
+            report?.sidebar = layout.naming(id, name)
+        } else {
+            return
+        }
+        arrange(SidebarBody(do: .rename, id: id, name: name))
+    }
+
+    func star(_ project: String, _ on: Bool) {
+        guard takesMenus(), let at = report?.projects.firstIndex(where: { $0.macId == project }) else { return }
+        report?.projects[at].starred = on ? true : nil
+        arrange(SidebarBody(do: .star, id: project, on: on))
+    }
+
+    /// Tuck a project away: it leaves the list for the fold under it, and
+    /// nothing about it closes.
+    func hide(_ project: String) {
+        guard takesMenus(), let gone = take(out: project) else { return }
+        report?.hidden?.append(HiddenProject(id: project, name: gone.name))
+        arrange(SidebarBody(do: .hide, id: project, on: true))
+    }
+
+    /// Bring one back. It shows once the Mac says how it stands.
+    func unhide(_ project: String) {
+        guard takesMenus() else { return }
+        report?.hidden?.removeAll { $0.id == project }
+        arrange(SidebarBody(do: .hide, id: project, on: false))
+    }
+
+    /// Make a folder: around a project, or inside another folder.
+    func addFolder(named name: String, around: String? = nil, inside: String? = nil) {
+        let name = String(name.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(60))
+        guard !name.isEmpty, takesMenus(), let layout = report?.sidebar else { return }
+        let id = UUID().uuidString.lowercased()
+        report?.sidebar = layout.adding(id, named: name, around: around, inside: inside)
+        arrange(SidebarBody(do: .folder, id: id, name: name, around: around, inside: inside))
+    }
+
+    /// Close a project, its chats with it, or take a folder away, what is
+    /// in it left where it stood. Nothing on disk is touched.
+    func remove(_ id: String) {
+        guard takesMenus() else { return }
+        if let layout = report?.sidebar, layout.folder(id) != nil {
+            report?.sidebar = layout.removing(id)
+        } else if take(out: id) == nil {
+            return
+        }
+        arrange(SidebarBody(do: .remove, id: id))
+    }
+
+    /// A project out of the picture, and what in it was waiting.
+    private func take(out project: String) -> StatusProject? {
+        guard let at = report?.projects.firstIndex(where: { $0.macId == project }) else { return nil }
+        let gone = report?.projects.remove(at: at)
+        report?.needsYou.removeAll { $0.project == gone?.name }
+        return gone
+    }
+
     private func arrange(_ body: SidebarBody) {
         guard client != nil else { return }
         Task {
             do {
                 let (client, address, port) = try await line()
-                try await client.sidebar(body, at: address, port: port)
+                if try await !client.sidebar(body, at: address, port: port) { await refresh() }
             } catch {
+                switch body.do {
+                // carried back where it was, a move says so itself
+                case .move, .fold: break
+                default: problem = "Couldn't reach \(mac.map(label) ?? "your Mac"). Nothing was changed."
+                }
                 await refresh()
             }
         }

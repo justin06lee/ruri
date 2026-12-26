@@ -15,6 +15,7 @@ enum MadeScreen {
     static var root: some View {
         switch asked {
         case "prediction-settings": MacSheet()
+        case "home": HomeView()
         case "chat-pictures": NavigationStack { PicturesChat() }
         case "chat-long": NavigationStack { LongChat() }
         case "chat-table", "chat-prediction": NavigationStack { TableChat() }
